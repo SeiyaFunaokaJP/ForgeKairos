@@ -1006,7 +1006,7 @@ impl MermaidEditor {
             if id != node.id {
                 renames.push((std::mem::replace(&mut node.id, id.clone()), id));
             }
-            node.label = row.label.read(cx).text(cx).to_string();
+            node.label = row.label.read(cx).text(cx);
         }
         for (edge, field) in document.edges.iter_mut().zip(&form.edge_labels) {
             let label = field.read(cx).text(cx);
@@ -1052,7 +1052,7 @@ impl MermaidEditor {
             if id != group.id {
                 renames.push((std::mem::replace(&mut group.id, id.clone()), id));
             }
-            group.title = row.title.read(cx).text(cx).to_string();
+            group.title = row.title.read(cx).text(cx);
         }
 
         let renamed = |id: &String| {

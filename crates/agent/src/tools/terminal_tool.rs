@@ -414,14 +414,14 @@ fn terminal_initial_title(input: Result<String, serde_json::Value>) -> SharedStr
 /// sandboxed command can bring that about on purpose, so it fails closed
 /// without a card, as on the other platforms (ADR-F41, ADR-F46).
 #[cfg(any(target_os = "linux", test))]
-fn linux_sandbox_error_offers_retry(error: &acp_thread::LinuxWslSandboxError) -> bool {
+fn linux_sandbox_error_offers_retry(error: &acp_thread::SandboxCreationError) -> bool {
     match error {
-        acp_thread::LinuxWslSandboxError::BwrapNotFound
-        | acp_thread::LinuxWslSandboxError::SetuidRejected
-        | acp_thread::LinuxWslSandboxError::SandboxProbeFailed => true,
-        acp_thread::LinuxWslSandboxError::WslTimedOut { .. }
-        | acp_thread::LinuxWslSandboxError::WslUnavailable { .. }
-        | acp_thread::LinuxWslSandboxError::Other(_) => false,
+        acp_thread::SandboxCreationError::BwrapNotFound
+        | acp_thread::SandboxCreationError::SetuidRejected
+        | acp_thread::SandboxCreationError::SandboxProbeFailed => true,
+        acp_thread::SandboxCreationError::WslTimedOut { .. }
+        | acp_thread::SandboxCreationError::WslUnavailable { .. }
+        | acp_thread::SandboxCreationError::Other(_) => false,
     }
 }
 
@@ -433,7 +433,7 @@ fn linux_sandbox_error_offers_retry(error: &acp_thread::LinuxWslSandboxError) ->
 async fn retry_or_cancel_after_sandbox_failure(
     event_stream: &ToolCallEventStream,
     command: &str,
-    error: &acp_thread::LinuxWslSandboxError,
+    error: &acp_thread::SandboxCreationError,
     retries: usize,
     cx: &mut AsyncApp,
 ) -> Result<(), String> {
@@ -459,7 +459,7 @@ async fn retry_or_cancel_after_sandbox_failure(
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-fn sandbox_unavailable_message(error: &acp_thread::LinuxWslSandboxError) -> String {
+fn sandbox_unavailable_message(error: &acp_thread::SandboxCreationError) -> String {
     i18n::in_english(|| {
         format!(
             "The command was not run: the sandbox for terminal commands could not be created on \
@@ -474,13 +474,13 @@ fn sandbox_unavailable_message(error: &acp_thread::LinuxWslSandboxError) -> Stri
 /// The WSL environment problem behind a failed terminal creation, if that is
 /// what it was.
 #[cfg(any(target_os = "windows", test))]
-fn wsl_sandbox_unavailable(error: &anyhow::Error) -> Option<acp_thread::LinuxWslSandboxError> {
+fn wsl_sandbox_unavailable(error: &anyhow::Error) -> Option<acp_thread::SandboxCreationError> {
     if let Some(timed_out) = error.downcast_ref::<acp_thread::WslSandboxTimedOut>() {
         return Some((*timed_out).into());
     }
     match error.downcast_ref::<sandbox::SandboxError>()? {
         error @ sandbox::SandboxError::WslUnavailable(_) => {
-            Some(acp_thread::LinuxWslSandboxError::from(error.clone()))
+            Some(acp_thread::SandboxCreationError::from(error.clone()))
         }
         _ => None,
     }
@@ -4308,24 +4308,24 @@ mod tests {
     /// closed without a card (ADR-F41).
     #[test]
     fn test_only_environment_failures_offer_a_linux_retry() {
-        use acp_thread::LinuxWslSandboxError;
+        use acp_thread::SandboxCreationError;
 
         assert!(linux_sandbox_error_offers_retry(
-            &LinuxWslSandboxError::BwrapNotFound
+            &SandboxCreationError::BwrapNotFound
         ));
         assert!(linux_sandbox_error_offers_retry(
-            &LinuxWslSandboxError::SetuidRejected
+            &SandboxCreationError::SetuidRejected
         ));
         assert!(linux_sandbox_error_offers_retry(
-            &LinuxWslSandboxError::SandboxProbeFailed
+            &SandboxCreationError::SandboxProbeFailed
         ));
         assert!(!linux_sandbox_error_offers_retry(
-            &LinuxWslSandboxError::Other(
+            &SandboxCreationError::Other(
                 "cannot re-verify approved sandbox write grant `build`".to_string()
             )
         ));
         assert!(!linux_sandbox_error_offers_retry(
-            &LinuxWslSandboxError::WslTimedOut {
+            &SandboxCreationError::WslTimedOut {
                 seconds: 60,
                 attempts: 2
             }
@@ -4336,7 +4336,7 @@ mod tests {
     /// whatever the UI language, while the card says it in the UI language.
     #[test]
     fn test_wsl_sandbox_timeout_is_english_for_the_model_and_translated_on_the_card() {
-        use acp_thread::{LinuxWslSandboxError, WslSandboxTimedOut};
+        use acp_thread::{SandboxCreationError, WslSandboxTimedOut};
 
         let timed_out = WslSandboxTimedOut {
             seconds: 60,
@@ -4346,7 +4346,7 @@ mod tests {
             .expect("a timeout is a WSL environment problem");
         assert_eq!(
             error,
-            LinuxWslSandboxError::WslTimedOut {
+            SandboxCreationError::WslTimedOut {
                 seconds: 60,
                 attempts: 2
             }
@@ -4372,7 +4372,7 @@ mod tests {
             wsl_sandbox_unavailable(&anyhow::Error::new(sandbox::SandboxError::WslUnavailable(
                 i18n::Bilingual::new(|| "WSL is not installed".to_string())
             ))),
-            Some(LinuxWslSandboxError::WslUnavailable {
+            Some(SandboxCreationError::WslUnavailable {
                 english: "WSL is not installed".to_string(),
                 display: "WSL is not installed".to_string(),
             })

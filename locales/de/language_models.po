@@ -8,6 +8,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "A custom endpoint is configured."
+msgstr "Ein benutzerdefinierter Endpunkt ist konfiguriert."
+
 msgid "API URL"
 msgstr "API-URL"
 
@@ -80,6 +83,9 @@ msgstr "Copilot Chat konfigurieren"
 msgid "Configure SuperGrok"
 msgstr "SuperGrok konfigurieren"
 
+msgid "Configure authentication in settings or enter static credentials. Zed lists inference profiles in your Region. If AWS listing is unavailable, Zed keeps earlier results or offers models from models.dev. A custom endpoint uses the models.dev list and your settings."
+msgstr "Konfigurieren Sie die Authentifizierung in den Einstellungen oder geben Sie statische Anmeldedaten ein. ForgeKairos listet die Inferenzprofile Ihrer Region auf. Wenn die Auflistung über AWS nicht verfügbar ist, behält ForgeKairos frühere Ergebnisse bei oder bietet Modelle von models.dev an. Ein benutzerdefinierter Endpunkt verwendet die Liste von models.dev und Ihre Einstellungen."
+
 msgid "Connect"
 msgstr "Verbinden"
 
@@ -97,6 +103,12 @@ msgstr "Kontextfenster"
 
 msgid "Context Window: {}"
 msgstr "Kontextfenster: {}"
+
+msgid "Could not delete stored Bedrock credentials: {error}"
+msgstr "Die gespeicherten Bedrock-Anmeldedaten konnten nicht gelöscht werden: {error}"
+
+msgid "Could not load model limits and capabilities from models.dev: {error}"
+msgstr "Modelllimits und -fähigkeiten konnten nicht von models.dev geladen werden: {error}"
 
 msgid "Default: Discovered from the server"
 msgstr "Standard: Vom Server erkannt"
@@ -182,9 +194,6 @@ msgstr "WebUI öffnen"
 msgid "OpenCode Console"
 msgstr "OpenCode-Konsole"
 
-msgid "Optionally, if your environment uses AWS CLI profiles, you can set {profile}; if it requires a custom endpoint, you can set {endpoint}; and if it requires a Session Token, you can set {session_token}."
-msgstr "Optional können Sie {profile} festlegen, wenn Ihre Umgebung AWS-CLI-Profile verwendet, {endpoint}, wenn sie einen benutzerdefinierten Endpunkt erfordert, und {session_token}, wenn sie ein Sitzungstoken erfordert."
-
 msgid "Paste your API key below and hit enter to start using OpenCode"
 msgstr "API-Schlüssel unten einfügen und Enter drücken, um OpenCode zu verwenden"
 
@@ -238,6 +247,9 @@ msgstr "Wählen Sie die Modelle aus, auf die Sie Zugriff haben möchten:"
 
 msgid "Session Token (Optional)"
 msgstr "Sitzungstoken (optional)"
+
+msgid "Set profile and endpoint_url in settings.json for an AWS profile or custom Converse endpoint. For temporary credentials, set {session_token}."
+msgstr "Legen Sie für ein AWS-Profil oder einen benutzerdefinierten Converse-Endpunkt profile und endpoint_url in settings.json fest. Legen Sie für temporäre Anmeldedaten {session_token} fest."
 
 msgid "Show Go models"
 msgstr "Go-Modelle anzeigen"
@@ -332,9 +344,6 @@ msgstr "Um OpenCode-Modelle in ForgeKairos zu verwenden, benötigen Sie einen AP
 msgid "To use OpenCode models in Zed, you need an API key:"
 msgstr "Um OpenCode-Modelle in ForgeKairos zu verwenden, benötigen Sie einen API-Schlüssel:"
 
-msgid "To use Zed's agent with Bedrock, set a custom authentication strategy in your settings or use static credentials. Mantle-only models (e.g. GPT-5.5, GPT-5.4, Grok 4.3) additionally require IAM permissions for the `bedrock-mantle` endpoint."
-msgstr "Um den Agenten von ForgeKairos mit Bedrock zu verwenden, legen Sie in Ihren Einstellungen eine benutzerdefinierte Authentifizierungsstrategie fest oder verwenden Sie statische Anmeldedaten. Reine Mantle-Modelle (z. B. GPT-5.5, GPT-5.4, Grok 4.3) benötigen zusätzlich IAM-Berechtigungen für den `bedrock-mantle`-Endpunkt."
-
 msgid "To use Zed's agent with Bedrock, you can set a custom authentication strategy through your settings file or use static credentials."
 msgstr "Um den Agenten von ForgeKairos mit Bedrock zu verwenden, können Sie eine benutzerdefinierte Authentifizierungsstrategie über Ihre Einstellungsdatei festlegen oder statische Anmeldedaten verwenden."
 
@@ -386,9 +395,6 @@ msgstr "Sie können auch die Umgebungsvariable {env_var_name} setzen und ForgeKa
 msgid "You have access to Zed's hosted models through your Pro subscription."
 msgstr "Sie haben über Ihr Pro-Abonnement Zugriff auf die gehosteten Modelle von Zed."
 
-msgid "You have access to Zed's hosted models through your Student subscription."
-msgstr "Sie haben über Ihr Student-Abonnement Zugriff auf die gehosteten Modelle von Zed."
-
 msgid "You have access to Zed's hosted models through your VIP subscription."
 msgstr "Sie haben über Ihr VIP-Abonnement Zugriff auf die gehosteten Modelle von Zed."
 
@@ -397,6 +403,15 @@ msgstr "Sie haben über Ihre Organisation Zugriff auf die gehosteten Modelle von
 
 msgid "Your Pro trial includes $5 of GPT Luna and unlimited edit predictions for 14 days from trial start."
 msgstr "Ihre Pro-Testversion umfasst GPT Luna im Wert von 5 $ sowie unbegrenzte Bearbeitungsvorhersagen für 14 Tage ab Start der Testversion."
+
+msgid "Your Student subscription includes hosted AI access to GPT Luna."
+msgstr "Ihr Student-Abonnement umfasst gehosteten KI-Zugriff auf GPT Luna."
+
+msgid "Zed keeps the earlier account list, which may be out of date. {error}"
+msgstr "ForgeKairos verwendet weiterhin die zuvor abgerufene Liste, die möglicherweise veraltet ist. {error}"
+
+msgid "Zed shows the models that models.dev lists for your Region. {reason}"
+msgstr "ForgeKairos zeigt die Modelle an, die models.dev für Ihre Region auflistet. {reason}"
 
 msgid "Zed's hosted models are disabled by your organization's configuration."
 msgstr "Die gehosteten Modelle von Zed sind durch die Konfiguration Ihrer Organisation deaktiviert."

@@ -89,6 +89,11 @@ msgctxt "action"
 msgid "agent::CyclePreviousInlineAssist"
 msgstr "智能体: 上一个内联辅助候选"
 
+#. agent: cycle response speed
+msgctxt "action"
+msgid "agent::CycleResponseSpeed"
+msgstr "智能体: 循环切换响应速度"
+
 #. agent: cycle thinking effort
 msgctxt "action"
 msgid "agent::CycleThinkingEffort"
@@ -113,26 +118,6 @@ msgstr "智能体: 展开消息编辑器"
 msgctxt "action"
 msgid "agent::FocusAgent"
 msgstr "智能体: 聚焦面板"
-
-#. agent: focus down
-msgctxt "action"
-msgid "agent::FocusDown"
-msgstr "智能体: 向下移动焦点"
-
-#. agent: focus left
-msgctxt "action"
-msgid "agent::FocusLeft"
-msgstr "智能体: 向左移动焦点"
-
-#. agent: focus right
-msgctxt "action"
-msgid "agent::FocusRight"
-msgstr "智能体: 向右移动焦点"
-
-#. agent: focus up
-msgctxt "action"
-msgid "agent::FocusUp"
-msgstr "智能体: 向上移动焦点"
 
 #. agent: follow
 msgctxt "action"
@@ -324,6 +309,11 @@ msgctxt "action"
 msgid "agent::ResetOnboarding"
 msgstr "智能体: 重置入门引导"
 
+#. agent: reset thread to defaults
+msgctxt "action"
+msgid "agent::ResetThreadToDefaults"
+msgstr "智能体: 将会话重置为默认设置"
+
 #. agent: reset trial end upsell
 msgctxt "action"
 msgid "agent::ResetTrialEndUpsell"
@@ -353,6 +343,11 @@ msgstr "智能体: 审阅分支差异"
 msgctxt "action"
 msgid "agent::RevokeOutsideSandboxConsents"
 msgstr "智能体: 撤销在沙盒外启动的同意"
+
+#. agent: save thread as defaults
+msgctxt "action"
+msgid "agent::SaveThreadAsDefaults"
+msgstr "智能体: 将会话设置保存为默认设置"
 
 #. agent: scroll output line down
 msgctxt "action"
@@ -964,21 +959,6 @@ msgctxt "action"
 msgid "collab::SimulateUpdateAvailable"
 msgstr "开发: 模拟有可用更新"
 
-#. collab: switch branch
-msgctxt "action"
-msgid "collab::SwitchBranch"
-msgstr "Git: 切换分支（标题栏）"
-
-#. collab: toggle project menu
-msgctxt "action"
-msgid "collab::ToggleProjectMenu"
-msgstr "标题栏: 打开项目菜单"
-
-#. collab: toggle user menu
-msgctxt "action"
-msgid "collab::ToggleUserMenu"
-msgstr "标题栏: 打开用户菜单"
-
 #. collab panel: collapse selected channel
 msgctxt "action"
 msgid "collab_panel::CollapseSelectedChannel"
@@ -1434,6 +1414,11 @@ msgctxt "action"
 msgid "editor::AcceptEditPrediction"
 msgstr "接受编辑预测"
 
+#. editor: accept inlay hint
+msgctxt "action"
+msgid "editor::AcceptInlayHint"
+msgstr "接受内嵌提示"
+
 #. editor: accept next line edit prediction
 msgctxt "action"
 msgid "editor::AcceptNextLineEditPrediction"
@@ -1708,6 +1693,26 @@ msgstr "编辑: 剪切"
 msgctxt "action"
 msgid "editor::CutToEndOfLine"
 msgstr "编辑: 剪切到行尾"
+
+#. editor: debugger hover collapse selected
+msgctxt "action"
+msgid "editor::DebuggerHoverCollapseSelected"
+msgstr "调试: 折叠悬停中的所选项"
+
+#. editor: debugger hover expand selected
+msgctxt "action"
+msgid "editor::DebuggerHoverExpandSelected"
+msgstr "调试: 展开悬停中的所选项"
+
+#. editor: debugger hover select next
+msgctxt "action"
+msgid "editor::DebuggerHoverSelectNext"
+msgstr "调试: 选择悬停中的下一项"
+
+#. editor: debugger hover select previous
+msgctxt "action"
+msgid "editor::DebuggerHoverSelectPrevious"
+msgstr "调试: 选择悬停中的上一项"
 
 #. editor: delete
 msgctxt "action"
@@ -3144,6 +3149,11 @@ msgctxt "action"
 msgid "git::CreateTagAt"
 msgstr "Git: 为此提交添加标签"
 
+#. git: create tag at head
+msgctxt "action"
+msgid "git::CreateTagAtHead"
+msgstr "Git: 为 HEAD 添加标签"
+
 #. git: create worktree
 msgctxt "action"
 msgid "git::CreateWorktree"
@@ -3194,11 +3204,6 @@ msgctxt "action"
 msgid "git::FileHistory"
 msgstr "Git: 文件历史记录"
 
-#. git: filter remotes
-msgctxt "action"
-msgid "git::FilterRemotes"
-msgstr "Git: 按远程筛选"
-
 #. git: fixup commit
 msgctxt "action"
 msgid "git::FixupCommit"
@@ -3223,11 +3228,6 @@ msgstr "Git: 生成提交消息"
 msgctxt "action"
 msgid "git::Init"
 msgstr "Git: 初始化仓库"
-
-#. git: leader and follower
-msgctxt "action"
-msgid "git::LeaderAndFollower"
-msgstr "Git: 领导者与跟随者"
 
 #. git: merge
 msgctxt "action"
@@ -3439,6 +3439,11 @@ msgctxt "action"
 msgid "git::SwitchWorktree"
 msgstr "Git: 切换工作树"
 
+#. git: toggle commit editor
+msgctxt "action"
+msgid "git::ToggleCommitEditor"
+msgstr "Git: 切换提交编辑器显示"
+
 #. git: toggle diff base
 msgctxt "action"
 msgid "git::ToggleDiffBase"
@@ -3584,11 +3589,6 @@ msgctxt "action"
 msgid "git_graph::ToggleChangedFilesView"
 msgstr "Git: 切换已更改文件的列表/树视图"
 
-#. git onboarding: open git integration onboarding
-msgctxt "action"
-msgid "git_onboarding::OpenGitIntegrationOnboarding"
-msgstr "Git: 打开 Git 集成入门引导"
-
 #. git panel: activate changes tab
 msgctxt "action"
 msgid "git_panel::ActivateChangesTab"
@@ -3643,11 +3643,6 @@ msgstr "Git: 最后一个条目"
 msgctxt "action"
 msgid "git_panel::NextEntry"
 msgstr "Git: 下一个条目"
-
-#. git panel: open menu
-msgctxt "action"
-msgid "git_panel::OpenMenu"
-msgstr "Git: 打开面板菜单"
 
 #. git panel: previous entry
 msgctxt "action"
@@ -4173,11 +4168,6 @@ msgstr "菜单: 取消"
 msgctxt "action"
 msgid "menu::Confirm"
 msgstr "菜单: 确认"
-
-#. menu: end slot
-msgctxt "action"
-msgid "menu::EndSlot"
-msgstr "菜单: 末尾槽位"
 
 #. menu: restart
 msgctxt "action"
@@ -4829,6 +4819,11 @@ msgctxt "action"
 msgid "project_panel::OpenSplitVertical"
 msgstr "项目面板: 垂直拆分打开"
 
+#. project panel: open svg preview
+msgctxt "action"
+msgid "project_panel::OpenSvgPreview"
+msgstr "项目面板: 打开 SVG 预览"
+
 #. project panel: paste
 msgctxt "action"
 msgid "project_panel::Paste"
@@ -4953,11 +4948,6 @@ msgstr "项目面板: 撤销文件操作"
 msgctxt "action"
 msgid "project_panel::UnfoldDirectory"
 msgstr "项目面板: 展开显示文件夹"
-
-#. project search: next field
-msgctxt "action"
-msgid "project_search::NextField"
-msgstr "搜索: 下一个输入框"
 
 #. project search: open text finder
 msgctxt "action"
@@ -5093,11 +5083,6 @@ msgstr "REPL: 会话列表"
 msgctxt "action"
 msgid "repl::Shutdown"
 msgstr "REPL: 关闭"
-
-#. search: cycle mode
-msgctxt "action"
-msgid "search::CycleMode"
-msgstr "搜索: 切换搜索模式"
 
 #. search: focus search
 msgctxt "action"
@@ -5619,16 +5604,6 @@ msgctxt "action"
 msgid "terminal::RunMacro"
 msgstr "终端: 运行宏…"
 
-#. terminal: scroll half page down
-msgctxt "action"
-msgid "terminal::ScrollHalfPageDown"
-msgstr "终端: 向下滚动半页"
-
-#. terminal: scroll half page up
-msgctxt "action"
-msgid "terminal::ScrollHalfPageUp"
-msgstr "终端: 向上滚动半页"
-
 #. terminal: scroll line down
 msgctxt "action"
 msgid "terminal::ScrollLineDown"
@@ -5658,11 +5633,6 @@ msgstr "终端: 滚动到底部"
 msgctxt "action"
 msgid "terminal::ScrollToTop"
 msgstr "终端: 滚动到顶部"
-
-#. terminal: search test
-msgctxt "action"
-msgid "terminal::SearchTest"
-msgstr "终端: 搜索文本"
 
 #. terminal: select all
 msgctxt "action"
@@ -6129,6 +6099,11 @@ msgctxt "action"
 msgid "vim::HelixPaste"
 msgstr "Helix: 从寄存器粘贴"
 
+#. vim: helix replace with yanked
+msgctxt "action"
+msgid "vim::HelixReplaceWithYanked"
+msgstr "Helix: 用复制（yank）的内容替换选区"
+
 #. vim: helix select line
 msgctxt "action"
 msgid "vim::HelixSelectLine"
@@ -6183,11 +6158,6 @@ msgstr "Vim: 缩进"
 msgctxt "action"
 msgid "vim::IndentObj"
 msgstr "Vim: 相同缩进文本对象"
-
-#. vim: inner object
-msgctxt "action"
-msgid "vim::InnerObject"
-msgstr "Vim: 内部文本对象"
 
 #. vim: insert after
 msgctxt "action"
@@ -6849,11 +6819,6 @@ msgctxt "action"
 msgid "vim::SelectPreviousSyntaxNode"
 msgstr "Vim: 选择上一个语法节点"
 
-#. vim: select register
-msgctxt "action"
-msgid "vim::SelectRegister"
-msgstr "Vim: 指定寄存器"
-
 #. vim: select smaller syntax node
 msgctxt "action"
 msgid "vim::SelectSmallerSyntaxNode"
@@ -7143,6 +7108,11 @@ msgstr "Vim: 复制（yank）到行尾"
 msgctxt "action"
 msgid "welcome::OpenRecentProject"
 msgstr "欢迎: 打开最近的项目"
+
+#. which key: show pending bindings
+msgctxt "action"
+msgid "which_key::ShowPendingBindings"
+msgstr "Which-key: 显示待完成的键绑定"
 
 #. window: merge all windows
 msgctxt "action"
@@ -7454,11 +7424,6 @@ msgctxt "action"
 msgid "workspace::Reload"
 msgstr "窗口: 重新加载"
 
-#. workspace: reload active item
-msgctxt "action"
-msgid "workspace::ReloadActiveItem"
-msgstr "文件: 重新加载此文件"
-
 #. workspace: reopen last picker
 msgctxt "action"
 msgid "workspace::ReopenLastPicker"
@@ -7673,11 +7638,6 @@ msgstr "将已安装的扩展复制到剪贴板"
 msgctxt "action"
 msgid "zed::CopySystemSpecsIntoClipboard"
 msgstr "将系统信息复制到剪贴板"
-
-#. zed: debug elements
-msgctxt "action"
-msgid "zed::DebugElements"
-msgstr "开发: 打开元素检查器"
 
 #. zed: decrease buffer font size
 msgctxt "action"
@@ -7908,11 +7868,6 @@ msgstr "视图: 重置所有缩放"
 msgctxt "action"
 msgid "zed::ResetBufferFontSize"
 msgstr "编辑器: 重置字体大小"
-
-#. zed: reset database
-msgctxt "action"
-msgid "zed::ResetDatabase"
-msgstr "重置数据库"
 
 #. zed: reset ui font size
 msgctxt "action"

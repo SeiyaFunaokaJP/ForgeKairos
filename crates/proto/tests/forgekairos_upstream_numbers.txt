@@ -1,5 +1,5 @@
 # Every numbered field and enum value in upstream's crates/proto/proto at
-# v1.28.1 (e8bc16a), as `scope name number`. Written by `regenerate_upstream_numbers`
+# v1.31.0-pre (45c1fa2), as `scope name number`. Written by `regenerate_upstream_numbers`
 # in forgekairos_numbering.rs; do not edit by hand.
 AckBufferOperation buffer_id 1
 AckBufferOperation epoch 2
@@ -53,6 +53,17 @@ ApplyCompletionAdditionalEdits buffer_id 2
 ApplyCompletionAdditionalEdits completion 3
 ApplyCompletionAdditionalEdits project_id 1
 ApplyCompletionAdditionalEditsResponse transaction 1
+ApplyGlobalSkillFileOperation copy 4
+ApplyGlobalSkillFileOperation create_directory 2
+ApplyGlobalSkillFileOperation delete 3
+ApplyGlobalSkillFileOperation move 5
+ApplyGlobalSkillFileOperation project_id 1
+ApplyGlobalSkillFileOperation.Copy destination 2
+ApplyGlobalSkillFileOperation.Copy source 1
+ApplyGlobalSkillFileOperation.CreateDirectory path 1
+ApplyGlobalSkillFileOperation.Delete path 1
+ApplyGlobalSkillFileOperation.Move destination 2
+ApplyGlobalSkillFileOperation.Move source 1
 AskPassRequest askpass_id 4
 AskPassRequest project_id 1
 AskPassRequest prompt 5
@@ -306,6 +317,12 @@ CreateFileForPeer chunk 4
 CreateFileForPeer peer_id 2
 CreateFileForPeer project_id 1
 CreateFileForPeer state 3
+CreateGlobalSkill body 4
+CreateGlobalSkill description 3
+CreateGlobalSkill disable_model_invocation 5
+CreateGlobalSkill name 2
+CreateGlobalSkill project_id 1
+CreateGlobalSkillResponse skill_file_path 1
 CreateImageForPeer chunk 4
 CreateImageForPeer peer_id 2
 CreateImageForPeer project_id 1
@@ -683,6 +700,7 @@ Envelope apply_code_action_kind_response 310
 Envelope apply_code_action_response 82
 Envelope apply_completion_additional_edits 75
 Envelope apply_completion_additional_edits_response 76
+Envelope apply_global_skill_file_operation 504
 Envelope ask_pass_request 317
 Envelope ask_pass_response 318
 Envelope blame_buffer 172
@@ -709,6 +727,8 @@ Envelope create_buffer_for_peer 59
 Envelope create_channel 113
 Envelope create_channel_response 114
 Envelope create_file_for_peer 417
+Envelope create_global_skill 499
+Envelope create_global_skill_response 500
 Envelope create_image_for_peer 393
 Envelope create_project_entry 46
 Envelope create_room 9
@@ -790,6 +810,8 @@ Envelope get_file_permalink 480
 Envelope get_file_permalink_response 481
 Envelope get_folding_ranges 421
 Envelope get_folding_ranges_response 422
+Envelope get_global_skills 496
+Envelope get_global_skills_response 497
 Envelope get_hover 79
 Envelope get_hover_response 80
 Envelope get_implementation 162
@@ -858,6 +880,7 @@ Envelope git_show 300
 Envelope git_worktree_created_at 457
 Envelope git_worktree_created_at_response 458
 Envelope git_worktrees_response 388
+Envelope global_skills_changed 498
 Envelope hello 4
 Envelope hide_toast 262
 Envelope id 1
@@ -979,6 +1002,8 @@ Envelope resolve_completion_documentation 73
 Envelope resolve_completion_documentation_response 74
 Envelope resolve_document_link 455
 Envelope resolve_document_link_response 456
+Envelope resolve_global_skill_path 502
+Envelope resolve_global_skill_path_response 503
 Envelope resolve_inlay_hint 110
 Envelope resolve_inlay_hint_response 111
 Envelope resolve_toolchain 371
@@ -1029,6 +1054,7 @@ Envelope test 8
 Envelope toast 261
 Envelope toggle_breakpoint 326
 Envelope toggle_lsp_logs 367
+Envelope trash_global_skill 501
 Envelope trash_project_entry 466
 Envelope trash_project_entry_response 467
 Envelope trust_worktrees 404
@@ -1131,6 +1157,7 @@ Fetch unshallow 6
 File entry_id 2
 File is_deleted 5
 File is_historic 6
+File is_private 7
 File mtime 4
 File path 3
 File worktree_id 1
@@ -1209,6 +1236,7 @@ GetCompletions buffer_id 2
 GetCompletions position 3
 GetCompletions project_id 1
 GetCompletions server_id 5
+GetCompletions trigger_character 6
 GetCompletions version 4
 GetCompletionsResponse can_reuse 3
 GetCompletionsResponse completions 1
@@ -1280,6 +1308,8 @@ GetFoldingRanges version 3
 GetFoldingRangesResponse collapsed_texts 3
 GetFoldingRangesResponse ranges 1
 GetFoldingRangesResponse version 2
+GetGlobalSkills project_id 1
+GetGlobalSkillsResponse results 1
 GetHover buffer_id 2
 GetHover position 3
 GetHover project_id 1
@@ -1499,6 +1529,20 @@ GitWorktreeCreatedAt repository_id 2
 GitWorktreeCreatedAt worktree_path 3
 GitWorktreeCreatedAtResponse created_at 1
 GitWorktreesResponse worktrees 1
+GlobalSkill description 2
+GlobalSkill directory_path 4
+GlobalSkill disable_model_invocation 5
+GlobalSkill load_warnings 6
+GlobalSkill name 1
+GlobalSkill skill_file_path 3
+GlobalSkillLoadError message 2
+GlobalSkillLoadError path 1
+GlobalSkillLoadResult error 2
+GlobalSkillLoadResult skill 1
+GlobalSkillLoadWarning description_too_long 1
+GlobalSkillLoadWarning.DescriptionTooLong actual_len 1
+GlobalSkillLoadWarning.DescriptionTooLong max_len 2
+GlobalSkillsChanged project_id 1
 Hello peer_id 1
 HideStrategy HideAlways 0
 HideStrategy HideNever 1
@@ -2012,6 +2056,7 @@ RejoinRepository id 1
 RejoinRepository scan_id 2
 RejoinRoom id 1
 RejoinRoom rejoined_projects 3
+RejoinRoom resends_worktree_settings 4
 RejoinRoom reshared_projects 2
 RejoinRoomResponse rejoined_projects 3
 RejoinRoomResponse reshared_projects 2
@@ -2091,6 +2136,12 @@ ResolveDocumentLink language_server_id 3
 ResolveDocumentLink lsp_link 4
 ResolveDocumentLink project_id 1
 ResolveDocumentLinkResponse lsp_link 1
+ResolveGlobalSkillPath may_not_exist 3
+ResolveGlobalSkillPath path 2
+ResolveGlobalSkillPath project_id 1
+ResolveGlobalSkillPathResponse is_linked 3
+ResolveGlobalSkillPathResponse is_skills_dir 2
+ResolveGlobalSkillPathResponse path 1
 ResolveInlayHint buffer_id 2
 ResolveInlayHint hint 4
 ResolveInlayHint language_server_id 3
@@ -2343,6 +2394,8 @@ TraceMessage verbose_info 1
 Transaction edit_ids 2
 Transaction id 1
 Transaction start 3
+TrashGlobalSkill directory_name 2
+TrashGlobalSkill project_id 1
 TrashProjectEntry entry_id 2
 TrashProjectEntry project_id 1
 TrashProjectEntryResponse trash_id 1
@@ -2455,6 +2508,7 @@ UpdateRepository is_last_update 10
 UpdateRepository linked_worktrees 17
 UpdateRepository merge_message 12
 UpdateRepository project_id 1
+UpdateRepository remote_default_branch 22
 UpdateRepository remote_origin_url 15
 UpdateRepository remote_upstream_url 14
 UpdateRepository removed_statuses 7

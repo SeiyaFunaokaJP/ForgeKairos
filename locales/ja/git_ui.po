@@ -3016,6 +3016,9 @@ msgstr "このプロジェクトへの書き込み権限がありません"
 msgid "You must resolve conflicts before committing"
 msgstr "コミットする前にコンフリクトを解決してください"
 
+msgid "Your saved model is unavailable. Choose another model in the Agent panel."
+msgstr "保存したモデルは使用できません。エージェントパネルで別のモデルを選択してください。"
+
 msgid "and {left_out} more"
 msgstr "ほか {left_out} 個"
 

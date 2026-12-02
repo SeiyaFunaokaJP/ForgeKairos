@@ -20,11 +20,14 @@ use std::{
     sync::{Arc, RwLock},
 };
 
-use http_proxy::{Allowlist, DestinationPolicy, HostPattern, ProxyHandle};
+use futures::channel::mpsc::UnboundedSender;
 #[cfg(any(target_os = "linux", test))]
-use http_proxy::{DenyReason, PolicyDecision};
+use http_proxy::PolicyDecision;
+use http_proxy::{Allowlist, DestinationPolicy, HostPattern, ProxyHandle};
 #[cfg(not(target_os = "windows"))]
-use http_proxy::{ProxyConfig, ProxyEvent, UpstreamProxy};
+use http_proxy::{ProxyConfig, UpstreamProxy};
+
+pub use http_proxy::{DenyReason, ProxyEvent, RequestMethod, RequestOutcome};
 
 #[cfg(target_os = "linux")]
 mod linux_bubblewrap;
@@ -144,22 +147,51 @@ impl From<PathBuf> for SandboxFilesystemLocation {
 pub struct SandboxPolicy {
     pub fs: SandboxFsPolicy,
     pub network: SandboxNetPolicy,
+    /// Unix domain sockets the command may connect to for local IPC even when
+    /// the network is blocked or restricted; connecting to any other Unix
+    /// socket is denied unless the network is unrestricted. A socket grant
+    /// never permits sending packets to other machines.
+    ///
+    /// Only the macOS backend can enforce this. The Linux and Windows backends
+    /// reject any policy that lists a socket.
+    pub allowed_unix_sockets: Vec<HostFilesystemLocation>,
 }
 
 /// Filesystem policy for a sandboxed command.
+///
+/// In both variants, `paths_disallowing_reads` are subtrees the command can
+/// neither read (including listing and `stat`) nor write, even where a
+/// writable path covers them. Each of `paths_allowing_reads` is a subtree the
+/// command can use as if no path disallowing reads covered it: it is readable,
+/// and writable wherever the rest of the policy makes it writable. Protected
+/// paths and protected file names still apply inside it.
+///
+/// Where the two overlap, allowing wins: a path under both a path disallowing
+/// reads and a path allowing reads is readable, however the two are nested.
+/// Because a path disallowing reads would therefore have no effect at or
+/// beneath a path allowing reads, [`Sandbox::new`] rejects such a policy
+/// rather than silently leaving the path readable.
+///
+/// Only the macOS backend enforces both lists; the Linux and Windows (WSL)
+/// backends reject any policy with an entry in one. These are separate from
+/// the entries every sandbox hides on its own (ADR-F49 decision 11) and from
+/// `readable_paths`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SandboxFsPolicy {
     /// Allow unrestricted filesystem writes except for protected paths and
-    /// protected file names, which remain readable but not writable.
+    /// protected file names, which remain readable but not writable, and
+    /// paths disallowing reads.
     Unrestricted {
         protected_paths: Vec<HostFilesystemLocation>,
         /// See [`ProtectedFileName`].
         protected_file_names: Vec<ProtectedFileName>,
+        paths_disallowing_reads: Vec<HostFilesystemLocation>,
+        paths_allowing_reads: Vec<HostFilesystemLocation>,
     },
-    /// Reads are allowed everywhere; writes are confined to these locations
-    /// (and the standard ephemeral locations the platform provides). Each is a
-    /// [`HostFilesystemLocation`] captured at validation time, never a bare path
-    /// the enforcement layer would re-resolve.
+    /// Reads are allowed everywhere except paths disallowing reads; writes are
+    /// confined to these locations (and the standard ephemeral locations the platform
+    /// provides). Each is a [`HostFilesystemLocation`] captured at validation
+    /// time, never a bare path the enforcement layer would re-resolve.
     Restricted {
         writable_paths: Vec<HostFilesystemLocation>,
         protected_paths: Vec<HostFilesystemLocation>,
@@ -182,6 +214,8 @@ pub enum SandboxFsPolicy {
         readable_paths: Vec<HostFilesystemLocation>,
         /// See [`ProtectedFileName`].
         protected_file_names: Vec<ProtectedFileName>,
+        paths_disallowing_reads: Vec<HostFilesystemLocation>,
+        paths_allowing_reads: Vec<HostFilesystemLocation>,
     },
 }
 
@@ -199,7 +233,7 @@ pub enum SandboxFsPolicy {
 /// them up by name, such as direnv's `.envrc`, which is read from the working
 /// directory or any of its ancestors.
 ///
-/// Only the macOS backend can enforce this today. The Linux and WSL backends
+/// Only the macOS backend can enforce this today. The Linux and Windows backends
 /// reject any policy that contains protected file names, pending the planned
 /// Linux syscall-interception backend.
 #[derive(Clone, Debug, Eq, PartialEq, Hash)]
@@ -254,9 +288,37 @@ pub enum SandboxNetPolicy {
     Unrestricted,
     /// Block all outbound network access.
     Blocked,
-    /// Allow outbound HTTP(S) only to these hostnames (exact hosts or
-    /// leading-`*.` subdomain wildcards), enforced by an in-process proxy.
-    Restricted { allowed_domains: Vec<String> },
+    /// Allow outbound HTTP(S) to `allowed_domains` and raw outbound TCP to
+    /// `allowed_tcp_ports`, and nothing else.
+    Restricted {
+        /// Hostnames the command may reach over HTTP(S), as exact hosts or
+        /// leading-`*.` subdomain wildcards, enforced by an in-process proxy.
+        allowed_domains: Vec<String>,
+        /// Destination ports the command may open raw TCP connections to,
+        /// bypassing the proxy, for protocols an HTTP proxy cannot carry (SSH
+        /// on port 22, for example).
+        ///
+        /// A port grant applies to every host: the sandbox cannot filter raw
+        /// TCP by hostname, so granting port 22 allows SSH to any host. Port 0
+        /// is rejected. Only the macOS backend can enforce this; the Linux and
+        /// Windows backends reject any policy that lists a port.
+        allowed_tcp_ports: Vec<u16>,
+        /// Whether the command may also talk to the macOS system services that
+        /// programs use for network configuration and TLS trust evaluation
+        /// (`configd`, `networkd`, `SecurityServer`, `trustd`, and `ocspd`).
+        ///
+        /// Programs that verify certificates through the system's Security
+        /// framework need them. But these services run outside the sandbox
+        /// with unrestricted network access, and `trustd` fetches the URLs
+        /// named in a certificate it is asked to evaluate, so a command that
+        /// can reach it can send data to any host, whatever `allowed_domains`
+        /// says. Pass `false` when nothing the command does may leave the
+        /// allowlist, for example when the allowlist is empty and the proxy
+        /// exists only to report what the command attempted.
+        ///
+        /// Only macOS has these services; other platforms ignore this.
+        allow_system_network_services: bool,
+    },
 }
 
 /// The editor-wide network policy that every sandboxed command's own host
@@ -468,6 +530,10 @@ impl SandboxPolicy {
         SandboxPolicy {
             fs: self.fs.merge(other.fs),
             network: self.network.merge(other.network),
+            allowed_unix_sockets: merge_unique(
+                self.allowed_unix_sockets,
+                other.allowed_unix_sockets,
+            ),
         }
     }
 
@@ -507,16 +573,13 @@ impl SandboxPolicy {
     }
 }
 
-fn merge_file_names(
-    mut names: Vec<ProtectedFileName>,
-    other: Vec<ProtectedFileName>,
-) -> Vec<ProtectedFileName> {
-    for name in other {
-        if !names.contains(&name) {
-            names.push(name);
+fn merge_unique<T: PartialEq>(mut items: Vec<T>, other: Vec<T>) -> Vec<T> {
+    for item in other {
+        if !items.contains(&item) {
+            items.push(item);
         }
     }
-    names
+    items
 }
 
 fn merge_locations(
@@ -534,7 +597,7 @@ fn validate_writable_paths_do_not_overlap_protected_paths(
 ) -> Result<(), SandboxError> {
     for writable_path in writable_paths {
         for protected_path in protected_paths {
-            if writable_path_overlaps_protected_path(writable_path, protected_path) {
+            if location_is_within(writable_path, protected_path) {
                 return Err(SandboxError::InvalidRequest(format!(
                     "writable sandbox path `{}` overlaps protected path `{}`",
                     writable_path.untrusted_path_display(),
@@ -546,22 +609,92 @@ fn validate_writable_paths_do_not_overlap_protected_paths(
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
-fn writable_path_overlaps_protected_path(
-    writable_path: &HostFilesystemLocation,
-    protected_path: &HostFilesystemLocation,
+/// Rejects a path disallowing reads at or beneath a path allowing reads.
+/// Allowing wins where the two overlap, so such an entry would have no effect
+/// and the path the caller meant to hide would stay readable.
+fn validate_paths_disallowing_reads_have_effect(
+    paths_disallowing_reads: &[HostFilesystemLocation],
+    paths_allowing_reads: &[HostFilesystemLocation],
+) -> Result<(), SandboxError> {
+    for disallowing in paths_disallowing_reads {
+        for allowing in paths_allowing_reads {
+            if location_is_within(disallowing, allowing) {
+                return Err(SandboxError::InvalidRequest(format!(
+                    "sandbox path disallowing reads `{}` lies inside path allowing reads `{}`",
+                    disallowing.untrusted_path_display(),
+                    allowing.untrusted_path_display()
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Unions two layers' paths disallowing reads. A path allowing reads from one
+/// layer is kept only where the other layer leaves its whole subtree readable
+/// too, so merging can never make readable a subtree that either layer
+/// disallows.
+fn merge_read_restrictions(
+    disallowing_a: Vec<HostFilesystemLocation>,
+    allowing_a: Vec<HostFilesystemLocation>,
+    disallowing_b: Vec<HostFilesystemLocation>,
+    allowing_b: Vec<HostFilesystemLocation>,
+) -> (Vec<HostFilesystemLocation>, Vec<HostFilesystemLocation>) {
+    let kept_a: Vec<_> = allowing_a
+        .iter()
+        .filter(|allowing| subtree_is_readable(allowing, &disallowing_b, &allowing_b))
+        .cloned()
+        .collect();
+    let kept_b: Vec<_> = allowing_b
+        .iter()
+        .filter(|allowing| subtree_is_readable(allowing, &disallowing_a, &allowing_a))
+        .cloned()
+        .collect();
+    (
+        merge_locations(disallowing_a, disallowing_b),
+        merge_locations(kept_a, kept_b),
+    )
+}
+
+/// Whether a layer with these paths disallowing and allowing reads leaves the
+/// whole subtree at `location` readable.
+fn subtree_is_readable(
+    location: &HostFilesystemLocation,
+    paths_disallowing_reads: &[HostFilesystemLocation],
+    paths_allowing_reads: &[HostFilesystemLocation],
 ) -> bool {
-    linux_location_is_equal_or_descendant(writable_path, protected_path)
+    paths_disallowing_reads.iter().all(|disallowing| {
+        if location_is_within(disallowing, location) {
+            false
+        } else if location_is_within(location, disallowing) {
+            paths_allowing_reads
+                .iter()
+                .any(|allowing| location_is_within(location, allowing))
+        } else {
+            true
+        }
+    })
+}
+
+/// Whether `location` is the same file or directory as `ancestor`, or lies
+/// beneath it. Compares what each location resolved to when it was captured
+/// rather than looking the paths up again.
+#[cfg(target_os = "linux")]
+pub(crate) fn location_is_within(
+    location: &HostFilesystemLocation,
+    ancestor: &HostFilesystemLocation,
+) -> bool {
+    linux_location_is_equal_or_descendant(location, ancestor)
 }
 
 #[cfg(target_os = "macos")]
-fn writable_path_overlaps_protected_path(
-    writable_path: &HostFilesystemLocation,
-    protected_path: &HostFilesystemLocation,
+pub(crate) fn location_is_within(
+    location: &HostFilesystemLocation,
+    ancestor: &HostFilesystemLocation,
 ) -> bool {
-    writable_path
+    location
         .macos_canonical_path()
-        .starts_with(protected_path.macos_canonical_path())
+        .starts_with(ancestor.macos_canonical_path())
 }
 
 /// Windows: on the *canonical* paths, never the raw requests. Both sides are
@@ -573,23 +706,23 @@ fn writable_path_overlaps_protected_path(
 /// inside WSL resolves and enforces both), but the early, explanatory refusal
 /// of a bad request was lost.
 #[cfg(target_os = "windows")]
-fn writable_path_overlaps_protected_path(
-    writable_path: &HostFilesystemLocation,
-    protected_path: &HostFilesystemLocation,
+pub(crate) fn location_is_within(
+    location: &HostFilesystemLocation,
+    ancestor: &HostFilesystemLocation,
 ) -> bool {
-    writable_path
+    location
         .windows_canonical_path()
-        .starts_with(protected_path.windows_canonical_path())
+        .starts_with(ancestor.windows_canonical_path())
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-fn writable_path_overlaps_protected_path(
-    writable_path: &HostFilesystemLocation,
-    protected_path: &HostFilesystemLocation,
+pub(crate) fn location_is_within(
+    location: &HostFilesystemLocation,
+    ancestor: &HostFilesystemLocation,
 ) -> bool {
-    writable_path
+    location
         .untrusted_raw_path()
-        .starts_with(protected_path.untrusted_raw_path())
+        .starts_with(ancestor.untrusted_raw_path())
 }
 
 #[cfg(target_os = "linux")]
@@ -1081,7 +1214,7 @@ fn merge_protected_paths(
             }
         };
         for writable_path in writable_paths {
-            if writable_path_overlaps_protected_path(writable_path, &location) {
+            if location_is_within(writable_path, &location) {
                 return Err(SandboxError::InvalidRequest(i18n::t!(
                     "The writable path `{writable}` overlaps the always-protected path `{protected}` \
                      (writing to credentials, shell startup files and settings folders cannot be allowed).",
@@ -1254,8 +1387,11 @@ mod builtin_protected_paths_tests {
             fs: SandboxFsPolicy::Unrestricted {
                 protected_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             },
             network: SandboxNetPolicy::Blocked,
+            allowed_unix_sockets: Vec::new(),
         })
         .expect("the built-in set must resolve");
 
@@ -1294,8 +1430,11 @@ mod builtin_protected_paths_tests {
                 protected_paths: Vec::new(),
                 readable_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             },
             network: SandboxNetPolicy::Blocked,
+            allowed_unix_sockets: Vec::new(),
         })
         .expect("a worktree holding agent configurations is a valid grant");
 
@@ -1336,8 +1475,11 @@ mod builtin_protected_paths_tests {
                 protected_paths: Vec::new(),
                 readable_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             },
             network: SandboxNetPolicy::Blocked,
+            allowed_unix_sockets: Vec::new(),
         })
         .expect("a worktree without a repository is a valid grant");
 
@@ -1382,8 +1524,11 @@ mod builtin_protected_paths_tests {
                 protected_paths: Vec::new(),
                 readable_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             },
             network: SandboxNetPolicy::Blocked,
+            allowed_unix_sockets: Vec::new(),
         })
         .expect("a repository is a valid grant");
 
@@ -1395,30 +1540,38 @@ mod builtin_protected_paths_tests {
 
 impl SandboxFsPolicy {
     /// Unrestricted access dominates; otherwise the writable subtrees union.
-    /// Protected paths and protected file names always union.
+    /// Protected paths, protected file names, and paths disallowing reads
+    /// always union. A path allowing reads survives only where the other layer
+    /// leaves its whole subtree readable too, so merging never makes readable
+    /// what either layer disallows.
     pub fn merge(self, other: SandboxFsPolicy) -> SandboxFsPolicy {
         match (self, other) {
             (
                 SandboxFsPolicy::Unrestricted {
                     protected_paths: protected_a,
                     protected_file_names: names_a,
+                    paths_disallowing_reads: disallowing_a,
+                    paths_allowing_reads: allowing_a,
                 },
                 SandboxFsPolicy::Unrestricted {
                     protected_paths: protected_b,
                     protected_file_names: names_b,
+                    paths_disallowing_reads: disallowing_b,
+                    paths_allowing_reads: allowing_b,
                 },
-            ) => SandboxFsPolicy::Unrestricted {
-                protected_paths: merge_locations(protected_a, protected_b),
-                protected_file_names: merge_file_names(names_a, names_b),
-            },
-            (
+            )
+            | (
                 SandboxFsPolicy::Unrestricted {
                     protected_paths: protected_a,
                     protected_file_names: names_a,
+                    paths_disallowing_reads: disallowing_a,
+                    paths_allowing_reads: allowing_a,
                 },
                 SandboxFsPolicy::Restricted {
                     protected_paths: protected_b,
                     protected_file_names: names_b,
+                    paths_disallowing_reads: disallowing_b,
+                    paths_allowing_reads: allowing_b,
                     ..
                 },
             )
@@ -1426,42 +1579,62 @@ impl SandboxFsPolicy {
                 SandboxFsPolicy::Restricted {
                     protected_paths: protected_a,
                     protected_file_names: names_a,
+                    paths_disallowing_reads: disallowing_a,
+                    paths_allowing_reads: allowing_a,
                     ..
                 },
                 SandboxFsPolicy::Unrestricted {
                     protected_paths: protected_b,
                     protected_file_names: names_b,
+                    paths_disallowing_reads: disallowing_b,
+                    paths_allowing_reads: allowing_b,
                 },
-            ) => SandboxFsPolicy::Unrestricted {
-                protected_paths: merge_locations(protected_a, protected_b),
-                protected_file_names: merge_file_names(names_a, names_b),
-            },
+            ) => {
+                let (paths_disallowing_reads, paths_allowing_reads) =
+                    merge_read_restrictions(disallowing_a, allowing_a, disallowing_b, allowing_b);
+                SandboxFsPolicy::Unrestricted {
+                    protected_paths: merge_locations(protected_a, protected_b),
+                    protected_file_names: merge_unique(names_a, names_b),
+                    paths_disallowing_reads,
+                    paths_allowing_reads,
+                }
+            }
             (
                 SandboxFsPolicy::Restricted {
                     writable_paths: writable_a,
                     protected_paths: protected_a,
                     readable_paths: readable_a,
                     protected_file_names: names_a,
+                    paths_disallowing_reads: disallowing_a,
+                    paths_allowing_reads: allowing_a,
                 },
                 SandboxFsPolicy::Restricted {
                     writable_paths: writable_b,
                     protected_paths: protected_b,
                     readable_paths: readable_b,
                     protected_file_names: names_b,
+                    paths_disallowing_reads: disallowing_b,
+                    paths_allowing_reads: allowing_b,
                 },
-            ) => SandboxFsPolicy::Restricted {
-                writable_paths: merge_locations(writable_a, writable_b),
-                protected_paths: merge_locations(protected_a, protected_b),
-                readable_paths: merge_locations(readable_a, readable_b),
-                protected_file_names: merge_file_names(names_a, names_b),
-            },
+            ) => {
+                let (paths_disallowing_reads, paths_allowing_reads) =
+                    merge_read_restrictions(disallowing_a, allowing_a, disallowing_b, allowing_b);
+                SandboxFsPolicy::Restricted {
+                    writable_paths: merge_locations(writable_a, writable_b),
+                    protected_paths: merge_locations(protected_a, protected_b),
+                    readable_paths: merge_locations(readable_a, readable_b),
+                    protected_file_names: merge_unique(names_a, names_b),
+                    paths_disallowing_reads,
+                    paths_allowing_reads,
+                }
+            }
         }
     }
 }
 
 impl SandboxNetPolicy {
     /// Unrestricted access dominates and `Blocked` is the identity; otherwise the
-    /// allowed domains union.
+    /// allowed domains and TCP ports each union.
     pub fn merge(self, other: SandboxNetPolicy) -> SandboxNetPolicy {
         match (self, other) {
             (SandboxNetPolicy::Unrestricted, _) | (_, SandboxNetPolicy::Unrestricted) => {
@@ -1470,17 +1643,20 @@ impl SandboxNetPolicy {
             (SandboxNetPolicy::Blocked, other) | (other, SandboxNetPolicy::Blocked) => other,
             (
                 SandboxNetPolicy::Restricted {
-                    allowed_domains: mut a,
+                    allowed_domains: domains_a,
+                    allowed_tcp_ports: ports_a,
+                    allow_system_network_services: services_a,
                 },
-                SandboxNetPolicy::Restricted { allowed_domains: b },
-            ) => {
-                for domain in b {
-                    if !a.contains(&domain) {
-                        a.push(domain);
-                    }
-                }
-                SandboxNetPolicy::Restricted { allowed_domains: a }
-            }
+                SandboxNetPolicy::Restricted {
+                    allowed_domains: domains_b,
+                    allowed_tcp_ports: ports_b,
+                    allow_system_network_services: services_b,
+                },
+            ) => SandboxNetPolicy::Restricted {
+                allowed_domains: merge_unique(domains_a, domains_b),
+                allowed_tcp_ports: merge_unique(ports_a, ports_b),
+                allow_system_network_services: services_a || services_b,
+            },
         }
     }
 }
@@ -1641,6 +1817,12 @@ struct FsSetup {
     /// non-empty list in [`Sandbox::new`].
     #[cfg(target_os = "macos")]
     protected_file_names: Vec<ProtectedFileName>,
+    /// Only the Seatbelt backend can enforce these; other platforms reject a
+    /// non-empty list in [`Sandbox::new`].
+    #[cfg(target_os = "macos")]
+    paths_disallowing_reads: Vec<HostFilesystemLocation>,
+    #[cfg(target_os = "macos")]
+    paths_allowing_reads: Vec<HostFilesystemLocation>,
 }
 
 /// Resolved network plan derived from [`SandboxNetPolicy`]. For the restricted
@@ -1659,6 +1841,12 @@ enum NetSetup {
         /// sandbox-side check (host patterns, IP literals, the DNS-rebinding
         /// filter) and leaves the ceiling as the only policy that can refuse.
         allowlist: Allowlist,
+        /// Only the Seatbelt backend can enforce these; other platforms reject
+        /// a non-empty list in [`Sandbox::new`].
+        #[cfg(target_os = "macos")]
+        allowed_tcp_ports: Vec<u16>,
+        #[cfg(target_os = "macos")]
+        allow_system_network_services: bool,
     },
 }
 
@@ -1671,9 +1859,16 @@ enum NetSetup {
 pub struct Sandbox {
     fs: FsSetup,
     network: NetSetup,
+    #[cfg(target_os = "macos")]
+    allowed_unix_sockets: Vec<HostFilesystemLocation>,
     /// In-process network proxy for the restricted-network case, spawned on the
     /// first `wrap`. Dropped on a background thread (the join blocks).
     proxy: Option<ProxyHandle>,
+    /// Where proxy events are forwarded, in addition to being logged. Windows
+    /// never reads it: the WSL helper runs the proxy inside WSL, and its events
+    /// do not come back to this process.
+    #[cfg_attr(target_os = "windows", allow(dead_code))]
+    network_events: Option<UnboundedSender<ProxyEvent>>,
     /// Linux only: the host endpoint that hands the in-sandbox validator the
     /// captured `O_PATH` fds over a unix socket. Runs entirely in-process (a
     /// short-lived background thread, never a separate process) and is owned by
@@ -1714,21 +1909,39 @@ impl Sandbox {
     /// # Errors
     ///
     /// Returns [`SandboxError::UnsupportedPolicy`] on Linux and Windows when the
-    /// policy has any [`ProtectedFileName`]s, because those backends cannot
-    /// enforce them yet.
+    /// policy has any [`ProtectedFileName`]s, paths disallowing or allowing
+    /// reads, Unix socket grants,
+    /// or TCP port grants, because those backends cannot enforce them yet.
+    /// Returns [`SandboxError::InvalidRequest`] for a malformed policy, such as
+    /// a writable path inside a protected path, a path disallowing reads that
+    /// is also, or lies inside, a path allowing reads, or TCP port 0.
     pub fn new(policy: SandboxPolicy) -> Result<Self, SandboxError> {
         // Taken out before the match so the platforms that cannot enforce the
-        // names refuse them before any other setup runs.
-        let protected_file_names = match &policy.fs {
+        // names or the read restrictions refuse them before any other setup
+        // runs.
+        let (protected_file_names, paths_disallowing_reads, paths_allowing_reads) = match &policy.fs
+        {
             SandboxFsPolicy::Unrestricted {
                 protected_file_names,
+                paths_disallowing_reads,
+                paths_allowing_reads,
                 ..
             }
             | SandboxFsPolicy::Restricted {
                 protected_file_names,
+                paths_disallowing_reads,
+                paths_allowing_reads,
                 ..
-            } => protected_file_names.clone(),
+            } => (
+                protected_file_names.clone(),
+                paths_disallowing_reads.clone(),
+                paths_allowing_reads.clone(),
+            ),
         };
+        validate_paths_disallowing_reads_have_effect(
+            &paths_disallowing_reads,
+            &paths_allowing_reads,
+        )?;
 
         // Bubblewrap can only protect inodes that exist when the sandbox is
         // built, so it cannot deny a name in a directory created later. Fail
@@ -1737,6 +1950,35 @@ impl Sandbox {
         if !protected_file_names.is_empty() {
             return Err(SandboxError::UnsupportedPolicy(
                 "protected file names are not yet supported by this platform's sandbox".to_string(),
+            ));
+        }
+        // Bubblewrap can only hide paths by mounting over them, which neither
+        // covers paths created later nor allows reads of paths underneath. The
+        // Windows backend is Bubblewrap inside WSL, so it refuses them too.
+        #[cfg(not(target_os = "macos"))]
+        if !paths_disallowing_reads.is_empty() || !paths_allowing_reads.is_empty() {
+            return Err(SandboxError::UnsupportedPolicy(
+                "paths disallowing reads are not yet supported by this platform's sandbox"
+                    .to_string(),
+            ));
+        }
+        // Bubblewrap's seccomp filter denies every `AF_UNIX` socket, and its
+        // network namespace only reaches the proxy, so neither grant can be
+        // honoured there.
+        #[cfg(not(target_os = "macos"))]
+        if !policy.allowed_unix_sockets.is_empty() {
+            return Err(SandboxError::UnsupportedPolicy(
+                "Unix socket grants are not yet supported by this platform's sandbox".to_string(),
+            ));
+        }
+        #[cfg(not(target_os = "macos"))]
+        if let SandboxNetPolicy::Restricted {
+            allowed_tcp_ports, ..
+        } = &policy.network
+            && !allowed_tcp_ports.is_empty()
+        {
+            return Err(SandboxError::UnsupportedPolicy(
+                "TCP port grants are not yet supported by this platform's sandbox".to_string(),
             ));
         }
 
@@ -1757,6 +1999,10 @@ impl Sandbox {
                     readable_paths: Vec::new(),
                     #[cfg(target_os = "macos")]
                     protected_file_names,
+                    #[cfg(target_os = "macos")]
+                    paths_disallowing_reads,
+                    #[cfg(target_os = "macos")]
+                    paths_allowing_reads,
                 }
             }
             SandboxFsPolicy::Restricted {
@@ -1779,6 +2025,10 @@ impl Sandbox {
                     readable_paths,
                     #[cfg(target_os = "macos")]
                     protected_file_names,
+                    #[cfg(target_os = "macos")]
+                    paths_disallowing_reads,
+                    #[cfg(target_os = "macos")]
+                    paths_allowing_reads,
                 }
             }
         };
@@ -1786,15 +2036,24 @@ impl Sandbox {
         let network = match policy.network {
             SandboxNetPolicy::Unrestricted => resolve_unrestricted_network(),
             SandboxNetPolicy::Blocked => NetSetup::Blocked,
-            SandboxNetPolicy::Restricted { allowed_domains } => {
-                resolve_restricted_network(&allowed_domains)?
-            }
+            SandboxNetPolicy::Restricted {
+                allowed_domains,
+                allowed_tcp_ports,
+                allow_system_network_services,
+            } => resolve_restricted_network(
+                &allowed_domains,
+                &allowed_tcp_ports,
+                allow_system_network_services,
+            )?,
         };
 
         Ok(Self {
             fs,
             network,
+            #[cfg(target_os = "macos")]
+            allowed_unix_sockets: policy.allowed_unix_sockets,
             proxy: None,
+            network_events: None,
             #[cfg(target_os = "linux")]
             validation_fd_sender: None,
             #[cfg(target_os = "macos")]
@@ -1811,6 +2070,28 @@ impl Sandbox {
             sandbox_session_id: None,
         })
     }
+
+    /// Like [`Sandbox::new`], but also forward every event of the network
+    /// proxy to `network_events`: its `Ready` port, then each request it allows
+    /// or denies (with the host and [`DenyReason`]), and each allowed request's
+    /// completion. Events are still logged as with [`Sandbox::new`].
+    ///
+    /// Only a [`SandboxNetPolicy::Restricted`] policy runs a proxy; for any other
+    /// network policy no events are sent. Nor are they on Windows, where the
+    /// proxy runs inside WSL (ADR-F46).
+    ///
+    /// # Errors
+    ///
+    /// The same as [`Sandbox::new`].
+    pub fn with_network_events(
+        policy: SandboxPolicy,
+        network_events: UnboundedSender<ProxyEvent>,
+    ) -> Result<Self, SandboxError> {
+        let mut sandbox = Self::new(policy)?;
+        sandbox.network_events = Some(network_events);
+        Ok(sandbox)
+    }
+
     /// Check whether the platform sandbox can be created on this host without
     /// actually building a command or spawning the proxy. On Linux this runs a
     /// brief `bwrap` probe (call it off the main thread).
@@ -1994,7 +2275,7 @@ impl Sandbox {
         &mut self,
         env: &mut HashMap<String, String>,
     ) -> Result<Option<(u16, Option<PathBuf>)>, SandboxError> {
-        let NetSetup::Restricted { allowlist } = &self.network else {
+        let NetSetup::Restricted { allowlist, .. } = &self.network else {
             return Ok(None);
         };
 
@@ -2021,7 +2302,7 @@ impl Sandbox {
             let handle = handle.map_err(|error| {
                 SandboxError::Io(format!("failed to start network proxy: {error:#}"))
             })?;
-            spawn_proxy_event_logger(events_rx);
+            spawn_proxy_event_logger(events_rx, self.network_events.clone());
             self.proxy = Some(handle);
         }
 
@@ -2171,16 +2452,26 @@ impl Sandbox {
         let mut env = command.env.clone();
         let proxy = self.ensure_restricted_proxy(&mut env)?;
 
-        let network = match &self.network {
-            NetSetup::Unrestricted => macos_seatbelt::NetworkAccess::All,
-            NetSetup::Blocked => macos_seatbelt::NetworkAccess::None,
-            NetSetup::Restricted { .. } => macos_seatbelt::NetworkAccess::LocalhostPort(
-                proxy.as_ref().map(|(port, _)| *port).unwrap_or(0),
-            ),
-        };
+        let (network, allowed_tcp_ports, allow_system_network_services): (_, &[u16], _) =
+            match &self.network {
+                NetSetup::Unrestricted => (macos_seatbelt::NetworkAccess::All, &[], true),
+                NetSetup::Blocked => (macos_seatbelt::NetworkAccess::None, &[], false),
+                NetSetup::Restricted {
+                    allowed_tcp_ports,
+                    allow_system_network_services,
+                    ..
+                } => (
+                    macos_seatbelt::NetworkAccess::LocalhostPort(
+                        proxy.as_ref().map(|(port, _)| *port).unwrap_or(0),
+                    ),
+                    allowed_tcp_ports,
+                    *allow_system_network_services,
+                ),
+            };
 
         let permissions = macos_seatbelt::SandboxPermissions {
             network,
+            allow_system_network_services,
             allow_fs_write: self.fs.allow_fs_write,
         };
         let protected_paths = self.protected_paths();
@@ -2195,6 +2486,23 @@ impl Sandbox {
             .map(HostFilesystemLocation::macos_canonical_path)
             .collect();
         let protected: Vec<&Path> = protected_paths
+            .iter()
+            .map(HostFilesystemLocation::macos_canonical_path)
+            .collect();
+        let paths_disallowing_reads: Vec<&Path> = self
+            .fs
+            .paths_disallowing_reads
+            .iter()
+            .map(HostFilesystemLocation::macos_canonical_path)
+            .collect();
+        let paths_allowing_reads: Vec<&Path> = self
+            .fs
+            .paths_allowing_reads
+            .iter()
+            .map(HostFilesystemLocation::macos_canonical_path)
+            .collect();
+        let allowed_unix_sockets: Vec<&Path> = self
+            .allowed_unix_sockets
             .iter()
             .map(HostFilesystemLocation::macos_canonical_path)
             .collect();
@@ -2219,15 +2527,16 @@ impl Sandbox {
             &command.args,
             &command_environment_pairs(&env),
         )?;
-        // SSH-agent socket handling (commit signing) is deferred, so no unix
-        // sockets are allowed for now.
         let (program, args, config) = macos_seatbelt::wrap_invocation(
             &inner_program,
             &inner_args,
             &writable,
             &protected,
             &self.fs.protected_file_names,
-            &[],
+            &paths_disallowing_reads,
+            &paths_allowing_reads,
+            &allowed_unix_sockets,
+            allowed_tcp_ports,
             &read_hidden,
             &enclosures,
             &readable,
@@ -3304,6 +3613,12 @@ fn resolve_unrestricted_network() -> NetSetup {
     if unrestricted_is_capped_by_ceiling() {
         NetSetup::Restricted {
             allowlist: Allowlist::any(),
+            // As for an unrestricted grant without a ceiling: no port grants,
+            // and the system services every unrestricted command can reach.
+            #[cfg(target_os = "macos")]
+            allowed_tcp_ports: Vec::new(),
+            #[cfg(target_os = "macos")]
+            allow_system_network_services: true,
         }
     } else {
         NetSetup::Unrestricted
@@ -3452,7 +3767,11 @@ mod command_environment_tests {
     }
 }
 
-fn resolve_restricted_network(allowed_domains: &[String]) -> Result<NetSetup, SandboxError> {
+fn resolve_restricted_network(
+    allowed_domains: &[String],
+    allowed_tcp_ports: &[u16],
+    allow_system_network_services: bool,
+) -> Result<NetSetup, SandboxError> {
     let mut patterns = Vec::with_capacity(allowed_domains.len());
     for domain in allowed_domains {
         let pattern = HostPattern::parse(domain).map_err(|error| {
@@ -3460,8 +3779,19 @@ fn resolve_restricted_network(allowed_domains: &[String]) -> Result<NetSetup, Sa
         })?;
         patterns.push(pattern);
     }
+    if allowed_tcp_ports.contains(&0) {
+        return Err(SandboxError::InvalidRequest(
+            "TCP port 0 is not a valid destination port".to_string(),
+        ));
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = allow_system_network_services;
     Ok(NetSetup::Restricted {
         allowlist: Allowlist::from_patterns(patterns),
+        #[cfg(target_os = "macos")]
+        allowed_tcp_ports: allowed_tcp_ports.to_vec(),
+        #[cfg(target_os = "macos")]
+        allow_system_network_services,
     })
 }
 
@@ -3485,7 +3815,7 @@ mod windows_tests {
             "//wsl.localhost/Ubuntu/p/.git",
         ] {
             assert!(
-                writable_path_overlaps_protected_path(&capture(writable), &protected),
+                location_is_within(&capture(writable), &protected),
                 "{writable} is inside the protected path"
             );
         }
@@ -3496,7 +3826,7 @@ mod windows_tests {
             r"C:\p\.git",
         ] {
             assert!(
-                !writable_path_overlaps_protected_path(&capture(unrelated), &protected),
+                !location_is_within(&capture(unrelated), &protected),
                 "{unrelated} is not inside the protected path"
             );
         }
@@ -3514,9 +3844,12 @@ mod windows_tests {
             wsl_network(&NetSetup::Unrestricted),
             RemoteSandboxNetwork::AnyHost
         );
-        let restricted =
-            resolve_restricted_network(&["github.com".to_string(), "*.npmjs.org".to_string()])
-                .expect("valid host patterns");
+        let restricted = resolve_restricted_network(
+            &["github.com".to_string(), "*.npmjs.org".to_string()],
+            &[],
+            true,
+        )
+        .expect("valid host patterns");
         assert_eq!(
             wsl_network(&restricted),
             RemoteSandboxNetwork::Hosts(vec!["github.com".to_string(), "*.npmjs.org".to_string()])
@@ -3702,8 +4035,11 @@ mod windows_tests {
                 protected_paths: Vec::new(),
                 readable_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             },
             network: SandboxNetPolicy::Blocked,
+            allowed_unix_sockets: Vec::new(),
         })
         .expect("a blocked sandbox");
         sandbox.set_ide_forward(forward(45123));
@@ -3754,16 +4090,21 @@ mod windows_tests {
                 protected_paths: Vec::new(),
                 readable_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             },
             network: SandboxNetPolicy::Restricted {
                 allowed_domains: vec!["github.com".to_string()],
+                allowed_tcp_ports: Vec::new(),
+                allow_system_network_services: true,
             },
+            allowed_unix_sockets: Vec::new(),
         });
         assert!(sandbox.is_ok());
         for malformed in ["foo.*.com", "127.0.0.1"] {
             assert!(
                 matches!(
-                    resolve_restricted_network(&[malformed.to_string()]),
+                    resolve_restricted_network(&[malformed.to_string()], &[], true),
                     Err(SandboxError::InvalidRequest(_))
                 ),
                 "{malformed} must be refused"
@@ -3831,7 +4172,10 @@ fn first_nonempty_env_value<'a>(
 /// inherited `NO_PROXY`.
 ///
 /// Both upper- and lower-case forms are set because some clients (notably curl
-/// on macOS) only honor the lowercase variant. `NO_PROXY` is blanked so all
+/// on macOS) only honor the lowercase variant. Windows variable names are
+/// case-insensitive, so there any existing spelling is replaced by a single
+/// entry instead; otherwise an inherited `https_proxy` could win over ours when
+/// the environment block is built. `NO_PROXY` is blanked so all
 /// egress goes through our proxy unconditionally: an inherited `NO_PROXY`
 /// matching an allowlisted host would make the client attempt a direct
 /// connection, which the sandbox blocks — surfacing as a confusing "connection
@@ -3839,32 +4183,39 @@ fn first_nonempty_env_value<'a>(
 #[cfg(not(target_os = "windows"))]
 fn apply_proxy_env(env: &mut HashMap<String, String>, port: u16) {
     let url = format!("http://127.0.0.1:{port}");
-    for key in [
-        "HTTPS_PROXY",
-        "https_proxy",
-        "HTTP_PROXY",
-        "http_proxy",
-        "ALL_PROXY",
-        "all_proxy",
+    for (name, value) in [
+        ("HTTPS_PROXY", url.as_str()),
+        ("HTTP_PROXY", url.as_str()),
+        ("ALL_PROXY", url.as_str()),
+        ("NO_PROXY", ""),
     ] {
-        env.insert(key.to_string(), url.clone());
-    }
-    for key in ["NO_PROXY", "no_proxy"] {
-        env.insert(key.to_string(), String::new());
+        #[cfg(target_os = "windows")]
+        env.retain(|key, _| !key.eq_ignore_ascii_case(name));
+        #[cfg(not(target_os = "windows"))]
+        env.insert(name.to_ascii_lowercase(), value.to_string());
+        env.insert(name.to_string(), value.to_string());
     }
 }
 
-/// Drain the proxy's event channel on a background thread, logging each event.
-/// v1 surfacing only; future integrations (UI, telemetry) can replace this.
-/// The thread exits when the proxy is dropped and the channel closes.
+/// Drain the proxy's event channel on a background thread, logging each event
+/// and forwarding it to `forward_to` until that receiver is dropped. The thread
+/// exits when the proxy is dropped and the channel closes.
 #[cfg(not(target_os = "windows"))]
-fn spawn_proxy_event_logger(events: futures::channel::mpsc::UnboundedReceiver<ProxyEvent>) {
+fn spawn_proxy_event_logger(
+    events: futures::channel::mpsc::UnboundedReceiver<ProxyEvent>,
+    mut forward_to: Option<UnboundedSender<ProxyEvent>>,
+) {
     std::thread::spawn(move || {
         futures::executor::block_on(async move {
             use futures::StreamExt as _;
             let mut events = events;
             while let Some(event) = events.next().await {
                 log_proxy_event(&event);
+                if let Some(sender) = &forward_to
+                    && sender.unbounded_send(event).is_err()
+                {
+                    forward_to = None;
+                }
             }
         });
     });
@@ -3923,6 +4274,7 @@ fn map_anyhow_error(error: anyhow::Error) -> SandboxError {
 #[cfg(all(test, not(target_os = "windows")))]
 mod tests {
     use super::*;
+    use futures::StreamExt as _;
 
     #[test]
     fn restricted_fs_rejects_writable_paths_inside_protected_paths() {
@@ -3944,8 +4296,11 @@ mod tests {
                     protected_paths: vec![protected_git.clone()],
                     readable_paths: Vec::new(),
                     protected_file_names: Vec::new(),
+                    paths_disallowing_reads: Vec::new(),
+                    paths_allowing_reads: Vec::new(),
                 },
                 network: SandboxNetPolicy::Blocked,
+                allowed_unix_sockets: Vec::new(),
             });
 
             assert!(matches!(result, Err(SandboxError::InvalidRequest(_))));
@@ -3978,8 +4333,11 @@ mod tests {
                 protected_paths: vec![protected_git],
                 readable_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             },
             network: SandboxNetPolicy::Blocked,
+            allowed_unix_sockets: Vec::new(),
         })
         .expect("captured writable fd is outside protected metadata");
     }
@@ -4001,12 +4359,16 @@ mod tests {
             protected_paths: vec![location(&dir_c)],
             readable_paths: Vec::new(),
             protected_file_names: Vec::new(),
+            paths_disallowing_reads: Vec::new(),
+            paths_allowing_reads: Vec::new(),
         };
         let b = SandboxFsPolicy::Restricted {
             writable_paths: vec![location(&dir_b), location(&dir_c)],
             protected_paths: vec![location(&dir_c), location(&dir_d)],
             readable_paths: Vec::new(),
             protected_file_names: Vec::new(),
+            paths_disallowing_reads: Vec::new(),
+            paths_allowing_reads: Vec::new(),
         };
         assert_eq!(
             a.clone().merge(b),
@@ -4015,32 +4377,44 @@ mod tests {
                 protected_paths: vec![location(&dir_c), location(&dir_d)],
                 readable_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             }
         );
         assert_eq!(
             a.merge(SandboxFsPolicy::Unrestricted {
                 protected_paths: vec![location(&dir_a)],
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             }),
             SandboxFsPolicy::Unrestricted {
                 protected_paths: vec![location(&dir_c), location(&dir_a)],
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             }
         );
         assert_eq!(
             SandboxFsPolicy::Unrestricted {
                 protected_paths: vec![location(&dir_d)],
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             }
             .merge(SandboxFsPolicy::Restricted {
                 writable_paths: vec![location(&dir_a)],
                 protected_paths: vec![location(&dir_c)],
                 readable_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             }),
             SandboxFsPolicy::Unrestricted {
                 protected_paths: vec![location(&dir_d), location(&dir_c)],
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             }
         );
     }
@@ -4059,6 +4433,8 @@ mod tests {
                 .map(|dir| HostFilesystemLocation::capture(dir.path()).expect("capture temp dir"))
                 .collect(),
             protected_file_names: Vec::new(),
+            paths_disallowing_reads: Vec::new(),
+            paths_allowing_reads: Vec::new(),
         };
         assert_eq!(
             readable(&[&dir_a]).merge(readable(&[&dir_b, &dir_a])),
@@ -4068,10 +4444,14 @@ mod tests {
             readable(&[&dir_a]).merge(SandboxFsPolicy::Unrestricted {
                 protected_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             }),
             SandboxFsPolicy::Unrestricted {
                 protected_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             }
         );
     }
@@ -4121,8 +4501,11 @@ mod tests {
                 protected_paths: Vec::new(),
                 readable_paths: vec![capture(outside.path())],
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             },
             network: SandboxNetPolicy::Blocked,
+            allowed_unix_sockets: Vec::new(),
         });
         assert!(matches!(result, Err(SandboxError::InvalidRequest(_))));
     }
@@ -4232,11 +4615,19 @@ mod tests {
     fn net_merge_unrestricted_dominates_blocked_is_identity_else_unions() {
         let hosts = |list: &[&str]| SandboxNetPolicy::Restricted {
             allowed_domains: list.iter().map(|s| s.to_string()).collect(),
+            allowed_tcp_ports: Vec::new(),
+            allow_system_network_services: true,
         };
         assert_eq!(
             hosts(&["a.com", "b.com"]).merge(hosts(&["b.com", "c.com"])),
             hosts(&["a.com", "b.com", "c.com"])
         );
+        let ports = |list: &[u16]| SandboxNetPolicy::Restricted {
+            allowed_domains: Vec::new(),
+            allowed_tcp_ports: list.to_vec(),
+            allow_system_network_services: true,
+        };
+        assert_eq!(ports(&[22]).merge(ports(&[5432, 22])), ports(&[22, 5432]));
         assert_eq!(
             SandboxNetPolicy::Blocked.merge(hosts(&["a.com"])),
             hosts(&["a.com"])
@@ -4290,8 +4681,11 @@ mod tests {
                 protected_paths: Vec::new(),
                 readable_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             },
             network: SandboxNetPolicy::Unrestricted,
+            allowed_unix_sockets: Vec::new(),
         })
         .expect("an unrestricted network grant is valid on every platform")
     }
@@ -4315,7 +4709,7 @@ mod tests {
                 // Allow-any waives the sandbox's own checks — its half of the
                 // decision — and leaves the ceiling as the only one that can
                 // refuse a host.
-                NetSetup::Restricted { allowlist } => assert!(allowlist.allows_any()),
+                NetSetup::Restricted { allowlist, .. } => assert!(allowlist.allows_any()),
                 NetSetup::Unrestricted | NetSetup::Blocked => {
                     panic!("an unrestricted grant under a ceiling must still be proxied")
                 }
@@ -4401,6 +4795,498 @@ mod tests {
             assert_eq!(env.get(key).map(String::as_str), Some(""));
         }
         assert_eq!(env.get("PATH").map(String::as_str), Some("/usr/bin"));
+    }
+
+    #[test]
+    fn restricted_network_rejects_tcp_port_zero() {
+        let result = Sandbox::new(SandboxPolicy {
+            fs: unrestricted_fs(),
+            network: SandboxNetPolicy::Restricted {
+                allowed_domains: Vec::new(),
+                allowed_tcp_ports: vec![0],
+                allow_system_network_services: true,
+            },
+            allowed_unix_sockets: Vec::new(),
+        });
+        assert!(matches!(
+            result,
+            Err(SandboxError::InvalidRequest(_) | SandboxError::UnsupportedPolicy(_))
+        ));
+    }
+
+    #[test]
+    fn network_events_report_denied_hosts() {
+        // The proxy reports what it refused with or without the system
+        // network services, so a caller can leave them out and still learn
+        // which hosts a command tried.
+        for allow_system_network_services in [true, false] {
+            let policy = SandboxPolicy {
+                fs: unrestricted_fs(),
+                network: SandboxNetPolicy::Restricted {
+                    allowed_domains: vec!["allowed.example".to_string()],
+                    allowed_tcp_ports: Vec::new(),
+                    allow_system_network_services,
+                },
+                allowed_unix_sockets: Vec::new(),
+            };
+            if !host_can_run_sandbox(&policy) {
+                return;
+            }
+            let (events_sender, events) = futures::channel::mpsc::unbounded();
+            let mut sandbox =
+                Sandbox::with_network_events(policy, events_sender).expect("create sandbox");
+
+            // The proxy denies the host before resolving it, so this needs no
+            // network access.
+            run_sandboxed(
+                &mut sandbox,
+                "/usr/bin/curl",
+                &["--silent", "--max-time", "10", "https://denied.example/"],
+            );
+            sandbox.drop_on_current_thread();
+
+            let events: Vec<ProxyEvent> = futures::executor::block_on(events.collect());
+            assert!(matches!(events.first(), Some(ProxyEvent::Ready { .. })));
+            assert!(
+                events.iter().any(|event| matches!(
+                    event,
+                    ProxyEvent::RequestAttempt {
+                        host,
+                        outcome: RequestOutcome::Denied {
+                            reason: DenyReason::HostNotInAllowlist { .. }
+                        },
+                        ..
+                    } if host == "denied.example"
+                )),
+                "expected a denied attempt for denied.example with \
+                 allow_system_network_services: {allow_system_network_services}, got {events:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn restricted_network_allows_only_the_proxy_and_granted_tcp_ports() {
+        // The kernel completes `nc -z`'s connect from the listen backlog, so the
+        // listeners never need to accept.
+        let granted_listener =
+            std::net::TcpListener::bind("127.0.0.1:0").expect("bind granted listener");
+        let other_listener =
+            std::net::TcpListener::bind("127.0.0.1:0").expect("bind other listener");
+        let granted_port = granted_listener
+            .local_addr()
+            .expect("granted listener address")
+            .port();
+        let other_port = other_listener
+            .local_addr()
+            .expect("other listener address")
+            .port();
+
+        let (events_sender, mut events) = futures::channel::mpsc::unbounded();
+        let Some(mut sandbox) = enforced_or_refused(Sandbox::with_network_events(
+            SandboxPolicy {
+                fs: unrestricted_fs(),
+                network: SandboxNetPolicy::Restricted {
+                    allowed_domains: vec!["example.com".to_string()],
+                    allowed_tcp_ports: vec![granted_port],
+                    allow_system_network_services: true,
+                },
+                allowed_unix_sockets: Vec::new(),
+            },
+            events_sender,
+        )) else {
+            return;
+        };
+
+        let tcp_connects = |sandbox: &mut Sandbox, port: u16| {
+            run_sandboxed(
+                sandbox,
+                "/usr/bin/nc",
+                &["-z", "-w", "5", "127.0.0.1", &port.to_string()],
+            )
+            .status
+            .success()
+        };
+        assert!(tcp_connects(&mut sandbox, granted_port), "granted port");
+        let proxy_port = match futures::executor::block_on(events.next()) {
+            Some(ProxyEvent::Ready { port }) => port,
+            other => panic!("expected the proxy's Ready event, got {other:?}"),
+        };
+        assert!(tcp_connects(&mut sandbox, proxy_port), "proxy port");
+        assert!(
+            !tcp_connects(&mut sandbox, other_port),
+            "reached a TCP port that was not granted"
+        );
+
+        sandbox.drop_on_current_thread();
+    }
+
+    #[test]
+    fn only_granted_unix_sockets_are_reachable() {
+        use std::io::ErrorKind;
+        use std::os::unix::net::UnixListener;
+        use std::time::{Duration, Instant};
+
+        // Bind under `/tmp` rather than the default temp dir: macOS temp paths
+        // (`/var/folders/...`) overflow the `sun_path` limit for Unix sockets.
+        // `/tmp` is a symlink, so this also checks that the grant names the
+        // resolved path Seatbelt matches against.
+        let socket_dir = tempfile::Builder::new()
+            .prefix("zed-sock-")
+            .tempdir_in("/tmp")
+            .expect("create socket dir");
+        let granted_socket = socket_dir.path().join("granted.sock");
+        let other_socket = socket_dir.path().join("other.sock");
+        let granted_listener = UnixListener::bind(&granted_socket).expect("bind granted socket");
+        let other_listener = UnixListener::bind(&other_socket).expect("bind other socket");
+        granted_listener
+            .set_nonblocking(true)
+            .expect("make granted listener non-blocking");
+        other_listener
+            .set_nonblocking(true)
+            .expect("make other listener non-blocking");
+
+        for network in [
+            SandboxNetPolicy::Blocked,
+            SandboxNetPolicy::Restricted {
+                allowed_domains: Vec::new(),
+                allowed_tcp_ports: Vec::new(),
+                allow_system_network_services: true,
+            },
+        ] {
+            let Some(mut sandbox) = enforced_or_refused(Sandbox::new(SandboxPolicy {
+                fs: unrestricted_fs(),
+                network: network.clone(),
+                allowed_unix_sockets: vec![
+                    HostFilesystemLocation::capture(&granted_socket).expect("capture socket"),
+                ],
+            })) else {
+                continue;
+            };
+
+            let output = run_sandboxed(
+                &mut sandbox,
+                "/usr/bin/nc",
+                &["-U", "-w", "1", &granted_socket.display().to_string()],
+            );
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let accepted = loop {
+                match granted_listener.accept() {
+                    Ok(_) => break true,
+                    Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                        if Instant::now() >= deadline {
+                            break false;
+                        }
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                    Err(_) => break false,
+                }
+            };
+            assert!(
+                accepted,
+                "granted socket was not reached with {network:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+
+            let output = run_sandboxed(
+                &mut sandbox,
+                "/usr/bin/nc",
+                &["-U", "-w", "1", &other_socket.display().to_string()],
+            );
+            assert!(
+                !output.status.success(),
+                "connected to an ungranted socket with {network:?}"
+            );
+            assert!(matches!(
+                other_listener.accept(),
+                Err(error) if error.kind() == ErrorKind::WouldBlock
+            ));
+
+            sandbox.drop_on_current_thread();
+        }
+    }
+
+    #[test]
+    fn policy_merge_unions_unix_sockets() {
+        let socket_dir = tempfile::tempdir().expect("create socket dir");
+        let socket = |name: &str| {
+            let path = socket_dir.path().join(name);
+            // Linux can only capture a path that exists.
+            std::fs::write(&path, "").expect("create socket placeholder");
+            HostFilesystemLocation::capture(path).expect("capture socket path")
+        };
+        let policy = |sockets: Vec<HostFilesystemLocation>| SandboxPolicy {
+            fs: unrestricted_fs(),
+            network: SandboxNetPolicy::Blocked,
+            allowed_unix_sockets: sockets,
+        };
+        assert_eq!(
+            policy(vec![socket("a.sock")]).merge(policy(vec![socket("b.sock"), socket("a.sock")])),
+            policy(vec![socket("a.sock"), socket("b.sock")])
+        );
+    }
+
+    #[test]
+    fn restricted_fs_hides_paths_disallowing_reads_except_their_exceptions() {
+        let project_dir = tempfile::tempdir().expect("create project dir");
+        let readme_file = project_dir.path().join("README");
+        std::fs::write(&readme_file, "public\n").expect("write readme");
+        let secrets_dir = project_dir.path().join("secrets");
+        std::fs::create_dir(&secrets_dir).expect("create secrets dir");
+        let secret_file = secrets_dir.join("id_ed25519");
+        std::fs::write(&secret_file, "private\n").expect("write secret");
+        let kept_dir = secrets_dir.join("kept");
+        std::fs::create_dir(&kept_dir).expect("create kept dir");
+        let kept_file = kept_dir.join("notes");
+        std::fs::write(&kept_file, "kept\n").expect("write kept file");
+        let locked_file = kept_dir.join("locked");
+        std::fs::write(&locked_file, "locked\n").expect("write locked file");
+
+        let Some(mut sandbox) = enforced_or_refused(Sandbox::new(SandboxPolicy {
+            fs: SandboxFsPolicy::Restricted {
+                writable_paths: vec![location(project_dir.path())],
+                protected_paths: vec![location(&locked_file)],
+                protected_file_names: Vec::new(),
+                paths_disallowing_reads: vec![location(&secrets_dir)],
+                paths_allowing_reads: vec![location(&kept_dir)],
+                readable_paths: Vec::new(),
+            },
+            network: SandboxNetPolicy::Blocked,
+            allowed_unix_sockets: Vec::new(),
+        })) else {
+            return;
+        };
+
+        let output = run_shell(&mut sandbox, &format!("cat '{}'", readme_file.display()));
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "public\n");
+        let output = run_shell(&mut sandbox, &format!("cat '{}'", secret_file.display()));
+        assert!(!output.status.success(), "read inside a hidden path");
+        assert!(output.stdout.is_empty(), "hidden bytes leaked");
+        let output = run_shell(&mut sandbox, &format!("ls '{}'", secrets_dir.display()));
+        assert!(!output.status.success(), "listed a hidden path");
+        let hidden_written = secrets_dir.join("written");
+        let output = run_shell(
+            &mut sandbox,
+            &format!("echo hello > '{}'", hidden_written.display()),
+        );
+        assert!(!output.status.success(), "wrote inside a hidden path");
+        assert!(!hidden_written.exists());
+
+        let output = run_shell(&mut sandbox, &format!("cat '{}'", kept_file.display()));
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "kept\n");
+        let kept_written = kept_dir.join("written");
+        let output = run_shell(
+            &mut sandbox,
+            &format!("echo hello > '{}'", kept_written.display()),
+        );
+        assert!(
+            output.status.success(),
+            "write inside an exception: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let output = run_shell(
+            &mut sandbox,
+            &format!("echo changed > '{}'", locked_file.display()),
+        );
+        assert!(
+            !output.status.success(),
+            "protected path inside an exception"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&locked_file).expect("read locked file"),
+            "locked\n"
+        );
+    }
+
+    #[test]
+    fn unrestricted_fs_hides_not_yet_created_paths_disallowing_reads() {
+        let root_dir = tempfile::tempdir().expect("create root dir");
+        // Two missing levels under a temp dir reached through the `/var`
+        // symlink, so the rule only matches if the location was resolved
+        // through its nearest existing ancestor.
+        let hidden_dir = root_dir.path().join("missing/hidden");
+        let exception_dir = hidden_dir.join("kept");
+        // A platform that can't capture a path that doesn't exist yet refuses
+        // the policy at this point, before a sandbox is built.
+        let (Ok(hidden), Ok(exception)) = (
+            HostFilesystemLocation::capture(&hidden_dir),
+            HostFilesystemLocation::capture(&exception_dir),
+        ) else {
+            assert!(
+                !cfg!(target_os = "macos"),
+                "macOS must capture paths that don't exist yet"
+            );
+            return;
+        };
+        let Some(mut sandbox) = enforced_or_refused(Sandbox::new(SandboxPolicy {
+            fs: SandboxFsPolicy::Unrestricted {
+                protected_paths: Vec::new(),
+                protected_file_names: Vec::new(),
+                paths_disallowing_reads: vec![hidden],
+                paths_allowing_reads: vec![exception],
+            },
+            network: SandboxNetPolicy::Blocked,
+            allowed_unix_sockets: Vec::new(),
+        })) else {
+            return;
+        };
+
+        let ordinary_file = root_dir.path().join("missing/ordinary");
+        let output = run_shell(
+            &mut sandbox,
+            &format!(
+                "mkdir -p '{}' && echo hello > '{}'",
+                root_dir.path().join("missing").display(),
+                ordinary_file.display()
+            ),
+        );
+        assert!(
+            output.status.success(),
+            "unrestricted write: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let output = run_shell(&mut sandbox, &format!("mkdir '{}'", hidden_dir.display()));
+        assert!(!output.status.success(), "created a hidden path");
+        assert!(!hidden_dir.exists());
+
+        std::fs::create_dir_all(&exception_dir).expect("create exception dir");
+        let exception_file = exception_dir.join("written");
+        let output = run_shell(
+            &mut sandbox,
+            &format!("echo hello > '{}'", exception_file.display()),
+        );
+        assert!(
+            output.status.success(),
+            "write inside an exception: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let output = run_shell(
+            &mut sandbox,
+            &format!("echo hello > '{}'", hidden_dir.join("other").display()),
+        );
+        assert!(!output.status.success(), "wrote inside a hidden path");
+    }
+
+    #[test]
+    fn paths_disallowing_reads_inside_allowing_are_rejected() {
+        let root_dir = tempfile::tempdir().expect("create root dir");
+        let outer = root_dir.path().join("outer");
+        let exception = outer.join("exception");
+        let inner = exception.join("inner");
+        std::fs::create_dir_all(&inner).expect("create nested dirs");
+        let result = Sandbox::new(SandboxPolicy {
+            fs: SandboxFsPolicy::Unrestricted {
+                protected_paths: Vec::new(),
+                protected_file_names: Vec::new(),
+                paths_disallowing_reads: vec![location(&outer), location(&inner)],
+                paths_allowing_reads: vec![location(&exception)],
+            },
+            network: SandboxNetPolicy::Blocked,
+            allowed_unix_sockets: Vec::new(),
+        });
+        assert!(matches!(result, Err(SandboxError::InvalidRequest(_))));
+    }
+
+    #[test]
+    fn fs_merge_keeps_only_allowing_both_layers_leave_visible() {
+        let root_dir = tempfile::tempdir().expect("create root dir");
+        let data_dir = root_dir.path().join("data");
+        let kept_dir = data_dir.join("kept");
+        let nested_dir = kept_dir.join("nested");
+        let other_dir = root_dir.path().join("other");
+        std::fs::create_dir_all(&nested_dir).expect("create nested dir");
+        std::fs::create_dir_all(&other_dir).expect("create other dir");
+        let hiding = |hidden: &[&Path], exceptions: &[&Path]| SandboxFsPolicy::Unrestricted {
+            protected_paths: Vec::new(),
+            protected_file_names: Vec::new(),
+            paths_disallowing_reads: hidden.iter().map(|path| location(path)).collect(),
+            paths_allowing_reads: exceptions.iter().map(|path| location(path)).collect(),
+        };
+
+        // A layer that hides `data` without an exception for `kept` drops it.
+        assert_eq!(
+            hiding(&[&data_dir], &[&kept_dir]).merge(hiding(&[&data_dir], &[])),
+            hiding(&[&data_dir], &[])
+        );
+        // A layer that hides something inside the exception drops it too.
+        assert_eq!(
+            hiding(&[&data_dir], &[&kept_dir]).merge(hiding(&[&nested_dir], &[])),
+            hiding(&[&data_dir], &[])
+        );
+        // Exceptions survive where the other layer hides nothing of theirs.
+        assert_eq!(
+            hiding(&[&data_dir], &[&kept_dir]).merge(hiding(&[&other_dir], &[])),
+            hiding(&[&data_dir, &other_dir], &[&kept_dir])
+        );
+        assert_eq!(
+            hiding(&[&data_dir], &[&kept_dir]).merge(hiding(&[&data_dir], &[&kept_dir])),
+            hiding(&[&data_dir], &[&kept_dir])
+        );
+    }
+
+    /// The sandbox for a policy that only some platforms can enforce, or
+    /// `None` where the platform refuses it.
+    ///
+    /// A platform must do one or the other: accepting such a policy without
+    /// enforcing it would run the command with access the caller withheld. A
+    /// test that gets a sandbox back goes on to check the enforcement, so the
+    /// same body holds a platform to whichever of the two it claims.
+    fn enforced_or_refused(result: Result<Sandbox, SandboxError>) -> Option<Sandbox> {
+        match result {
+            Ok(sandbox) => Some(sandbox),
+            Err(SandboxError::UnsupportedPolicy(message)) => {
+                assert!(
+                    !cfg!(target_os = "macos"),
+                    "macOS must enforce every policy: {message}"
+                );
+                None
+            }
+            Err(error) => panic!("expected a sandbox or an unsupported policy, got {error}"),
+        }
+    }
+
+    /// Whether this host can run commands under `policy`, which every platform
+    /// supports. A Linux host without a usable Bubblewrap cannot; the test
+    /// then skips, unless `ZED_TEST_SANDBOX_REQUIRE_ENFORCED` is set, which
+    /// makes that a failure.
+    fn host_can_run_sandbox(policy: &SandboxPolicy) -> bool {
+        match Sandbox::can_create(policy) {
+            Ok(()) => true,
+            Err(error) => {
+                assert!(
+                    std::env::var_os("ZED_TEST_SANDBOX_REQUIRE_ENFORCED").is_none(),
+                    "this host cannot run the sandbox: {error}"
+                );
+                eprintln!("skipping: this host cannot run the sandbox: {error}");
+                false
+            }
+        }
+    }
+
+    fn location(path: &Path) -> HostFilesystemLocation {
+        HostFilesystemLocation::capture(path).expect("capture location")
+    }
+
+    fn run_shell(sandbox: &mut Sandbox, script: &str) -> Output {
+        run_sandboxed(sandbox, "/bin/sh", &["-c", script])
+    }
+
+    fn unrestricted_fs() -> SandboxFsPolicy {
+        SandboxFsPolicy::Unrestricted {
+            protected_paths: Vec::new(),
+            protected_file_names: Vec::new(),
+            paths_disallowing_reads: Vec::new(),
+            paths_allowing_reads: Vec::new(),
+        }
+    }
+
+    fn run_sandboxed(sandbox: &mut Sandbox, program: &str, args: &[&str]) -> Output {
+        let command = CommandAndArgs {
+            program: program.to_string(),
+            args: args.iter().map(|argument| argument.to_string()).collect(),
+            env: HashMap::new(),
+            cwd: None,
+        };
+        futures::executor::block_on(sandbox.execute(&command)).expect("run sandboxed command")
     }
 }
 
@@ -4513,6 +5399,9 @@ fn create_missing_dirs(path: &Path, created: &mut Vec<PathBuf>) -> std::io::Resu
     let mut cur = PathBuf::new();
     for component in path.components() {
         cur.push(component);
+        if !matches!(component, std::path::Component::Normal(_)) {
+            continue;
+        }
         match std::fs::create_dir(&cur) {
             Ok(()) => created.push(cur.clone()),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}

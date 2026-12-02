@@ -32,6 +32,9 @@ msgstr "터미널 닫기"
 msgid "Close Worktree"
 msgstr "워크트리 닫기"
 
+msgid "Create New Worktree in {}…"
+msgstr "{}에 새 워크트리 만들기…"
+
 msgid "Create New Worktree…"
 msgstr "새 워크트리 만들기…"
 
@@ -130,6 +133,9 @@ msgstr "새 에이전트 스레드 시작"
 
 msgid "Stop Generation"
 msgstr "생성 중지"
+
+msgid "Switch Worktree…"
+msgstr "워크트리 전환…"
 
 msgid "Thread started outside the sandbox"
 msgstr "샌드박스 외부에서 시작한 스레드"

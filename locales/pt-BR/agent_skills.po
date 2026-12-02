@@ -8,6 +8,12 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
+msgid "A file (not a skill directory) already exists at {}. Delete it or pick a different skill name."
+msgstr "Já existe um arquivo (não um diretório de habilidade) em {}. Exclua-o ou escolha um nome de habilidade diferente."
+
+msgid "A skill named \"{name}\" already exists at {}. Pick a different name."
+msgstr "Já existe uma habilidade chamada \"{name}\" em {}. Escolha um nome diferente."
+
 msgid "Failed to read SKILL.md metadata: {}"
 msgstr "Falha ao ler os metadados do SKILL.md: {}"
 
@@ -46,3 +52,15 @@ msgstr "O nome da habilidade deve conter somente letras minúsculas, números e 
 
 msgid "Skill name must not start or end with a hyphen"
 msgstr "O nome da habilidade não pode começar nem terminar com hífen"
+
+msgid "failed to check whether {} already exists"
+msgstr "falha ao verificar se {} já existe"
+
+msgid "failed to create skill directory {}"
+msgstr "falha ao criar o diretório da habilidade {}"
+
+msgid "failed to serialize skill frontmatter as YAML"
+msgstr "falha ao serializar o frontmatter da habilidade como YAML"
+
+msgid "failed to write {}"
+msgstr "falha ao gravar {}"

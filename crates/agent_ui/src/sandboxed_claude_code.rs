@@ -3031,10 +3031,15 @@ shift 3
                 protected_paths,
                 readable_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             },
             network: sandbox::SandboxNetPolicy::Restricted {
                 allowed_domains: plan.allowed_hosts,
+                allowed_tcp_ports: Vec::new(),
+                allow_system_network_services: true,
             },
+            allowed_unix_sockets: Vec::new(),
         })?;
         if let Some(entries) = network_ceiling {
             sandbox.set_editor_network_allowlist(entries);

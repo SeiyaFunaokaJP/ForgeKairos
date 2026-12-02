@@ -4530,10 +4530,15 @@ async fn run_sandboxed_npm_install(
                 i18n::tc!("wsl sandbox path", "Node.js installation folder"),
             )?],
             protected_file_names: Vec::new(),
+            paths_disallowing_reads: Vec::new(),
+            paths_allowing_reads: Vec::new(),
         },
         network: crate::SandboxNetPolicy::Restricted {
             allowed_domains: allowed_hosts,
+            allowed_tcp_ports: Vec::new(),
+            allow_system_network_services: true,
         },
+        allowed_unix_sockets: Vec::new(),
     })
     .map_err(anyhow::Error::new)?;
     if let Some(entries) = editor_network_allowlist {
@@ -8501,8 +8506,11 @@ zed-sweep-removed acp-2222
                         })
                         .collect(),
                     protected_file_names: Vec::new(),
+                    paths_disallowing_reads: Vec::new(),
+                    paths_allowing_reads: Vec::new(),
                 },
                 network: crate::SandboxNetPolicy::Blocked,
+                allowed_unix_sockets: Vec::new(),
             })
             .expect("a sandbox");
             sandbox.set_wsl_linux_environment();
@@ -8992,8 +9000,11 @@ zed-sweep-removed acp-2222
                 ],
                 readable_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             },
             network: crate::SandboxNetPolicy::Blocked,
+            allowed_unix_sockets: Vec::new(),
         })
         .expect("a sandbox over an ext4 worktree");
         sandbox.set_wsl_linux_environment();

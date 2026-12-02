@@ -170,6 +170,9 @@ msgstr "智能体更改已拒绝"
 msgid "Agent Diff"
 msgstr "智能体差异"
 
+msgid "Agent Options"
+msgstr "智能体选项"
+
 msgid "Agent Panel"
 msgstr "智能体面板"
 
@@ -390,6 +393,9 @@ msgstr "更改思考深度"
 msgid "Change Tool Permissions"
 msgstr "更改工具权限"
 
+msgid "Changes to the model, profile and other options in this thread aren't saved as your defaults."
+msgstr "在此会话中对模型、配置文件和其他选项所做的更改不会保存为你的默认设置。"
+
 msgid "Changes will be discarded"
 msgstr "更改将被放弃"
 
@@ -597,6 +603,9 @@ msgstr "费用"
 msgid "Could not authenticate with {provider}."
 msgstr "无法向 {provider} 认证。"
 
+msgid "Could not change agent option: {error}"
+msgstr "无法更改智能体选项：{error}"
+
 msgid "Could not check for agent updates: {error}"
 msgstr "无法检查智能体更新：{error}"
 
@@ -723,6 +732,9 @@ msgstr "剪切"
 msgid "Cycle Favorite Models"
 msgstr "循环切换收藏模型"
 
+msgid "Cycle Response Speed"
+msgstr "循环切换响应速度"
+
 msgid "Cycle Thinking Effort"
 msgstr "循环切换思考深度"
 
@@ -737,6 +749,9 @@ msgstr "拒绝"
 
 msgid "Declined"
 msgstr "已拒绝"
+
+msgid "Default Speed and Usage"
+msgstr "默认速度和用量"
 
 msgid "Defined in your settings:"
 msgstr "在你的设置中定义："
@@ -767,6 +782,9 @@ msgstr "退出全屏"
 
 msgid "Disable Thinking Mode"
 msgstr "禁用思考模式"
+
+msgid "Disable {name}"
+msgstr "禁用 {name}"
 
 msgid "Disabled in Restricted Mode"
 msgstr "在受限模式下禁用"
@@ -868,6 +886,9 @@ msgstr "启用思考模式"
 msgid "Enable and Don't Show Again"
 msgstr "启用并不再显示"
 
+msgid "Enable {name}"
+msgstr "启用 {name}"
+
 msgid "Ensure skill descriptions are at most {MAX_SKILL_DESCRIPTION_LEN} characters; longer ones may consume more model-context tokens."
 msgstr "确保技能描述不超过 {MAX_SKILL_DESCRIPTION_LEN} 个字符；过长的描述可能会消耗更多模型上下文 Token。"
 
@@ -948,6 +969,12 @@ msgstr "加载智能体注册表失败。请检查网络连接后重试。"
 
 msgid "Failed to parse thread data from clipboard"
 msgstr "解析剪贴板中的会话数据失败"
+
+msgid "Faster Responses  •  Higher Usage"
+msgstr "响应更快  •  用量更高"
+
+msgid "Fastest Responses  •  Highest Usage"
+msgstr "响应最快  •  用量最高"
 
 msgid "Favorite"
 msgstr "收藏"
@@ -1341,6 +1368,9 @@ msgstr "未为 {provider} 配置凭据。"
 msgid "No external agents available."
 msgstr "没有可用的外部智能体。"
 
+msgid "No global rules yet. Create {} on this machine to add them."
+msgstr "还没有全局规则。要添加规则，请在本机上创建 {}。"
+
 msgid "No installed agents match your search."
 msgstr "没有与搜索匹配的已安装智能体。"
 
@@ -1686,6 +1716,18 @@ msgstr "请求停止（活动未确认）"
 msgid "Required"
 msgstr "必填"
 
+msgid "Reset to Defaults"
+msgstr "重置为默认设置"
+
+msgid "Response Speed: Fast"
+msgstr "响应速度：快速"
+
+msgid "Response Speed: Standard"
+msgstr "响应速度：标准"
+
+msgid "Response Speed: Ultrafast"
+msgstr "响应速度：极速"
+
 msgid "Restart Generation"
 msgstr "重新生成"
 
@@ -1787,6 +1829,9 @@ msgstr "沙盒"
 
 msgid "Save"
 msgstr "保存"
+
+msgid "Save as Default"
+msgstr "保存为默认设置"
 
 msgid "Saving…"
 msgstr "正在保存…"
@@ -1920,6 +1965,9 @@ msgstr "技能未纳入模型目录"
 msgid "Skills"
 msgstr "技能"
 
+msgid "Some messages were not confirmed. The agent may already have acted on them. Zed has not sent them again."
+msgstr "部分消息未得到确认。智能体可能已经处理了这些消息。ForgeKairos 未重新发送它们。"
+
 msgid "Some tools are disabled because this project isn't trusted"
 msgstr "由于此项目不受信任，部分工具已禁用"
 
@@ -2006,6 +2054,9 @@ msgstr "子智能体输出"
 
 msgid "Subagent Status Unknown"
 msgstr "子智能体状态未知"
+
+msgid "Subagent idle; outcome unknown"
+msgstr "子智能体空闲；结果未知"
 
 msgid "Subagent: {title} ({session_id})"
 msgstr "子智能体：{title}（{session_id}）"
@@ -2121,6 +2172,9 @@ msgstr "智能体无法使用 `getDiagnostics`，因此看不到编辑器显示�
 msgid "The agent finished responding, but work it started keeps running in the background, such as a dev server or a scheduled task."
 msgstr "智能体已完成响应，但它启动的工作（例如开发服务器或计划任务）仍在后台运行。"
 
+msgid "The agent may already have acted on this message. Sending it again could run the same work twice."
+msgstr "智能体可能已经处理了此消息。再次发送可能会导致同一工作执行两次。"
+
 msgid "The agent starts when you send your first message. Pick its sandbox and network first: they stay as they are for this thread once it starts."
 msgstr "发送第一条消息时智能体才会启动。请先选择它的沙盒和网络：启动后，此会话中会保持不变。"
 
@@ -2147,9 +2201,6 @@ msgstr "智能体的网络访问需要将主机添加到允许列表"
 
 msgid "The connection to {provider}'s API was interrupted. Zed will retry automatically. If the problem persists, check your network connection."
 msgstr "与 {provider} API 的连接已中断，ForgeKairos 将自动重试。如果问题持续存在，请检查网络连接。"
-
-msgid "The connection was lost before the agent confirmed this message."
-msgstr "在智能体确认此消息之前，连接已断开。"
 
 msgid "The conversation was rewound, but the message became read-only and was not resent."
 msgstr "会话已回退，但该消息已变为只读，未重新发送。"
@@ -2430,6 +2481,9 @@ msgstr "会话已达到 Token 上限"
 
 msgid "Thread reaching the token limit soon"
 msgstr "会话即将达到 Token 上限"
+
+msgid "Thread-Only Mode"
+msgstr "会话专属模式"
 
 msgid "Threads"
 msgstr "会话"
@@ -2771,6 +2825,12 @@ msgstr "{minutes} 分钟前"
 msgid "{name} {installed} → {available}"
 msgstr "{name} {installed} → {available}"
 
+msgid "{name}: Off"
+msgstr "{name}：关"
+
+msgid "{name}: On"
+msgstr "{name}：开"
+
 msgid "{notice}. Starts `{program}` on this PC in the project folder."
 msgstr "{notice}。在本机的项目文件夹中启动 `{program}`。"
 
@@ -2976,6 +3036,22 @@ msgstr "默认"
 msgctxt "permission pattern menu"
 msgid "Always for `{}` commands"
 msgstr "对 `{}` 命令始终允许"
+
+msgctxt "response speed"
+msgid "Fast"
+msgstr "快速"
+
+msgctxt "response speed"
+msgid "Speed"
+msgstr "速度"
+
+msgctxt "response speed"
+msgid "Standard"
+msgstr "标准"
+
+msgctxt "response speed"
+msgid "Ultrafast"
+msgstr "极速"
 
 msgctxt "sandbox path"
 msgid "Source"

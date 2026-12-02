@@ -3019,6 +3019,9 @@ msgstr "沒有此專案的寫入權限"
 msgid "You must resolve conflicts before committing"
 msgstr "提交前必須先解決衝突"
 
+msgid "Your saved model is unavailable. Choose another model in the Agent panel."
+msgstr "已儲存的模型無法使用。請在代理面板中選擇其他模型。"
+
 msgid "and {left_out} more"
 msgstr "還有 {left_out} 個"
 

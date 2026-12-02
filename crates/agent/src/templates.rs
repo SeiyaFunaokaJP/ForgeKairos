@@ -89,6 +89,8 @@ pub struct SystemPromptTemplate<'a> {
     /// reach; it also has to know that the editor's network allowlist still
     /// caps where commands can go.
     pub network_unrestricted: bool,
+    /// The shell terminal commands run in.
+    pub shell: String,
 }
 
 impl Template for SystemPromptTemplate<'_> {
@@ -153,6 +155,7 @@ mod tests {
             code_display: false,
             git_operations_enabled: true,
             network_unrestricted: false,
+            shell: "bash".to_string(),
         };
         let templates = Templates::new();
         let rendered = template.render(&templates).unwrap();
@@ -185,6 +188,7 @@ mod tests {
                 code_display,
                 git_operations_enabled: true,
                 network_unrestricted: false,
+                shell: "bash".to_string(),
             }
             .render(&Templates::new())
             .unwrap()
@@ -235,6 +239,7 @@ mod tests {
                 code_display: false,
                 git_operations_enabled: true,
                 network_unrestricted: false,
+                shell: "bash".to_string(),
             }
             .render(&Templates::new())
             .expect("the template renders")
@@ -265,6 +270,7 @@ mod tests {
             code_display: false,
             git_operations_enabled: true,
             network_unrestricted: false,
+            shell: "bash".to_string(),
         };
         let templates = Templates::new();
         let rendered = template.render(&templates).unwrap();
@@ -298,6 +304,7 @@ mod tests {
             code_display: false,
             git_operations_enabled: true,
             network_unrestricted: false,
+            shell: "bash".to_string(),
         };
         let templates = Templates::new();
         let rendered = template.render(&templates).unwrap();
@@ -336,6 +343,7 @@ mod tests {
             code_display: false,
             git_operations_enabled: true,
             network_unrestricted: false,
+            shell: "bash".to_string(),
         };
         let templates = Templates::new();
         let rendered = template.render(&templates).unwrap();
@@ -370,6 +378,7 @@ mod tests {
             code_display: false,
             git_operations_enabled: true,
             network_unrestricted: false,
+            shell: "bash".to_string(),
         };
         let templates = Templates::new();
         let rendered = template.render(&templates).unwrap();
@@ -408,6 +417,7 @@ mod tests {
             code_display: false,
             git_operations_enabled: true,
             network_unrestricted: false,
+            shell: "bash".to_string(),
         };
         let templates = Templates::new();
         let rendered = template.render(&templates).unwrap();
@@ -456,6 +466,7 @@ mod tests {
                     code_display: false,
                     git_operations_enabled: true,
                     network_unrestricted,
+                    shell: "bash".to_string(),
                 };
                 let rendered = template.render(&Templates::new()).unwrap();
                 let context = format!(
@@ -526,6 +537,7 @@ mod tests {
             code_display: false,
             git_operations_enabled: true,
             network_unrestricted: false,
+            shell: "bash".to_string(),
         };
         let templates = Templates::new();
         let rendered = template.render(&templates).unwrap();
@@ -568,6 +580,7 @@ mod tests {
             code_display: false,
             git_operations_enabled: true,
             network_unrestricted: false,
+            shell: "bash".to_string(),
         };
         let templates = Templates::new();
         let rendered = template.render(&templates).unwrap();
@@ -614,6 +627,7 @@ mod tests {
             code_display: false,
             git_operations_enabled: true,
             network_unrestricted: false,
+            shell: "bash".to_string(),
         };
         let templates = Templates::new();
         let rendered = template.render(&templates).unwrap();
@@ -641,6 +655,7 @@ mod tests {
             code_display: false,
             git_operations_enabled: true,
             network_unrestricted: false,
+            shell: "bash".to_string(),
         };
         let templates = Templates::new();
         let rendered = template.render(&templates).unwrap();
@@ -666,6 +681,7 @@ mod tests {
             code_display: false,
             git_operations_enabled: true,
             network_unrestricted: false,
+            shell: "bash".to_string(),
         };
         let templates = Templates::new();
         let rendered = template.render(&templates).unwrap();
@@ -689,6 +705,7 @@ mod tests {
             code_display: false,
             git_operations_enabled: true,
             network_unrestricted: false,
+            shell: "bash".to_string(),
         };
         let templates = Templates::new();
         let rendered = template.render(&templates).unwrap();

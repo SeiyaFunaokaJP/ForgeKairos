@@ -724,7 +724,7 @@ pub(crate) trait BrowserTabsPanel: Panel {
         );
         self.tabs_mut()
             .center
-            .split(pane_to_split, &new_pane, direction, cx);
+            .split(pane_to_split, &new_pane, direction);
         cx.notify();
         new_pane
     }
@@ -800,7 +800,7 @@ pub(crate) trait BrowserTabsPanel: Panel {
             }
             pane::Event::Remove { focus_on_pane } => {
                 let pane_count_before_removal = self.tabs().center.panes().len();
-                if let Err(error) = self.tabs_mut().center.remove(pane, cx) {
+                if let Err(error) = self.tabs_mut().center.remove(pane) {
                     log::warn!("browser panel: could not remove a pane: {error:#}");
                 }
                 if pane_count_before_removal == 1 {
@@ -1471,7 +1471,6 @@ fn new_browser_pane<T: BrowserTabsPanel>(
             window,
             cx,
         );
-        pane.set_can_navigate(false, cx);
         pane.display_nav_history_buttons(None);
         pane.set_should_display_tab_bar(|_, _| true);
         pane.set_zoom_out_on_close(false);

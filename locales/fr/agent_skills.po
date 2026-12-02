@@ -8,6 +8,12 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
+msgid "A file (not a skill directory) already exists at {}. Delete it or pick a different skill name."
+msgstr "Un fichier (et non un répertoire de compétence) existe déjà à l'emplacement {}. Supprimez-le ou choisissez un autre nom de compétence."
+
+msgid "A skill named \"{name}\" already exists at {}. Pick a different name."
+msgstr "Une compétence nommée \"{name}\" existe déjà à l'emplacement {}. Choisissez un autre nom."
+
 msgid "Failed to read SKILL.md metadata: {}"
 msgstr "Échec de la lecture des métadonnées de SKILL.md : {}"
 
@@ -46,3 +52,15 @@ msgstr "Le nom de la compétence ne doit contenir que des lettres minuscules, de
 
 msgid "Skill name must not start or end with a hyphen"
 msgstr "Le nom de la compétence ne doit pas commencer ni se terminer par un trait d'union"
+
+msgid "failed to check whether {} already exists"
+msgstr "échec de la vérification de l'existence de {}"
+
+msgid "failed to create skill directory {}"
+msgstr "échec de la création du répertoire de compétence {}"
+
+msgid "failed to serialize skill frontmatter as YAML"
+msgstr "échec de la sérialisation de l'en-tête YAML de la compétence"
+
+msgid "failed to write {}"
+msgstr "échec de l'écriture de {}"

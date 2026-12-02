@@ -89,6 +89,11 @@ msgctxt "action"
 msgid "agent::CyclePreviousInlineAssist"
 msgstr "에이전트: 이전 인라인 어시스트 대안"
 
+#. agent: cycle response speed
+msgctxt "action"
+msgid "agent::CycleResponseSpeed"
+msgstr "에이전트: 응답 속도 순환"
+
 #. agent: cycle thinking effort
 msgctxt "action"
 msgid "agent::CycleThinkingEffort"
@@ -113,26 +118,6 @@ msgstr "에이전트: 메시지 편집기 확장"
 msgctxt "action"
 msgid "agent::FocusAgent"
 msgstr "에이전트: 패널에 포커스"
-
-#. agent: focus down
-msgctxt "action"
-msgid "agent::FocusDown"
-msgstr "에이전트: 아래로 포커스 이동"
-
-#. agent: focus left
-msgctxt "action"
-msgid "agent::FocusLeft"
-msgstr "에이전트: 왼쪽으로 포커스 이동"
-
-#. agent: focus right
-msgctxt "action"
-msgid "agent::FocusRight"
-msgstr "에이전트: 오른쪽으로 포커스 이동"
-
-#. agent: focus up
-msgctxt "action"
-msgid "agent::FocusUp"
-msgstr "에이전트: 위로 포커스 이동"
 
 #. agent: follow
 msgctxt "action"
@@ -324,6 +309,11 @@ msgctxt "action"
 msgid "agent::ResetOnboarding"
 msgstr "에이전트: 온보딩 초기화"
 
+#. agent: reset thread to defaults
+msgctxt "action"
+msgid "agent::ResetThreadToDefaults"
+msgstr "에이전트: 스레드를 기본값으로 초기화"
+
 #. agent: reset trial end upsell
 msgctxt "action"
 msgid "agent::ResetTrialEndUpsell"
@@ -353,6 +343,11 @@ msgstr "에이전트: 브랜치 Diff 검토"
 msgctxt "action"
 msgid "agent::RevokeOutsideSandboxConsents"
 msgstr "에이전트: 샌드박스 외부 실행 동의 철회"
+
+#. agent: save thread as defaults
+msgctxt "action"
+msgid "agent::SaveThreadAsDefaults"
+msgstr "에이전트: 스레드 설정을 기본값으로 저장"
 
 #. agent: scroll output line down
 msgctxt "action"
@@ -964,21 +959,6 @@ msgctxt "action"
 msgid "collab::SimulateUpdateAvailable"
 msgstr "개발: 업데이트 있음 상태 시뮬레이션"
 
-#. collab: switch branch
-msgctxt "action"
-msgid "collab::SwitchBranch"
-msgstr "Git: 브랜치 전환(제목 표시줄)"
-
-#. collab: toggle project menu
-msgctxt "action"
-msgid "collab::ToggleProjectMenu"
-msgstr "제목 표시줄: 프로젝트 메뉴 전환"
-
-#. collab: toggle user menu
-msgctxt "action"
-msgid "collab::ToggleUserMenu"
-msgstr "제목 표시줄: 사용자 메뉴 전환"
-
 #. collab panel: collapse selected channel
 msgctxt "action"
 msgid "collab_panel::CollapseSelectedChannel"
@@ -1434,6 +1414,11 @@ msgctxt "action"
 msgid "editor::AcceptEditPrediction"
 msgstr "편집 예측 수락"
 
+#. editor: accept inlay hint
+msgctxt "action"
+msgid "editor::AcceptInlayHint"
+msgstr "인레이 힌트 수락"
+
 #. editor: accept next line edit prediction
 msgctxt "action"
 msgid "editor::AcceptNextLineEditPrediction"
@@ -1708,6 +1693,26 @@ msgstr "편집: 잘라내기"
 msgctxt "action"
 msgid "editor::CutToEndOfLine"
 msgstr "편집: 줄 끝까지 잘라내기"
+
+#. editor: debugger hover collapse selected
+msgctxt "action"
+msgid "editor::DebuggerHoverCollapseSelected"
+msgstr "디버그: 호버에서 선택한 항목 접기"
+
+#. editor: debugger hover expand selected
+msgctxt "action"
+msgid "editor::DebuggerHoverExpandSelected"
+msgstr "디버그: 호버에서 선택한 항목 펼치기"
+
+#. editor: debugger hover select next
+msgctxt "action"
+msgid "editor::DebuggerHoverSelectNext"
+msgstr "디버그: 호버에서 다음 항목 선택"
+
+#. editor: debugger hover select previous
+msgctxt "action"
+msgid "editor::DebuggerHoverSelectPrevious"
+msgstr "디버그: 호버에서 이전 항목 선택"
 
 #. editor: delete
 msgctxt "action"
@@ -3144,6 +3149,11 @@ msgctxt "action"
 msgid "git::CreateTagAt"
 msgstr "Git: 이 커밋에 태그 만들기"
 
+#. git: create tag at head
+msgctxt "action"
+msgid "git::CreateTagAtHead"
+msgstr "Git: HEAD에 태그 만들기"
+
 #. git: create worktree
 msgctxt "action"
 msgid "git::CreateWorktree"
@@ -3194,11 +3204,6 @@ msgctxt "action"
 msgid "git::FileHistory"
 msgstr "Git: 파일 기록"
 
-#. git: filter remotes
-msgctxt "action"
-msgid "git::FilterRemotes"
-msgstr "Git: 원격 필터링"
-
 #. git: fixup commit
 msgctxt "action"
 msgid "git::FixupCommit"
@@ -3223,11 +3228,6 @@ msgstr "Git: 커밋 메시지 생성"
 msgctxt "action"
 msgid "git::Init"
 msgstr "Git: 저장소 초기화"
-
-#. git: leader and follower
-msgctxt "action"
-msgid "git::LeaderAndFollower"
-msgstr "Git: 리더와 팔로워"
 
 #. git: merge
 msgctxt "action"
@@ -3439,6 +3439,11 @@ msgctxt "action"
 msgid "git::SwitchWorktree"
 msgstr "Git: 워크트리 전환"
 
+#. git: toggle commit editor
+msgctxt "action"
+msgid "git::ToggleCommitEditor"
+msgstr "Git: 커밋 편집기 전환"
+
 #. git: toggle diff base
 msgctxt "action"
 msgid "git::ToggleDiffBase"
@@ -3584,11 +3589,6 @@ msgctxt "action"
 msgid "git_graph::ToggleChangedFilesView"
 msgstr "Git: 변경된 파일 목록/트리 보기 전환"
 
-#. git onboarding: open git integration onboarding
-msgctxt "action"
-msgid "git_onboarding::OpenGitIntegrationOnboarding"
-msgstr "Git: Git 연동 안내 열기"
-
 #. git panel: activate changes tab
 msgctxt "action"
 msgid "git_panel::ActivateChangesTab"
@@ -3643,11 +3643,6 @@ msgstr "Git: 마지막 항목"
 msgctxt "action"
 msgid "git_panel::NextEntry"
 msgstr "Git: 다음 항목"
-
-#. git panel: open menu
-msgctxt "action"
-msgid "git_panel::OpenMenu"
-msgstr "Git: 패널 메뉴 열기"
 
 #. git panel: previous entry
 msgctxt "action"
@@ -4173,11 +4168,6 @@ msgstr "메뉴: 취소"
 msgctxt "action"
 msgid "menu::Confirm"
 msgstr "메뉴: 확인"
-
-#. menu: end slot
-msgctxt "action"
-msgid "menu::EndSlot"
-msgstr "메뉴: 끝 슬롯"
 
 #. menu: restart
 msgctxt "action"
@@ -4829,6 +4819,11 @@ msgctxt "action"
 msgid "project_panel::OpenSplitVertical"
 msgstr "프로젝트 패널: 세로로 분할하여 열기"
 
+#. project panel: open svg preview
+msgctxt "action"
+msgid "project_panel::OpenSvgPreview"
+msgstr "프로젝트 패널: SVG 미리 보기 열기"
+
 #. project panel: paste
 msgctxt "action"
 msgid "project_panel::Paste"
@@ -4953,11 +4948,6 @@ msgstr "프로젝트 패널: 파일 작업 실행 취소"
 msgctxt "action"
 msgid "project_panel::UnfoldDirectory"
 msgstr "프로젝트 패널: 디렉터리 펼쳐서 표시"
-
-#. project search: next field
-msgctxt "action"
-msgid "project_search::NextField"
-msgstr "검색: 다음 입력란"
 
 #. project search: open text finder
 msgctxt "action"
@@ -5093,11 +5083,6 @@ msgstr "REPL: 세션"
 msgctxt "action"
 msgid "repl::Shutdown"
 msgstr "REPL: 종료"
-
-#. search: cycle mode
-msgctxt "action"
-msgid "search::CycleMode"
-msgstr "검색: 검색 모드 순환"
 
 #. search: focus search
 msgctxt "action"
@@ -5619,16 +5604,6 @@ msgctxt "action"
 msgid "terminal::RunMacro"
 msgstr "터미널: 매크로 실행…"
 
-#. terminal: scroll half page down
-msgctxt "action"
-msgid "terminal::ScrollHalfPageDown"
-msgstr "터미널: 반 페이지 아래로 스크롤"
-
-#. terminal: scroll half page up
-msgctxt "action"
-msgid "terminal::ScrollHalfPageUp"
-msgstr "터미널: 반 페이지 위로 스크롤"
-
 #. terminal: scroll line down
 msgctxt "action"
 msgid "terminal::ScrollLineDown"
@@ -5658,11 +5633,6 @@ msgstr "터미널: 맨 아래로 스크롤"
 msgctxt "action"
 msgid "terminal::ScrollToTop"
 msgstr "터미널: 맨 위로 스크롤"
-
-#. terminal: search test
-msgctxt "action"
-msgid "terminal::SearchTest"
-msgstr "터미널: 텍스트 검색"
 
 #. terminal: select all
 msgctxt "action"
@@ -6129,6 +6099,11 @@ msgctxt "action"
 msgid "vim::HelixPaste"
 msgstr "Helix: 레지스터에서 붙여넣기"
 
+#. vim: helix replace with yanked
+msgctxt "action"
+msgid "vim::HelixReplaceWithYanked"
+msgstr "Helix: 선택 영역을 yank한 내용으로 바꾸기"
+
 #. vim: helix select line
 msgctxt "action"
 msgid "vim::HelixSelectLine"
@@ -6183,11 +6158,6 @@ msgstr "Vim: 들여쓰기"
 msgctxt "action"
 msgid "vim::IndentObj"
 msgstr "Vim: 같은 들여쓰기 텍스트 개체"
-
-#. vim: inner object
-msgctxt "action"
-msgid "vim::InnerObject"
-msgstr "Vim: 안쪽 텍스트 개체"
 
 #. vim: insert after
 msgctxt "action"
@@ -6849,11 +6819,6 @@ msgctxt "action"
 msgid "vim::SelectPreviousSyntaxNode"
 msgstr "Vim: 이전 구문 노드 선택"
 
-#. vim: select register
-msgctxt "action"
-msgid "vim::SelectRegister"
-msgstr "Vim: 레지스터 지정"
-
 #. vim: select smaller syntax node
 msgctxt "action"
 msgid "vim::SelectSmallerSyntaxNode"
@@ -7143,6 +7108,11 @@ msgstr "Vim: 줄 끝까지 yank"
 msgctxt "action"
 msgid "welcome::OpenRecentProject"
 msgstr "시작: 최근 프로젝트 열기"
+
+#. which key: show pending bindings
+msgctxt "action"
+msgid "which_key::ShowPendingBindings"
+msgstr "Which-key: 대기 중인 키 바인딩 표시"
 
 #. window: merge all windows
 msgctxt "action"
@@ -7454,11 +7424,6 @@ msgctxt "action"
 msgid "workspace::Reload"
 msgstr "창: 다시 로드"
 
-#. workspace: reload active item
-msgctxt "action"
-msgid "workspace::ReloadActiveItem"
-msgstr "파일: 현재 파일 다시 로드"
-
 #. workspace: reopen last picker
 msgctxt "action"
 msgid "workspace::ReopenLastPicker"
@@ -7673,11 +7638,6 @@ msgstr "설치된 확장 프로그램을 클립보드에 복사"
 msgctxt "action"
 msgid "zed::CopySystemSpecsIntoClipboard"
 msgstr "시스템 사양을 클립보드에 복사"
-
-#. zed: debug elements
-msgctxt "action"
-msgid "zed::DebugElements"
-msgstr "개발: 요소 디버그"
 
 #. zed: decrease buffer font size
 msgctxt "action"
@@ -7908,11 +7868,6 @@ msgstr "보기: 모든 확대/축소 초기화"
 msgctxt "action"
 msgid "zed::ResetBufferFontSize"
 msgstr "편집기: 버퍼 글꼴 크기 초기화"
-
-#. zed: reset database
-msgctxt "action"
-msgid "zed::ResetDatabase"
-msgstr "데이터베이스 초기화"
 
 #. zed: reset ui font size
 msgctxt "action"

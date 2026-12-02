@@ -236,6 +236,11 @@ impl TerminalToolTest {
                 restricted_workspace: false,
                 repo_map: None,
                 code_display: false,
+                shell: util::shell::ShellKind::new(
+                    &util::get_default_system_shell_preferring_bash(),
+                    cfg!(windows),
+                )
+                .to_string(),
             };
             template.render(&Templates::new())?
         };

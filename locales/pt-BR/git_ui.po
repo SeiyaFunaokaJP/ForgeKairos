@@ -3060,6 +3060,9 @@ msgstr "Você não tem acesso de escrita neste projeto"
 msgid "You must resolve conflicts before committing"
 msgstr "Você deve resolver os conflitos antes de fazer commit"
 
+msgid "Your saved model is unavailable. Choose another model in the Agent panel."
+msgstr "O modelo salvo não está disponível. Escolha outro modelo no painel do agente."
+
 msgid "and {left_out} more"
 msgstr "e mais {left_out}"
 

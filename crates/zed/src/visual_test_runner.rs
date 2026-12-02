@@ -2742,6 +2742,8 @@ fn run_multi_workspace_sidebar_visual_tests(
                             thinking_effort: None,
                             git_operations_enabled: None,
                             mcp_selection: Default::default(),
+                            thread_only: false,
+                            profile_downgraded_for_restricted_workspace: false,
                             ui_scroll_position: None,
                             draft_prompt: None,
                             sandboxed_terminal_temp_dir: None,

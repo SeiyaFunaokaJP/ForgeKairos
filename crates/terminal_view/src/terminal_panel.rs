@@ -912,7 +912,7 @@ impl TerminalPanel {
             }
             pane::Event::Remove { focus_on_pane } => {
                 let pane_count_before_removal = self.center.panes().len();
-                let _removal_result = self.center.remove(pane, cx);
+                let _removal_result = self.center.remove(pane);
                 // 同時入力 has nothing left to broadcast to once a single pane
                 // remains, and leaving it armed would surprise the next split.
                 if self.center.panes().len() <= 1 {
@@ -971,7 +971,7 @@ impl TerminalPanel {
                             };
                             panel
                                 .update_in(cx, |panel, window, cx| {
-                                    panel.center.split(&pane, &new_pane, direction, cx);
+                                    panel.center.split(&pane, &new_pane, direction);
                                     panel.refresh_tab_bar_buttons(cx);
                                     window.focus(&new_pane.focus_handle(cx), cx);
                                 })
@@ -996,7 +996,7 @@ impl TerminalPanel {
                         new_pane.update(cx, |pane, cx| {
                             pane.add_item(item, true, true, None, window, cx);
                         });
-                        self.center.split(&pane, &new_pane, direction, cx);
+                        self.center.split(&pane, &new_pane, direction);
                         self.refresh_tab_bar_buttons(cx);
                         window.focus(&new_pane.focus_handle(cx), cx);
                     }
@@ -1100,7 +1100,7 @@ impl TerminalPanel {
             .await?;
         panel
             .update(cx, |panel, cx| {
-                panel.center.split(old_pane, &new_pane, direction, cx);
+                panel.center.split(old_pane, &new_pane, direction);
                 panel.refresh_tab_bar_buttons(cx);
             })
             .ok()?;
@@ -1862,7 +1862,7 @@ impl TerminalPanel {
             .find_pane_in_direction(&self.active_pane, direction, cx)
             .cloned()
         {
-            self.center.swap(&self.active_pane, &to, cx);
+            self.center.swap(&self.active_pane, &to);
             cx.notify();
         }
     }
@@ -1870,7 +1870,7 @@ impl TerminalPanel {
     fn move_pane_to_border(&mut self, direction: SplitDirection, cx: &mut Context<Self>) {
         if self
             .center
-            .move_to_border(&self.active_pane, direction, cx)
+            .move_to_border(&self.active_pane, direction)
             .unwrap()
         {
             cx.notify();
@@ -1922,7 +1922,6 @@ pub fn new_terminal_pane(
             cx,
         );
         pane.set_zoomed(zoomed, cx);
-        pane.set_can_navigate(false, cx);
         pane.display_nav_history_buttons(None);
         pane.set_should_display_tab_bar(|_, _| true);
         pane.set_zoom_out_on_close(false);
@@ -1980,7 +1979,7 @@ pub fn new_terminal_pane(
                     terminal_panel.apply_tab_bar_buttons(&new_pane, cx);
                     terminal_panel
                         .center
-                        .split(pane_to_split, &new_pane, direction, cx);
+                        .split(pane_to_split, &new_pane, direction);
                     Some(new_pane)
                 })
             },
@@ -2223,7 +2222,6 @@ impl Render for TerminalPanel {
                                                 &terminal_panel.active_pane,
                                                 &new_pane,
                                                 SplitDirection::Right,
-                                                cx,
                                             );
                                             let new_pane = new_pane.read(cx);
                                             window.focus(&new_pane.focus_handle(cx), cx);

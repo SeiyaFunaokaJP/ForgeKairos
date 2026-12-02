@@ -8,6 +8,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "A custom endpoint is configured."
+msgstr "已配置自定义端点。"
+
 msgid "API URL"
 msgstr "API URL"
 
@@ -80,6 +83,9 @@ msgstr "配置 Copilot Chat"
 msgid "Configure SuperGrok"
 msgstr "配置 SuperGrok"
 
+msgid "Configure authentication in settings or enter static credentials. Zed lists inference profiles in your Region. If AWS listing is unavailable, Zed keeps earlier results or offers models from models.dev. A custom endpoint uses the models.dev list and your settings."
+msgstr "请在设置中配置认证，或输入静态凭据。ForgeKairos 会列出你所在区域的推理配置文件。如果无法从 AWS 获取列表，ForgeKairos 会保留之前的结果，或提供 models.dev 中的模型。自定义端点使用 models.dev 列表和你的设置。"
+
 msgid "Connect"
 msgstr "连接"
 
@@ -97,6 +103,12 @@ msgstr "上下文窗口"
 
 msgid "Context Window: {}"
 msgstr "上下文窗口：{}"
+
+msgid "Could not delete stored Bedrock credentials: {error}"
+msgstr "无法删除已保存的 Bedrock 凭据：{error}"
+
+msgid "Could not load model limits and capabilities from models.dev: {error}"
+msgstr "无法从 models.dev 加载模型限制和功能：{error}"
 
 msgid "Default: Discovered from the server"
 msgstr "默认：从服务器获取"
@@ -182,9 +194,6 @@ msgstr "打开 WebUI"
 msgid "OpenCode Console"
 msgstr "OpenCode 控制台"
 
-msgid "Optionally, if your environment uses AWS CLI profiles, you can set {profile}; if it requires a custom endpoint, you can set {endpoint}; and if it requires a Session Token, you can set {session_token}."
-msgstr "此外，如果你的环境使用 AWS CLI 配置文件，可以设置 {profile}；如果需要自定义端点，可以设置 {endpoint}；如果需要会话令牌，可以设置 {session_token}。"
-
 msgid "Paste your API key below and hit enter to start using OpenCode"
 msgstr "在下方粘贴你的 API 密钥并按 Enter，开始使用 OpenCode"
 
@@ -238,6 +247,9 @@ msgstr "选择你希望使用的模型："
 
 msgid "Session Token (Optional)"
 msgstr "会话令牌（可选）"
+
+msgid "Set profile and endpoint_url in settings.json for an AWS profile or custom Converse endpoint. For temporary credentials, set {session_token}."
+msgstr "要使用 AWS 配置文件或自定义 Converse 端点，请在 settings.json 中设置 profile 和 endpoint_url。如需使用临时凭据，请设置 {session_token}。"
 
 msgid "Show Go models"
 msgstr "显示 Go 模型"
@@ -332,9 +344,6 @@ msgstr "要在 ForgeKairos 中使用 OpenCode 模型，需要 API 密钥。"
 msgid "To use OpenCode models in Zed, you need an API key:"
 msgstr "要在 ForgeKairos 中使用 OpenCode 模型，需要一个 API 密钥："
 
-msgid "To use Zed's agent with Bedrock, set a custom authentication strategy in your settings or use static credentials. Mantle-only models (e.g. GPT-5.5, GPT-5.4, Grok 4.3) additionally require IAM permissions for the `bedrock-mantle` endpoint."
-msgstr "要将 ForgeKairos 智能体与 Bedrock 配合使用，需在设置中配置自定义认证策略，或使用静态凭据。Mantle 专用模型（例如 GPT-5.5、GPT-5.4、Grok 4.3）还需要 `bedrock-mantle` 端点的 IAM 权限。"
-
 msgid "To use Zed's agent with Bedrock, you can set a custom authentication strategy through your settings file or use static credentials."
 msgstr "要将 ForgeKairos 智能体与 Bedrock 配合使用，可以在设置文件中设置自定义认证策略，或使用静态凭据。"
 
@@ -386,9 +395,6 @@ msgstr "你也可以设置 {env_var_name} 环境变量并重启 ForgeKairos。"
 msgid "You have access to Zed's hosted models through your Pro subscription."
 msgstr "你可通过 Pro 订阅使用 Zed 托管的模型。"
 
-msgid "You have access to Zed's hosted models through your Student subscription."
-msgstr "你可通过 Student 订阅使用 Zed 托管的模型。"
-
 msgid "You have access to Zed's hosted models through your VIP subscription."
 msgstr "你可通过 VIP 订阅使用 Zed 托管的模型。"
 
@@ -397,6 +403,15 @@ msgstr "你可通过所在组织使用 Zed 托管的模型。"
 
 msgid "Your Pro trial includes $5 of GPT Luna and unlimited edit predictions for 14 days from trial start."
 msgstr "你的 Pro 试用包含 GPT Luna $5 额度和无限制编辑预测，有效期为自试用开始起的 14 天。"
+
+msgid "Your Student subscription includes hosted AI access to GPT Luna."
+msgstr "你的 Student 订阅包含托管的 GPT Luna 使用权限。"
+
+msgid "Zed keeps the earlier account list, which may be out of date. {error}"
+msgstr "ForgeKairos 会继续使用之前获取的列表，该列表可能已过时。{error}"
+
+msgid "Zed shows the models that models.dev lists for your Region. {reason}"
+msgstr "ForgeKairos 显示 models.dev 为你所在区域列出的模型。{reason}"
 
 msgid "Zed's hosted models are disabled by your organization's configuration."
 msgstr "Zed 托管的模型已被你所在组织的配置禁用。"

@@ -85,7 +85,7 @@ pub enum SandboxNetworkAccess {
 /// (and persisted in tool-call metadata) so the UI can
 /// explain what went wrong.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum LinuxWslSandboxError {
+pub enum SandboxCreationError {
     /// No usable `bwrap` binary was found on `PATH`.
     BwrapNotFound,
     /// The only `bwrap` found is setuid-root, which Zed refuses to run.
@@ -106,7 +106,7 @@ pub enum LinuxWslSandboxError {
 /// Every attempt at preparing a WSL-sandboxed command ran out of time. Its own
 /// error type rather than a sentence inside `sandbox::SandboxError::WslUnavailable`,
 /// so that the agent is told in English while the agent panel shows it in the
-/// UI language ([`LinuxWslSandboxError::WslTimedOut`]).
+/// UI language ([`SandboxCreationError::WslTimedOut`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WslSandboxTimedOut {
     pub seconds: u64,
@@ -127,7 +127,7 @@ impl std::fmt::Display for WslSandboxTimedOut {
 
 impl std::error::Error for WslSandboxTimedOut {}
 
-impl From<WslSandboxTimedOut> for LinuxWslSandboxError {
+impl From<WslSandboxTimedOut> for SandboxCreationError {
     fn from(timed_out: WslSandboxTimedOut) -> Self {
         Self::WslTimedOut {
             seconds: timed_out.seconds,
@@ -136,7 +136,7 @@ impl From<WslSandboxTimedOut> for LinuxWslSandboxError {
     }
 }
 
-impl From<sandbox::SandboxError> for LinuxWslSandboxError {
+impl From<sandbox::SandboxError> for SandboxCreationError {
     fn from(error: sandbox::SandboxError) -> Self {
         match error {
             sandbox::SandboxError::BwrapNotFound => Self::BwrapNotFound,
@@ -151,33 +151,33 @@ impl From<sandbox::SandboxError> for LinuxWslSandboxError {
     }
 }
 
-impl LinuxWslSandboxError {
+impl SandboxCreationError {
     /// A short, user-facing explanation of why the sandbox couldn't be created,
     /// suitable for display in the agent panel.
     pub fn user_facing_message(&self) -> String {
         match self {
-            LinuxWslSandboxError::BwrapNotFound => {
+            SandboxCreationError::BwrapNotFound => {
                 "No usable `bwrap` binary was found on your PATH. Install Bubblewrap to let \
                  the agent sandbox terminal commands."
                     .to_string()
             }
-            LinuxWslSandboxError::SetuidRejected => {
+            SandboxCreationError::SetuidRejected => {
                 "The only `bwrap` available is setuid-root, which Zed refuses to run. Install \
                  a non-setuid Bubblewrap to let the agent sandbox terminal commands."
                     .to_string()
             }
-            LinuxWslSandboxError::SandboxProbeFailed => {
+            SandboxCreationError::SandboxProbeFailed => {
                 "`bwrap` is installed but couldn't create a sandbox, likely because \
                  unprivileged user namespaces are disabled on this system."
                     .to_string()
             }
-            LinuxWslSandboxError::WslTimedOut { seconds, attempts } => WslSandboxTimedOut {
+            SandboxCreationError::WslTimedOut { seconds, attempts } => WslSandboxTimedOut {
                 seconds: *seconds,
                 attempts: *attempts,
             }
             .to_string(),
-            LinuxWslSandboxError::WslUnavailable { english, .. } => english.clone(),
-            LinuxWslSandboxError::Other(message) => message.clone(),
+            SandboxCreationError::WslUnavailable { english, .. } => english.clone(),
+            SandboxCreationError::Other(message) => message.clone(),
         }
     }
 
@@ -188,29 +188,29 @@ impl LinuxWslSandboxError {
     /// user can install.
     pub fn display_message(&self) -> String {
         match self {
-            LinuxWslSandboxError::BwrapNotFound => i18n::t!(
+            SandboxCreationError::BwrapNotFound => i18n::t!(
                 "No usable `bwrap` binary was found on your PATH. Install Bubblewrap to let \
                  the agent sandbox terminal commands."
             )
             .to_string(),
-            LinuxWslSandboxError::SetuidRejected => i18n::t!(
+            SandboxCreationError::SetuidRejected => i18n::t!(
                 "The only `bwrap` available is setuid-root, which Zed refuses to run. Install \
                  a non-setuid Bubblewrap to let the agent sandbox terminal commands."
             )
             .to_string(),
-            LinuxWslSandboxError::SandboxProbeFailed => i18n::t!(
+            SandboxCreationError::SandboxProbeFailed => i18n::t!(
                 "`bwrap` is installed but couldn't create a sandbox, likely because \
                  unprivileged user namespaces are disabled on this system (Ubuntu 23.10 and \
                  later need an AppArmor profile for Bubblewrap)."
             )
             .to_string(),
-            LinuxWslSandboxError::WslTimedOut { seconds, attempts } => i18n::t!(
+            SandboxCreationError::WslTimedOut { seconds, attempts } => i18n::t!(
                 "Could not create the sandbox in WSL: WSL didn't respond within {seconds} seconds \
                  ({attempts} attempts). WSL may be slow to start. Wait a moment and try again, \
                  and if that doesn't help, restart WSL with `wsl --shutdown`."
             ),
-            LinuxWslSandboxError::WslUnavailable { display, .. } => display.clone(),
-            LinuxWslSandboxError::Other(message) => message.clone(),
+            SandboxCreationError::WslUnavailable { display, .. } => display.clone(),
+            SandboxCreationError::Other(message) => message.clone(),
         }
     }
 
@@ -221,17 +221,17 @@ impl LinuxWslSandboxError {
         match self {
             // Both "no bwrap" and "only a setuid-root bwrap" are resolved by
             // installing a non-setuid Bubblewrap.
-            LinuxWslSandboxError::BwrapNotFound | LinuxWslSandboxError::SetuidRejected => {
+            SandboxCreationError::BwrapNotFound | SandboxCreationError::SetuidRejected => {
                 "installing-bubblewrap"
             }
             // A failed probe on Linux is almost always disabled unprivileged
             // user namespaces, which the Ubuntu-specific section covers.
-            LinuxWslSandboxError::SandboxProbeFailed => "installing-bubblewrap-ubuntu",
-            LinuxWslSandboxError::WslTimedOut { .. }
-            | LinuxWslSandboxError::WslUnavailable { .. } => "windows-requirements",
+            SandboxCreationError::SandboxProbeFailed => "installing-bubblewrap-ubuntu",
+            SandboxCreationError::WslTimedOut { .. }
+            | SandboxCreationError::WslUnavailable { .. } => "windows-requirements",
             // Catch-all. On Windows the requirements section says how to fix
             // each of the WSL failures.
-            LinuxWslSandboxError::Other(_) => {
+            SandboxCreationError::Other(_) => {
                 if cfg!(target_os = "windows") {
                     "windows-requirements"
                 } else {
@@ -289,7 +289,7 @@ pub fn granted_write_path_to_location_or_log(
 
 impl SandboxWrap {
     /// Whether the OS sandbox for this request can actually be created right now,
-    /// returning a structured [`LinuxWslSandboxError`] when it can't.
+    /// returning a structured [`SandboxCreationError`] when it can't.
     ///
     /// The sandbox implementation never runs a command unsandboxed on its own —
     /// it aborts if it can't create the sandbox. This lets a caller decide, up
@@ -297,11 +297,11 @@ impl SandboxWrap {
     /// (fail-open), or refuse (fail-closed). It runs a brief probe subprocess on
     /// Linux, so call it off the main thread. On platforms whose sandbox can't
     /// fail to set up this way it always returns `Ok`.
-    pub fn can_create_sandbox(&self) -> Result<(), LinuxWslSandboxError> {
+    pub fn can_create_sandbox(&self) -> Result<(), SandboxCreationError> {
         let policy = self
             .to_policy()
-            .map_err(|error| LinuxWslSandboxError::Other(format!("{error:#}")))?;
-        sandbox::Sandbox::can_create(&policy).map_err(LinuxWslSandboxError::from)
+            .map_err(|error| SandboxCreationError::Other(format!("{error:#}")))?;
+        sandbox::Sandbox::can_create(&policy).map_err(SandboxCreationError::from)
     }
 
     /// Translate this request into the cross-platform [`sandbox::SandboxPolicy`].
@@ -355,6 +355,8 @@ impl SandboxWrap {
             sandbox::SandboxFsPolicy::Unrestricted {
                 protected_paths,
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             }
         } else {
             // Project worktree paths are captured fresh; user-approved grants are
@@ -392,6 +394,8 @@ impl SandboxWrap {
                 protected_paths,
                 readable_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             }
         };
         let network = match &self.network {
@@ -403,9 +407,15 @@ impl SandboxWrap {
                     .iter()
                     .map(|pattern| pattern.to_string())
                     .collect(),
+                allowed_tcp_ports: Vec::new(),
+                allow_system_network_services: true,
             },
         };
-        Ok(sandbox::SandboxPolicy { fs, network })
+        Ok(sandbox::SandboxPolicy {
+            fs,
+            network,
+            allowed_unix_sockets: Vec::new(),
+        })
     }
 }
 
@@ -416,17 +426,19 @@ impl SandboxWrap {
 /// This is deliberately platform-agnostic — every variant exists on every
 /// platform — so the serialized form stored in the thread database never
 /// depends on which OS wrote it. Today only Linux/WSL can fail to create a
-/// sandbox (`ErrorLinuxWsl`), but the variant is named so macOS/Windows can
-/// grow their own failure cases later without a migration.
+/// sandbox (`CreationFailed`), and macOS can grow its own failure cases later
+/// without a migration.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SandboxNotAppliedReason {
     /// The user disabled the sandbox for the rest of this thread, so the command
     /// ran without one: they chose to run unsandboxed for the thread after a
     /// sandbox-creation failure (so a preceding tool call's reason is
-    /// [`SandboxNotAppliedReason::ErrorLinuxWsl`]).
+    /// [`SandboxNotAppliedReason::CreationFailed`]).
     DisabledForThisThread,
-    /// The Linux/WSL (Bubblewrap) sandbox could not be created for this command.
-    ErrorLinuxWsl(LinuxWslSandboxError),
+    /// The Linux or WSL (Bubblewrap) sandbox could not be created for this command.
+    // Serialized under its original name so existing thread metadata still loads.
+    #[serde(rename = "ErrorLinuxWsl")]
+    CreationFailed(SandboxCreationError),
 }
 
 /// The live sandbox kept alive for its per-command resources (the network proxy
@@ -1839,7 +1851,7 @@ impl Terminal {
             "Cannot patch a client-owned terminal"
         );
         self.terminal
-            .update(cx, |terminal, cx| terminal.write_raw_output(data, cx));
+            .update(cx, |terminal, cx| terminal.write_output(data, cx));
         self.refresh_output(cx);
         cx.notify();
         Ok(())

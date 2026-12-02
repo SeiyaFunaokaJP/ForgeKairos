@@ -89,6 +89,11 @@ msgctxt "action"
 msgid "agent::CyclePreviousInlineAssist"
 msgstr "Agent : variante précédente de l'assistance inline"
 
+#. agent: cycle response speed
+msgctxt "action"
+msgid "agent::CycleResponseSpeed"
+msgstr "Agent : parcourir les vitesses de réponse"
+
 #. agent: cycle thinking effort
 msgctxt "action"
 msgid "agent::CycleThinkingEffort"
@@ -113,26 +118,6 @@ msgstr "Agent : agrandir l'éditeur de message"
 msgctxt "action"
 msgid "agent::FocusAgent"
 msgstr "Agent : placer le focus sur le panneau"
-
-#. agent: focus down
-msgctxt "action"
-msgid "agent::FocusDown"
-msgstr "Agent : déplacer le focus vers le bas"
-
-#. agent: focus left
-msgctxt "action"
-msgid "agent::FocusLeft"
-msgstr "Agent : déplacer le focus vers la gauche"
-
-#. agent: focus right
-msgctxt "action"
-msgid "agent::FocusRight"
-msgstr "Agent : déplacer le focus vers la droite"
-
-#. agent: focus up
-msgctxt "action"
-msgid "agent::FocusUp"
-msgstr "Agent : déplacer le focus vers le haut"
 
 #. agent: follow
 msgctxt "action"
@@ -324,6 +309,11 @@ msgctxt "action"
 msgid "agent::ResetOnboarding"
 msgstr "Agent : réinitialiser la prise en main"
 
+#. agent: reset thread to defaults
+msgctxt "action"
+msgid "agent::ResetThreadToDefaults"
+msgstr "Agent : rétablir les valeurs par défaut de la conversation"
+
 #. agent: reset trial end upsell
 msgctxt "action"
 msgid "agent::ResetTrialEndUpsell"
@@ -353,6 +343,11 @@ msgstr "Agent : examiner les différences de branche"
 msgctxt "action"
 msgid "agent::RevokeOutsideSandboxConsents"
 msgstr "Agent : retirer les consentements de lancement hors du bac à sable"
+
+#. agent: save thread as defaults
+msgctxt "action"
+msgid "agent::SaveThreadAsDefaults"
+msgstr "Agent : enregistrer les paramètres de la conversation comme valeurs par défaut"
 
 #. agent: scroll output line down
 msgctxt "action"
@@ -964,21 +959,6 @@ msgctxt "action"
 msgid "collab::SimulateUpdateAvailable"
 msgstr "Développement : simuler une mise à jour disponible"
 
-#. collab: switch branch
-msgctxt "action"
-msgid "collab::SwitchBranch"
-msgstr "Git : changer de branche (barre de titre)"
-
-#. collab: toggle project menu
-msgctxt "action"
-msgid "collab::ToggleProjectMenu"
-msgstr "Barre de titre : ouvrir le menu du projet"
-
-#. collab: toggle user menu
-msgctxt "action"
-msgid "collab::ToggleUserMenu"
-msgstr "Barre de titre : ouvrir le menu utilisateur"
-
 #. collab panel: collapse selected channel
 msgctxt "action"
 msgid "collab_panel::CollapseSelectedChannel"
@@ -1434,6 +1414,11 @@ msgctxt "action"
 msgid "editor::AcceptEditPrediction"
 msgstr "Accepter la prédiction de modification"
 
+#. editor: accept inlay hint
+msgctxt "action"
+msgid "editor::AcceptInlayHint"
+msgstr "Accepter l'indication intégrée"
+
 #. editor: accept next line edit prediction
 msgctxt "action"
 msgid "editor::AcceptNextLineEditPrediction"
@@ -1708,6 +1693,26 @@ msgstr "Édition : couper"
 msgctxt "action"
 msgid "editor::CutToEndOfLine"
 msgstr "Édition : couper jusqu'à la fin de la ligne"
+
+#. editor: debugger hover collapse selected
+msgctxt "action"
+msgid "editor::DebuggerHoverCollapseSelected"
+msgstr "Débogage : réduire l'entrée sélectionnée de l'info-bulle"
+
+#. editor: debugger hover expand selected
+msgctxt "action"
+msgid "editor::DebuggerHoverExpandSelected"
+msgstr "Débogage : développer l'entrée sélectionnée de l'info-bulle"
+
+#. editor: debugger hover select next
+msgctxt "action"
+msgid "editor::DebuggerHoverSelectNext"
+msgstr "Débogage : sélectionner l'entrée suivante de l'info-bulle"
+
+#. editor: debugger hover select previous
+msgctxt "action"
+msgid "editor::DebuggerHoverSelectPrevious"
+msgstr "Débogage : sélectionner l'entrée précédente de l'info-bulle"
 
 #. editor: delete
 msgctxt "action"
@@ -3144,6 +3149,11 @@ msgctxt "action"
 msgid "git::CreateTagAt"
 msgstr "Git : ajouter une étiquette à cette validation"
 
+#. git: create tag at head
+msgctxt "action"
+msgid "git::CreateTagAtHead"
+msgstr "Git : ajouter une étiquette à HEAD"
+
 #. git: create worktree
 msgctxt "action"
 msgid "git::CreateWorktree"
@@ -3194,11 +3204,6 @@ msgctxt "action"
 msgid "git::FileHistory"
 msgstr "Git : afficher l'historique du fichier"
 
-#. git: filter remotes
-msgctxt "action"
-msgid "git::FilterRemotes"
-msgstr "Git : filtrer par dépôt distant"
-
 #. git: fixup commit
 msgctxt "action"
 msgid "git::FixupCommit"
@@ -3223,11 +3228,6 @@ msgstr "Git : générer le message de validation"
 msgctxt "action"
 msgid "git::Init"
 msgstr "Git : initialiser le dépôt"
-
-#. git: leader and follower
-msgctxt "action"
-msgid "git::LeaderAndFollower"
-msgstr "Git : meneur et suiveur"
 
 #. git: merge
 msgctxt "action"
@@ -3439,6 +3439,11 @@ msgctxt "action"
 msgid "git::SwitchWorktree"
 msgstr "Git : changer d'arborescence de travail"
 
+#. git: toggle commit editor
+msgctxt "action"
+msgid "git::ToggleCommitEditor"
+msgstr "Git : afficher/masquer l'éditeur de validation"
+
 #. git: toggle diff base
 msgctxt "action"
 msgid "git::ToggleDiffBase"
@@ -3584,11 +3589,6 @@ msgctxt "action"
 msgid "git_graph::ToggleChangedFilesView"
 msgstr "Git : basculer entre liste et arborescence des fichiers modifiés"
 
-#. git onboarding: open git integration onboarding
-msgctxt "action"
-msgid "git_onboarding::OpenGitIntegrationOnboarding"
-msgstr "Git : ouvrir la présentation de l'intégration Git"
-
 #. git panel: activate changes tab
 msgctxt "action"
 msgid "git_panel::ActivateChangesTab"
@@ -3643,11 +3643,6 @@ msgstr "Git : dernier élément"
 msgctxt "action"
 msgid "git_panel::NextEntry"
 msgstr "Git : élément suivant"
-
-#. git panel: open menu
-msgctxt "action"
-msgid "git_panel::OpenMenu"
-msgstr "Git : ouvrir le menu du panneau"
 
 #. git panel: previous entry
 msgctxt "action"
@@ -4173,11 +4168,6 @@ msgstr "Menu : annuler"
 msgctxt "action"
 msgid "menu::Confirm"
 msgstr "Menu : confirmer"
-
-#. menu: end slot
-msgctxt "action"
-msgid "menu::EndSlot"
-msgstr "Menu : emplacement de fin"
 
 #. menu: restart
 msgctxt "action"
@@ -4829,6 +4819,11 @@ msgctxt "action"
 msgid "project_panel::OpenSplitVertical"
 msgstr "Panneau de projet : ouvrir dans un fractionnement vertical"
 
+#. project panel: open svg preview
+msgctxt "action"
+msgid "project_panel::OpenSvgPreview"
+msgstr "Panneau de projet : ouvrir l'aperçu SVG"
+
 #. project panel: paste
 msgctxt "action"
 msgid "project_panel::Paste"
@@ -4953,11 +4948,6 @@ msgstr "Panneau de projet : annuler l'opération sur les fichiers"
 msgctxt "action"
 msgid "project_panel::UnfoldDirectory"
 msgstr "Panneau de projet : dégrouper les répertoires"
-
-#. project search: next field
-msgctxt "action"
-msgid "project_search::NextField"
-msgstr "Recherche : champ suivant"
 
 #. project search: open text finder
 msgctxt "action"
@@ -5093,11 +5083,6 @@ msgstr "REPL : afficher les sessions"
 msgctxt "action"
 msgid "repl::Shutdown"
 msgstr "REPL : arrêter"
-
-#. search: cycle mode
-msgctxt "action"
-msgid "search::CycleMode"
-msgstr "Recherche : changer de mode de recherche"
 
 #. search: focus search
 msgctxt "action"
@@ -5619,16 +5604,6 @@ msgctxt "action"
 msgid "terminal::RunMacro"
 msgstr "Terminal : exécuter une macro…"
 
-#. terminal: scroll half page down
-msgctxt "action"
-msgid "terminal::ScrollHalfPageDown"
-msgstr "Terminal : défiler d'une demi-page vers le bas"
-
-#. terminal: scroll half page up
-msgctxt "action"
-msgid "terminal::ScrollHalfPageUp"
-msgstr "Terminal : défiler d'une demi-page vers le haut"
-
 #. terminal: scroll line down
 msgctxt "action"
 msgid "terminal::ScrollLineDown"
@@ -5658,11 +5633,6 @@ msgstr "Terminal : défiler jusqu'en bas"
 msgctxt "action"
 msgid "terminal::ScrollToTop"
 msgstr "Terminal : défiler jusqu'en haut"
-
-#. terminal: search test
-msgctxt "action"
-msgid "terminal::SearchTest"
-msgstr "Terminal : rechercher du texte"
 
 #. terminal: select all
 msgctxt "action"
@@ -6129,6 +6099,11 @@ msgctxt "action"
 msgid "vim::HelixPaste"
 msgstr "Helix : coller depuis le registre"
 
+#. vim: helix replace with yanked
+msgctxt "action"
+msgid "vim::HelixReplaceWithYanked"
+msgstr "Helix : remplacer la sélection par le contenu copié (yank)"
+
 #. vim: helix select line
 msgctxt "action"
 msgid "vim::HelixSelectLine"
@@ -6183,11 +6158,6 @@ msgstr "Vim : indenter"
 msgctxt "action"
 msgid "vim::IndentObj"
 msgstr "Vim : objet texte même indentation"
-
-#. vim: inner object
-msgctxt "action"
-msgid "vim::InnerObject"
-msgstr "Vim : objet texte intérieur"
 
 #. vim: insert after
 msgctxt "action"
@@ -6849,11 +6819,6 @@ msgctxt "action"
 msgid "vim::SelectPreviousSyntaxNode"
 msgstr "Vim : sélectionner le nœud syntaxique précédent"
 
-#. vim: select register
-msgctxt "action"
-msgid "vim::SelectRegister"
-msgstr "Vim : indiquer un registre"
-
 #. vim: select smaller syntax node
 msgctxt "action"
 msgid "vim::SelectSmallerSyntaxNode"
@@ -7143,6 +7108,11 @@ msgstr "Vim : copier jusqu'à la fin de la ligne (yank)"
 msgctxt "action"
 msgid "welcome::OpenRecentProject"
 msgstr "Bienvenue : ouvrir un projet récent"
+
+#. which key: show pending bindings
+msgctxt "action"
+msgid "which_key::ShowPendingBindings"
+msgstr "Which-key : afficher les raccourcis en attente"
 
 #. window: merge all windows
 msgctxt "action"
@@ -7454,11 +7424,6 @@ msgctxt "action"
 msgid "workspace::Reload"
 msgstr "Fenêtre : recharger"
 
-#. workspace: reload active item
-msgctxt "action"
-msgid "workspace::ReloadActiveItem"
-msgstr "Fichier : recharger ce fichier"
-
 #. workspace: reopen last picker
 msgctxt "action"
 msgid "workspace::ReopenLastPicker"
@@ -7673,11 +7638,6 @@ msgstr "Copier les extensions installées dans le presse-papiers"
 msgctxt "action"
 msgid "zed::CopySystemSpecsIntoClipboard"
 msgstr "Copier les informations système dans le presse-papiers"
-
-#. zed: debug elements
-msgctxt "action"
-msgid "zed::DebugElements"
-msgstr "Développement : ouvrir l'inspecteur d'éléments"
 
 #. zed: decrease buffer font size
 msgctxt "action"
@@ -7908,11 +7868,6 @@ msgstr "Affichage : réinitialiser tous les zooms"
 msgctxt "action"
 msgid "zed::ResetBufferFontSize"
 msgstr "Éditeur : réinitialiser la taille de police"
-
-#. zed: reset database
-msgctxt "action"
-msgid "zed::ResetDatabase"
-msgstr "Réinitialiser la base de données"
 
 #. zed: reset ui font size
 msgctxt "action"

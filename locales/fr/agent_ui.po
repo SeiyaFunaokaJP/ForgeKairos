@@ -170,6 +170,9 @@ msgstr "Modifications de l'agent rejetées"
 msgid "Agent Diff"
 msgstr "Différences de l'agent"
 
+msgid "Agent Options"
+msgstr "Options de l'agent"
+
 msgid "Agent Panel"
 msgstr "Panneau de l'agent"
 
@@ -391,6 +394,9 @@ msgstr "Changer de niveau de réflexion"
 msgid "Change Tool Permissions"
 msgstr "Modifier les autorisations des outils"
 
+msgid "Changes to the model, profile and other options in this thread aren't saved as your defaults."
+msgstr "Les modifications du modèle, du profil et des autres options dans cette conversation ne sont pas enregistrées comme vos valeurs par défaut."
+
 msgid "Changes will be discarded"
 msgstr "Les modifications seront abandonnées"
 
@@ -598,6 +604,9 @@ msgstr "Coût"
 msgid "Could not authenticate with {provider}."
 msgstr "Impossible de s'authentifier auprès de {provider}."
 
+msgid "Could not change agent option: {error}"
+msgstr "Impossible de modifier l'option de l'agent : {error}"
+
 msgid "Could not check for agent updates: {error}"
 msgstr "Impossible de rechercher des mises à jour des agents : {error}"
 
@@ -724,6 +733,9 @@ msgstr "Couper"
 msgid "Cycle Favorite Models"
 msgstr "Parcourir les modèles favoris"
 
+msgid "Cycle Response Speed"
+msgstr "Parcourir les vitesses de réponse"
+
 msgid "Cycle Thinking Effort"
 msgstr "Parcourir les niveaux de réflexion"
 
@@ -738,6 +750,9 @@ msgstr "Refuser"
 
 msgid "Declined"
 msgstr "Refusé"
+
+msgid "Default Speed and Usage"
+msgstr "Vitesse et utilisation standard"
 
 msgid "Defined in your settings:"
 msgstr "Défini dans vos paramètres :"
@@ -768,6 +783,9 @@ msgstr "Désactiver le plein écran"
 
 msgid "Disable Thinking Mode"
 msgstr "Désactiver le mode réflexion"
+
+msgid "Disable {name}"
+msgstr "Désactiver {name}"
 
 msgid "Disabled in Restricted Mode"
 msgstr "Désactivé en mode restreint"
@@ -870,6 +888,9 @@ msgstr "Activer le mode réflexion"
 msgid "Enable and Don't Show Again"
 msgstr "Activer et ne plus afficher"
 
+msgid "Enable {name}"
+msgstr "Activer {name}"
+
 msgid "Ensure skill descriptions are at most {MAX_SKILL_DESCRIPTION_LEN} characters; longer ones may consume more model-context tokens."
 msgstr "Assurez-vous que les descriptions de compétences font au maximum {MAX_SKILL_DESCRIPTION_LEN} caractères ; les descriptions plus longues peuvent consommer davantage de jetons de contexte du modèle."
 
@@ -950,6 +971,12 @@ msgstr "Échec du chargement du registre des agents. Vérifiez votre connexion e
 
 msgid "Failed to parse thread data from clipboard"
 msgstr "Échec de l'analyse des données de conversation depuis le presse-papiers"
+
+msgid "Faster Responses  •  Higher Usage"
+msgstr "Réponses plus rapides  •  Utilisation accrue"
+
+msgid "Fastest Responses  •  Highest Usage"
+msgstr "Réponses les plus rapides  •  Utilisation maximale"
 
 msgid "Favorite"
 msgstr "Ajouter aux favoris"
@@ -1345,6 +1372,9 @@ msgstr "Aucun identifiant n'est configuré pour {provider}."
 msgid "No external agents available."
 msgstr "Aucun agent externe disponible."
 
+msgid "No global rules yet. Create {} on this machine to add them."
+msgstr "Aucune règle globale pour l'instant. Créez {} sur cette machine pour en ajouter."
+
 msgid "No installed agents match your search."
 msgstr "Aucun agent installé ne correspond à votre recherche."
 
@@ -1690,6 +1720,18 @@ msgstr "Demander l'arrêt (activité non confirmée)"
 msgid "Required"
 msgstr "Obligatoire"
 
+msgid "Reset to Defaults"
+msgstr "Rétablir les valeurs par défaut"
+
+msgid "Response Speed: Fast"
+msgstr "Vitesse de réponse : rapide"
+
+msgid "Response Speed: Standard"
+msgstr "Vitesse de réponse : standard"
+
+msgid "Response Speed: Ultrafast"
+msgstr "Vitesse de réponse : ultrarapide"
+
 msgid "Restart Generation"
 msgstr "Redémarrer la génération"
 
@@ -1791,6 +1833,9 @@ msgstr "Isolation en bac à sable"
 
 msgid "Save"
 msgstr "Enregistrer"
+
+msgid "Save as Default"
+msgstr "Enregistrer comme valeurs par défaut"
 
 msgid "Saving…"
 msgstr "Enregistrement…"
@@ -1924,6 +1969,9 @@ msgstr "Compétence omise du catalogue de modèles"
 msgid "Skills"
 msgstr "Compétences"
 
+msgid "Some messages were not confirmed. The agent may already have acted on them. Zed has not sent them again."
+msgstr "Certains messages n'ont pas été confirmés. L'agent les a peut-être déjà traités. ForgeKairos ne les a pas renvoyés."
+
 msgid "Some tools are disabled because this project isn't trusted"
 msgstr "Certains outils sont désactivés, car ce projet n'est pas approuvé"
 
@@ -2010,6 +2058,9 @@ msgstr "Sortie du sous-agent"
 
 msgid "Subagent Status Unknown"
 msgstr "État du sous-agent inconnu"
+
+msgid "Subagent idle; outcome unknown"
+msgstr "Sous-agent inactif ; résultat inconnu"
 
 msgid "Subagent: {title} ({session_id})"
 msgstr "Sous-agent : {title} ({session_id})"
@@ -2125,6 +2176,9 @@ msgstr "L'agent ne peut pas utiliser `getDiagnostics` : il ne voit donc pas les 
 msgid "The agent finished responding, but work it started keeps running in the background, such as a dev server or a scheduled task."
 msgstr "L'agent a fini de répondre, mais le travail qu'il a lancé continue en arrière-plan, comme un serveur de développement ou une tâche planifiée."
 
+msgid "The agent may already have acted on this message. Sending it again could run the same work twice."
+msgstr "L'agent a peut-être déjà traité ce message. Le renvoyer pourrait exécuter deux fois le même travail."
+
 msgid "The agent starts when you send your first message. Pick its sandbox and network first: they stay as they are for this thread once it starts."
 msgstr "L'agent démarre lorsque vous envoyez votre premier message. Choisissez d'abord son bac à sable et son réseau : une fois démarré, ils restent tels quels pour cette conversation."
 
@@ -2151,9 +2205,6 @@ msgstr "L'accès réseau de l'agent nécessite l'ajout d'hôtes à la liste d'au
 
 msgid "The connection to {provider}'s API was interrupted. Zed will retry automatically. If the problem persists, check your network connection."
 msgstr "La connexion à l'API de {provider} a été interrompue. ForgeKairos réessaiera automatiquement. Si le problème persiste, vérifiez votre connexion réseau."
-
-msgid "The connection was lost before the agent confirmed this message."
-msgstr "La connexion a été perdue avant que l'agent ne confirme ce message."
 
 msgid "The conversation was rewound, but the message became read-only and was not resent."
 msgstr "La conversation a été ramenée en arrière, mais le message est passé en lecture seule et n'a pas été renvoyé."
@@ -2435,6 +2486,9 @@ msgstr "La conversation a atteint la limite de jetons"
 
 msgid "Thread reaching the token limit soon"
 msgstr "La conversation atteindra bientôt la limite de jetons"
+
+msgid "Thread-Only Mode"
+msgstr "Mode propre à la conversation"
 
 msgid "Threads"
 msgstr "Conversations"
@@ -2783,6 +2837,12 @@ msgstr "il y a {minutes} minutes"
 msgid "{name} {installed} → {available}"
 msgstr "{name} {installed} → {available}"
 
+msgid "{name}: Off"
+msgstr "{name} : désactivé"
+
+msgid "{name}: On"
+msgstr "{name} : activé"
+
 msgid "{notice}. Starts `{program}` on this PC in the project folder."
 msgstr "{notice}. Démarre `{program}` sur ce PC dans le dossier du projet."
 
@@ -2990,6 +3050,22 @@ msgstr "Par défaut"
 msgctxt "permission pattern menu"
 msgid "Always for `{}` commands"
 msgstr "Toujours pour les commandes `{}`"
+
+msgctxt "response speed"
+msgid "Fast"
+msgstr "Rapide"
+
+msgctxt "response speed"
+msgid "Speed"
+msgstr "Vitesse"
+
+msgctxt "response speed"
+msgid "Standard"
+msgstr "Standard"
+
+msgctxt "response speed"
+msgid "Ultrafast"
+msgstr "Ultrarapide"
 
 msgctxt "sandbox path"
 msgid "Source"

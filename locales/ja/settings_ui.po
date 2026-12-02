@@ -89,9 +89,6 @@ msgstr "接続するにはクライアントシークレットが必要です。
 msgid "A command server: Zed starts the executable and talks to it over standard input and output."
 msgstr "コマンド型のサーバーです。ForgeKairos が実行ファイルを起動し、標準入出力でやり取りします。"
 
-msgid "A file (not a skill directory) already exists at {}. Delete it or pick a different skill name."
-msgstr "スキルのディレクトリではないファイルが {} に既に存在します。削除するか、別のスキル名を指定してください。"
-
 msgid "A pattern with that name already exists in this rule list."
 msgstr "同じパターンがこのルール一覧に既に存在します。"
 
@@ -115,9 +112,6 @@ msgstr "「{}」という名前のサーバーは既に存在します。"
 
 msgid "A server with this name already exists"
 msgstr "同名のサーバーがあります"
-
-msgid "A skill named \"{name}\" already exists at {}. Pick a different name."
-msgstr "「{name}」という名前のスキルは {} に既に存在します。別の名前を指定してください。"
 
 msgid "A small, fast model is enough (for example, an 8B-class model on Ollama). When none is set, the fast model is used, then the default model. To judge an action, the tool name, command, and paths are sent to that model's provider, so a local model is recommended. If no answer comes back within 10 seconds, no model is available, or the answer can't be read, a confirmation is shown."
 msgstr "小さく速いモデルで足ります (例: Ollama の 8B 級)。未設定のときは、速いモデル、次に既定のモデルが使われます。判定のためにツール名・コマンド・パスがそのモデルの提供元へ送られるので、ローカルのモデルをお勧めします。10 秒以内に答えが返らない、モデルが無い、答えを読み取れない場合は確認を表示します。"
@@ -852,6 +846,9 @@ msgstr "GitHub がスキルの取得時に {} を返しました。"
 msgid "GitHub skill URLs must use https://"
 msgstr "GitHub のスキル URL は https:// を使用してください。"
 
+msgid "Global skills on {remote_host}"
+msgstr "{remote_host} のグローバルなスキル"
+
 msgid "Go to \"Enable Agent\""
 msgstr "「エージェントを有効にする」へ"
 
@@ -1136,6 +1133,9 @@ msgstr "外部エージェントはまだ追加されていません。「エー
 
 msgid "No git accounts yet."
 msgstr "Git アカウントはまだありません。"
+
+msgid "No global skills installed on {remote_host}."
+msgstr "{remote_host} にはグローバルなスキルがインストールされていません。"
 
 msgid "No global skills installed."
 msgstr "グローバルなスキルはインストールされていません。"
@@ -1761,8 +1761,8 @@ msgstr "フォルダー {path} の中身は承認に含まれません。後か�
 msgid "The contents of the remote file {path} can't be checked from here, so they are not part of the approval. You won't be asked again if the contents change later."
 msgstr "接続先のファイル {path} の中身はここから確かめられないため、承認に含まれません。後から中身が変わっても再確認されません。"
 
-msgid "The endpoint depends on the AWS region (for example, bedrock-runtime.us-east-1.amazonaws.com). Register the host for the region you actually use in the allowlist."
-msgstr "接続先は AWS のリージョンによって変わります (例: bedrock-runtime.us-east-1.amazonaws.com)。実際に使用するリージョンのホストを許可リストに登録してください。"
+msgid "The endpoints depend on the AWS region (for example, bedrock.us-east-1.amazonaws.com and bedrock-runtime.us-east-1.amazonaws.com). Add the hosts for the region you use to the allowlist."
+msgstr "接続先は AWS のリージョンによって変わります (例: bedrock.us-east-1.amazonaws.com と bedrock-runtime.us-east-1.amazonaws.com)。使用するリージョンのホストを許可リストに追加してください。"
 
 msgid "The key is kept in this computer's credential store, not in a settings file."
 msgstr "キーは設定ファイルではなく、このコンピューターの資格情報ストアに保存されます。"
@@ -2064,17 +2064,11 @@ msgstr "環境変数"
 msgid "failed to check whether {} already exists"
 msgstr "{} の存在確認に失敗しました。"
 
-msgid "failed to create skill directory {}"
-msgstr "スキルのディレクトリ {} の作成に失敗しました。"
-
 msgid "failed to fetch {raw_url}"
 msgstr "{raw_url} の取得に失敗しました。"
 
 msgid "failed to read response body"
 msgstr "レスポンス本文の読み込みに失敗しました。"
-
-msgid "failed to serialize skill frontmatter as YAML"
-msgstr "スキルのフロントマターの YAML への変換に失敗しました。"
 
 msgid "failed to write {}"
 msgstr "{} の書き込みに失敗しました。"
@@ -2285,6 +2279,10 @@ msgstr "MCP サーバーの設定"
 msgctxt "skill scope"
 msgid "global"
 msgstr "グローバルな"
+
+msgctxt "skill scope"
+msgid "on the remote machine"
+msgstr "リモートマシン上で"
 
 msgctxt "skill scope"
 msgid "on this machine"

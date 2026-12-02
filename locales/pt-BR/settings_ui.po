@@ -92,9 +92,6 @@ msgstr "É necessário um segredo do cliente para conectar."
 msgid "A command server: Zed starts the executable and talks to it over standard input and output."
 msgstr "Um servidor de comando: o ForgeKairos inicia o executável e se comunica com ele pela entrada e saída padrão."
 
-msgid "A file (not a skill directory) already exists at {}. Delete it or pick a different skill name."
-msgstr "Já existe um arquivo (não um diretório de habilidade) em {}. Exclua-o ou escolha um nome de habilidade diferente."
-
 msgid "A pattern with that name already exists in this rule list."
 msgstr "Já existe um padrão com esse nome nesta lista de regras."
 
@@ -118,9 +115,6 @@ msgstr "Já existe um servidor chamado \"{}\"."
 
 msgid "A server with this name already exists"
 msgstr "Já existe um servidor com este nome"
-
-msgid "A skill named \"{name}\" already exists at {}. Pick a different name."
-msgstr "Já existe uma habilidade chamada \"{name}\" em {}. Escolha um nome diferente."
 
 msgid "A small, fast model is enough (for example, an 8B-class model on Ollama). When none is set, the fast model is used, then the default model. To judge an action, the tool name, command, and paths are sent to that model's provider, so a local model is recommended. If no answer comes back within 10 seconds, no model is available, or the answer can't be read, a confirmation is shown."
 msgstr "Um modelo pequeno e rápido é suficiente (por exemplo, um modelo da classe 8B no Ollama). Quando nenhum está definido, o modelo rápido é usado e, em seguida, o modelo padrão. Para julgar uma ação, o nome da ferramenta, o comando e os caminhos são enviados ao provedor desse modelo, por isso um modelo local é recomendado. Se nenhuma resposta chegar em 10 segundos, não houver modelo disponível ou a resposta não puder ser lida, uma confirmação é mostrada."
@@ -859,6 +853,9 @@ msgstr "O GitHub retornou {} ao buscar a habilidade"
 msgid "GitHub skill URLs must use https://"
 msgstr "As URLs de habilidades do GitHub devem usar https://"
 
+msgid "Global skills on {remote_host}"
+msgstr "Habilidades globais em {remote_host}"
+
 msgid "Go to \"Enable Agent\""
 msgstr "Ir para \"Habilitar agente\""
 
@@ -1143,6 +1140,9 @@ msgstr "Nenhum agente externo adicionado ainda. Clique em \"Adicionar agente\" p
 
 msgid "No git accounts yet."
 msgstr "Nenhuma conta Git ainda."
+
+msgid "No global skills installed on {remote_host}."
+msgstr "Nenhuma habilidade global instalada em {remote_host}."
 
 msgid "No global skills installed."
 msgstr "Nenhuma habilidade global instalada."
@@ -1768,8 +1768,8 @@ msgstr "O conteúdo da pasta {path} não faz parte da aprovação. Você não se
 msgid "The contents of the remote file {path} can't be checked from here, so they are not part of the approval. You won't be asked again if the contents change later."
 msgstr "O conteúdo do arquivo remoto {path} não pode ser verificado daqui, então não faz parte da aprovação. Você não será consultado novamente se o conteúdo mudar depois."
 
-msgid "The endpoint depends on the AWS region (for example, bedrock-runtime.us-east-1.amazonaws.com). Register the host for the region you actually use in the allowlist."
-msgstr "O endpoint depende da região da AWS (por exemplo, bedrock-runtime.us-east-1.amazonaws.com). Registre na lista de permissões o host da região que você realmente usa."
+msgid "The endpoints depend on the AWS region (for example, bedrock.us-east-1.amazonaws.com and bedrock-runtime.us-east-1.amazonaws.com). Add the hosts for the region you use to the allowlist."
+msgstr "Os endpoints dependem da região da AWS (por exemplo, bedrock.us-east-1.amazonaws.com e bedrock-runtime.us-east-1.amazonaws.com). Adicione à lista de permissões os hosts da região que você usa."
 
 msgid "The key is kept in this computer's credential store, not in a settings file."
 msgstr "A chave é mantida no repositório de credenciais deste computador, não em um arquivo de configurações."
@@ -2071,17 +2071,11 @@ msgstr "variável de ambiente"
 msgid "failed to check whether {} already exists"
 msgstr "falha ao verificar se {} já existe"
 
-msgid "failed to create skill directory {}"
-msgstr "falha ao criar o diretório da habilidade {}"
-
 msgid "failed to fetch {raw_url}"
 msgstr "falha ao buscar {raw_url}"
 
 msgid "failed to read response body"
 msgstr "falha ao ler o corpo da resposta"
-
-msgid "failed to serialize skill frontmatter as YAML"
-msgstr "falha ao serializar o frontmatter da habilidade como YAML"
 
 msgid "failed to write {}"
 msgstr "falha ao gravar {}"
@@ -2295,6 +2289,10 @@ msgstr "Configurar servidor MCP"
 msgctxt "skill scope"
 msgid "global"
 msgstr "global"
+
+msgctxt "skill scope"
+msgid "on the remote machine"
+msgstr "na máquina remota"
 
 msgctxt "skill scope"
 msgid "on this machine"

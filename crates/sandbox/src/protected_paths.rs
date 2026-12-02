@@ -2596,7 +2596,7 @@ mod tests {
             );
             for hidden in [
                 format!(".config/{lowercase}"),
-                data.clone(),
+                data,
                 format!(".local/state/{lowercase}"),
                 names.sandboxed_agent_config_home_relative.to_string(),
             ] {
