@@ -576,9 +576,6 @@ impl ValidationFdSender {
         let sandbox_socket_path = unique_validation_socket_sandbox_path();
         let shutdown = Arc::new(AtomicBool::new(false));
 
-        // We use std threading APIs here because this code is run from both the
-        // Linux zed binary and also the WSL helper, which does not have a GPUI
-        // runtime.
         thread::Builder::new()
             .name("zed-sandbox-validation".to_string())
             .spawn({
@@ -2030,8 +2027,11 @@ mod tests {
                 protected_paths: Vec::new(),
                 readable_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             },
             network: crate::SandboxNetPolicy::Blocked,
+            allowed_unix_sockets: Vec::new(),
         })
         .expect("a worktree without a repository is a valid grant");
         let binds = crate::carve_writable_binds(

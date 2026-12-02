@@ -1,3 +1,4 @@
+use crate::global_skills::GlobalSkills;
 use anyhow::{Context as _, Result, anyhow};
 use askpass::{AskPassDelegate, AskPassSession, EncryptedPassword};
 use client::ProjectId;
@@ -122,6 +123,7 @@ pub struct HeadlessProject {
     /// Whether `ShutdownRemoteServer` ends the whole process, which is only
     /// right when this project is the only thing the process serves.
     quit_app_on_shutdown: bool,
+    _global_skills: Entity<GlobalSkills>,
     search_buffer_batches: async_channel::Sender<SearchBufferBatch>,
     _search_buffer_sender: Task<()>,
 }
@@ -552,6 +554,8 @@ impl HeadlessProject {
         })
         .detach();
 
+        let global_skills = cx.new(|cx| GlobalSkills::new(fs.clone(), session.clone(), cx));
+
         // local_machine -> ssh handlers
         session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &worktree_store);
         session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &buffer_store);
@@ -717,6 +721,7 @@ impl HeadlessProject {
             transfer_commands: Default::default(),
             host,
             quit_app_on_shutdown: false,
+            _global_skills: global_skills,
             search_buffer_batches,
             _search_buffer_sender: search_buffer_sender,
         }

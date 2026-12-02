@@ -45,7 +45,9 @@ pub struct Model {
     pub supports_vision: Option<bool>,
     pub supports_thinking: Option<bool>,
     /// `think` に渡せる強度レベル。`None` は bool のオン/オフのみ対応。
+    /// Ollama が `/api/show` で `thinking` を返したモデルでは `thinking` が優先される。
     pub thinking_levels: Option<Vec<String>>,
+    pub thinking: Option<Thinking>,
     pub disabled: Option<String>,
 }
 
@@ -61,6 +63,7 @@ impl Model {
         supports_tools: Option<bool>,
         supports_vision: Option<bool>,
         supports_thinking: Option<bool>,
+        thinking: Option<Thinking>,
     ) -> Self {
         Self {
             name: name.to_owned(),
@@ -71,6 +74,7 @@ impl Model {
             supports_vision,
             supports_thinking,
             thinking_levels: default_thinking_levels(name),
+            thinking,
             disabled: None,
         }
     }
@@ -85,6 +89,7 @@ impl Model {
             supports_vision: None,
             supports_thinking: None,
             thinking_levels: None,
+            thinking: None,
             disabled: Some(reason),
         }
     }
@@ -156,11 +161,19 @@ pub enum OllamaTool {
 /// `/api/chat` の `think` は真偽値のほかに強度文字列 ("low" / "medium" / "high") を
 /// 受け付ける (gpt-oss 系)。untagged なので `true` / `"high"` がそのまま出る。
 /// 真偽値を先に並べているのは、untagged の判定が定義順で行われるため。
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(untagged)]
-pub enum ThinkValue {
-    Enabled(bool),
+pub enum ThinkingValue {
+    Boolean(bool),
     Level(String),
+}
+
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Thinking {
+    pub values: Vec<ThinkingValue>,
+    pub default: ThinkingValue,
 }
 
 #[derive(Serialize, Debug)]
@@ -171,7 +184,7 @@ pub struct ChatRequest {
     pub keep_alive: KeepAlive,
     pub options: Option<ChatOptions>,
     pub tools: Vec<OllamaTool>,
-    pub think: Option<ThinkValue>,
+    pub think: Option<ThinkingValue>,
 }
 
 // https://github.com/ollama/ollama/blob/main/docs/modelfile.md#valid-parameters-and-values
@@ -215,14 +228,6 @@ pub struct LocalModelListing {
 }
 
 #[derive(Serialize, Deserialize)]
-pub struct LocalModel {
-    pub modelfile: String,
-    pub parameters: String,
-    pub template: String,
-    pub details: ModelDetails,
-}
-
-#[derive(Serialize, Deserialize)]
 pub struct ModelDetails {
     pub format: String,
     pub family: String,
@@ -236,6 +241,7 @@ pub struct ModelShow {
     pub capabilities: Vec<String>,
     pub context_length: Option<u64>,
     pub architecture: Option<String>,
+    pub thinking: Option<Thinking>,
 }
 
 impl<'de> Deserialize<'de> for ModelShow {
@@ -263,6 +269,7 @@ impl<'de> Deserialize<'de> for ModelShow {
                 let mut architecture: Option<String> = None;
                 let mut context_length: Option<u64> = None;
                 let mut num_ctx: Option<u64> = None;
+                let mut thinking: Option<Thinking> = None;
 
                 while let Some(key) = map.next_key::<String>()? {
                     match key.as_str() {
@@ -280,6 +287,9 @@ impl<'de> Deserialize<'de> for ModelShow {
                                     }
                                 }
                             }
+                        }
+                        "thinking" => {
+                            thinking = map.next_value()?;
                         }
                         "model_info" => {
                             let model_info: Value = map.next_value()?;
@@ -307,6 +317,7 @@ impl<'de> Deserialize<'de> for ModelShow {
                     capabilities,
                     context_length,
                     architecture,
+                    thinking,
                 })
             }
         }
@@ -442,7 +453,7 @@ pub async fn show_model(
 mod tests {
     use super::*;
 
-    fn chat_request(think: Option<ThinkValue>) -> ChatRequest {
+    fn chat_request(think: Option<ThinkingValue>) -> ChatRequest {
         ChatRequest {
             model: "gpt-oss:20b".to_string(),
             messages: vec![ChatMessage::User {
@@ -459,16 +470,17 @@ mod tests {
 
     #[test]
     fn serialize_think_as_bool_or_level() {
-        let enabled = serde_json::to_value(chat_request(Some(ThinkValue::Enabled(true))))
+        let enabled = serde_json::to_value(chat_request(Some(ThinkingValue::Boolean(true))))
             .expect("serializing think=true");
         assert_eq!(enabled["think"], serde_json::json!(true));
 
-        let disabled = serde_json::to_value(chat_request(Some(ThinkValue::Enabled(false))))
+        let disabled = serde_json::to_value(chat_request(Some(ThinkingValue::Boolean(false))))
             .expect("serializing think=false");
         assert_eq!(disabled["think"], serde_json::json!(false));
 
-        let level = serde_json::to_value(chat_request(Some(ThinkValue::Level("high".to_string()))))
-            .expect("serializing think=\"high\"");
+        let level =
+            serde_json::to_value(chat_request(Some(ThinkingValue::Level("high".to_string()))))
+                .expect("serializing think=\"high\"");
         assert_eq!(level["think"], serde_json::json!("high"));
 
         let absent = serde_json::to_value(chat_request(None)).expect("serializing think=null");
@@ -478,14 +490,14 @@ mod tests {
     #[test]
     fn deserialize_think_prefers_bool_over_level() {
         assert_eq!(
-            serde_json::from_value::<ThinkValue>(serde_json::json!(true))
+            serde_json::from_value::<ThinkingValue>(serde_json::json!(true))
                 .expect("deserializing bool"),
-            ThinkValue::Enabled(true)
+            ThinkingValue::Boolean(true)
         );
         assert_eq!(
-            serde_json::from_value::<ThinkValue>(serde_json::json!("medium"))
+            serde_json::from_value::<ThinkingValue>(serde_json::json!("medium"))
                 .expect("deserializing level"),
-            ThinkValue::Level("medium".to_string())
+            ThinkingValue::Level("medium".to_string())
         );
     }
 
@@ -509,11 +521,11 @@ mod tests {
         });
         assert_eq!(default_thinking_levels("qwen3:8b"), None);
         assert_eq!(
-            Model::new("gpt-oss:120b", None, None, None, Some(true)).thinking_levels,
+            Model::new("gpt-oss:120b", None, None, None, Some(true), None).thinking_levels,
             default_thinking_levels("gpt-oss:120b")
         );
         assert_eq!(
-            Model::new("qwen3:8b", None, None, None, Some(true)).thinking_levels,
+            Model::new("qwen3:8b", None, None, None, Some(true), None).thinking_levels,
             None
         );
     }
@@ -790,6 +802,62 @@ mod tests {
         let result: ModelShow = serde_json::from_value(response).unwrap();
 
         assert_eq!(result.context_length, Some(131072));
+    }
+
+    #[test]
+    fn parse_show_model_thinking_controls() {
+        let response = serde_json::json!({
+            "capabilities": ["completion", "thinking"],
+            "thinking": {
+                "values": ["low", "high", "max"],
+                "default": "max"
+            }
+        });
+
+        let result: ModelShow = serde_json::from_value(response).unwrap();
+        assert_eq!(
+            result.thinking,
+            Some(Thinking {
+                values: vec![
+                    ThinkingValue::Level("low".to_string()),
+                    ThinkingValue::Level("high".to_string()),
+                    ThinkingValue::Level("max".to_string()),
+                ],
+                default: ThinkingValue::Level("max".to_string()),
+            })
+        );
+    }
+
+    #[test]
+    fn parse_show_model_boolean_thinking_controls() {
+        let response = serde_json::json!({
+            "capabilities": ["completion", "thinking"],
+            "thinking": {
+                "values": [false, true],
+                "default": false
+            }
+        });
+
+        let result: ModelShow = serde_json::from_value(response).unwrap();
+        assert_eq!(
+            result.thinking,
+            Some(Thinking {
+                values: vec![ThinkingValue::Boolean(false), ThinkingValue::Boolean(true)],
+                default: ThinkingValue::Boolean(false),
+            })
+        );
+    }
+
+    #[test]
+    fn serialize_thinking_values() {
+        assert_eq!(
+            serde_json::to_value(ThinkingValue::Boolean(true)).unwrap(),
+            serde_json::json!(true)
+        );
+        assert_eq!(
+            serde_json::to_value(ThinkingValue::Level("high".to_string())).unwrap(),
+            serde_json::json!("high")
+        );
     }
 
     #[test]

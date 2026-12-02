@@ -947,6 +947,12 @@ mod tests {
     fn init_test(cx: &mut TestAppContext) -> Arc<AppState> {
         cx.update(|cx| {
             let app_state = AppState::test(cx);
+            // The extension store watches this directory, and watching a missing
+            // path falls back to polling on a timer that these tests never reach.
+            let installed_dir = paths::extensions_dir().join("installed");
+            cx.foreground_executor()
+                .block_on(app_state.fs.create_dir(&installed_dir))
+                .unwrap();
             AppState::set_global(app_state.clone(), cx);
             cx.update_global::<SettingsStore, _>(|store, cx| {
                 store.update_user_settings(cx, |content| {

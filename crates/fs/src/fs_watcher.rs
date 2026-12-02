@@ -382,18 +382,16 @@ fn requires_poll_watcher_with_mode(path: &Path, mode: &str) -> bool {
 /// and following one costs an open, so roots are resolved by `note_watch_root` and the paths
 /// below them answer from what their root resolved to.
 pub fn path_is_on_wsl_share(path: &Path) -> bool {
-    if util::path_mapping::is_wsl_share_path(path) {
-        return true;
-    }
-
     #[cfg(target_os = "windows")]
     {
-        drive_of_path_is_wsl_share(path) || path_is_below_a_wsl_share_root(path)
+        util::path_mapping::is_wsl_share_path(path)
+            || drive_of_path_is_wsl_share(path)
+            || path_is_below_a_wsl_share_root(path)
     }
 
     #[cfg(not(target_os = "windows"))]
     {
-        false
+        util::path_mapping::is_wsl_share_path(path)
     }
 }
 

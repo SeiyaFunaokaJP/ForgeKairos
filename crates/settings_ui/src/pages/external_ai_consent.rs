@@ -176,12 +176,14 @@ const BUILTIN_PROVIDERS: &[BuiltinProvider] = &[
         note: None,
     },
     BuiltinProvider {
+        // The model list and its limits come from `models.dev` (see
+        // `crates/language_models/src/provider/bedrock.rs`).
         id: "amazon-bedrock",
         default_api_url: None,
-        extra_hosts: &[],
+        extra_hosts: &["models.dev"],
         always_external: true,
         note: Some(i18n::msg!(
-            "The endpoint depends on the AWS region (for example, bedrock-runtime.us-east-1.amazonaws.com). Register the host for the region you actually use in the allowlist."
+            "The endpoints depend on the AWS region (for example, bedrock.us-east-1.amazonaws.com and bedrock-runtime.us-east-1.amazonaws.com). Add the hosts for the region you use to the allowlist."
         )),
     },
     BuiltinProvider {

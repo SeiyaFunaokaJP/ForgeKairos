@@ -26,7 +26,6 @@ use util::{ResultExt, path_list::PathList};
 use zed_env_vars::ZED_STATELESS;
 
 pub type DbMessage = crate::Message;
-pub type DbSummary = crate::legacy_thread::DetailedSummaryState;
 pub type DbLanguageModel = crate::legacy_thread::SerializedLanguageModel;
 
 #[derive(Debug, Clone)]
@@ -87,6 +86,10 @@ pub struct DbThread {
     /// existed, which then has everything on.
     #[serde(default)]
     pub mcp_selection: agent_settings::McpSelection,
+    #[serde(default)]
+    pub thread_only: bool,
+    #[serde(default)]
+    pub profile_downgraded_for_restricted_workspace: bool,
     #[serde(default)]
     pub draft_prompt: Option<Vec<acp_v2::ContentBlock>>,
     #[serde(default)]
@@ -223,6 +226,8 @@ impl SharedThread {
             thinking_effort: None,
             git_operations_enabled: None,
             mcp_selection: Default::default(),
+            thread_only: false,
+            profile_downgraded_for_restricted_workspace: false,
             draft_prompt: None,
             ui_scroll_position: None,
             sandboxed_terminal_temp_dir: None,
@@ -412,6 +417,8 @@ impl DbThread {
             thinking_effort: None,
             git_operations_enabled: None,
             mcp_selection: Default::default(),
+            thread_only: false,
+            profile_downgraded_for_restricted_workspace: false,
             draft_prompt: None,
             ui_scroll_position: None,
             sandboxed_terminal_temp_dir: None,
@@ -1039,6 +1046,8 @@ mod tests {
             thinking_effort: None,
             git_operations_enabled: None,
             mcp_selection: Default::default(),
+            thread_only: false,
+            profile_downgraded_for_restricted_workspace: false,
             draft_prompt: None,
             ui_scroll_position: None,
             sandboxed_terminal_temp_dir: None,

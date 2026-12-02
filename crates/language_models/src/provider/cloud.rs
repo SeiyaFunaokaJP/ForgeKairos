@@ -241,7 +241,7 @@ impl CloudLanguageModelProvider {
         let maintain_client_status = cx.spawn(async move |cx| {
             while let Some(status) = status_rx.next().await {
                 if let Some(this) = state_ref.upgrade() {
-                    _ = this.update(cx, |this, cx| {
+                    this.update(cx, |this, cx| {
                         if this.status != status {
                             this.status = status;
                             if status.is_signed_out() {
@@ -486,6 +486,22 @@ struct ZedAiConfiguration {
 pub mod test_support {
     use super::*;
 
+    pub fn update_models(
+        provider: &CloudLanguageModelProvider,
+        response: cloud_llm_client::ListModelsResponse,
+        cx: &mut App,
+    ) {
+        provider
+            .state
+            .read(cx)
+            .provider
+            .clone()
+            .update(cx, |provider, cx| {
+                provider.update_models(response);
+                cx.notify();
+            });
+    }
+
     pub fn young_account_configuration() -> AnyElement {
         ZedAiConfiguration {
             is_connected: true,
@@ -522,7 +538,7 @@ fn zed_ai_description(
             )
         }
         Some(Plan::ZedStudent) => {
-            i18n::t!("You have access to Zed's hosted models through your Student subscription.")
+            i18n::t!("Your Student subscription includes hosted AI access to GPT Luna.")
         }
         Some(Plan::ZedBusiness) => {
             if is_zed_model_provider_enabled {

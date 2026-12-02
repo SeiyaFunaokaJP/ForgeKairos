@@ -269,7 +269,7 @@ impl IdeBridgeSlot {
     /// Takes a slot, or `None` when [`MAX_IDE_BRIDGES`] are already running.
     pub fn take() -> Option<Self> {
         RUNNING_IDE_BRIDGES
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |running| {
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |running| {
                 (running < MAX_IDE_BRIDGES).then(|| running + 1)
             })
             .ok()
@@ -1436,7 +1436,6 @@ mod linux {
             let writer_thread = std::thread::Builder::new()
                 .name(format!("zed-ide-bridge-{connection_id}-w"))
                 .spawn({
-                    let stream = stream.clone();
                     let connections = connections.clone();
                     let output = output.clone();
                     move || {

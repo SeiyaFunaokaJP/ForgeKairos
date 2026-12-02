@@ -7,7 +7,7 @@ use std::{
 
 use anyhow::{Context as _, Result, bail};
 use collections::HashMap;
-use fs::{Fs, RemoveOptions};
+use fs::{FileLock, FileLockKind, Fs, RemoveOptions, RenameOptions};
 use futures::StreamExt;
 use github_releases::AssetKind;
 use gpui::{
@@ -146,6 +146,56 @@ pub enum ExternalAgentSource {
     Registry,
 }
 
+/// An [`AgentServerCommand`] together with the lease on the installation it runs from.
+#[derive(Clone, Debug)]
+pub struct ResolvedAgentServerCommand {
+    pub command: AgentServerCommand,
+    /// Must be held for as long as the agent launched with `command` is running.
+    pub installation_lease: Option<AgentInstallationLease>,
+}
+
+impl ResolvedAgentServerCommand {
+    /// For a command that doesn't run from an installation that Zed removes.
+    pub fn without_installation_lease(command: AgentServerCommand) -> Self {
+        Self {
+            command,
+            installation_lease: None,
+        }
+    }
+}
+
+/// Keeps an installed agent version from being removed while an agent is running from it.
+///
+/// The lease is a shared lock on a file next to the version's directory, so it is
+/// honored by every Zed process and released by the operating system if Zed crashes.
+#[derive(Clone, Debug)]
+pub struct AgentInstallationLease {
+    path: Arc<Path>,
+    _lock: Arc<FileLock>,
+}
+
+impl AgentInstallationLease {
+    pub async fn acquire(fs: &dyn Fs, version_dir: &Path) -> Result<Self> {
+        let base_dir = version_dir
+            .parent()
+            .with_context(|| format!("{version_dir:?} has no parent directory"))?;
+        let path = installation_lease_path(version_dir)?;
+        let _leases_lock = lock_installation_leases(fs, base_dir).await?;
+        let lock = fs.lock_file(&path, FileLockKind::Shared).await?;
+        Ok(Self {
+            path: path.into(),
+            _lock: Arc::new(lock),
+        })
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub async fn is_held_for(fs: &dyn Fs, version_dir: &Path) -> Result<bool> {
+        let path = installation_lease_path(version_dir)?;
+        let lock = fs.try_lock_file(&path, FileLockKind::Exclusive).await?;
+        Ok(lock.is_none())
+    }
+}
+
 pub trait ExternalAgentServer {
     fn get_command(
         &mut self,
@@ -153,7 +203,7 @@ pub trait ExternalAgentServer {
         extra_env: HashMap<String, String>,
         target: AgentLaunchTarget,
         cx: &mut AsyncApp,
-    ) -> Task<Result<AgentServerCommand>>;
+    ) -> Task<Result<ResolvedAgentServerCommand>>;
 
     /// ADR-F101: the command for something other than the agent's own start (a
     /// terminal sign-in), which never installs an update the user agreed to:
@@ -164,7 +214,7 @@ pub trait ExternalAgentServer {
         extra_env: HashMap<String, String>,
         target: AgentLaunchTarget,
         cx: &mut AsyncApp,
-    ) -> Task<Result<AgentServerCommand>> {
+    ) -> Task<Result<ResolvedAgentServerCommand>> {
         self.get_command(extra_args, extra_env, target, cx)
     }
 
@@ -250,6 +300,9 @@ pub struct AgentServerStore {
     /// ADR-F101: the agents whose update the user agreed to, which the next
     /// start of each installs.
     update_approvals: AgentUpdateApprovals,
+    // A remote client launches agents itself, so this store never learns when they exit
+    // and keeps the lease of every version it resolved for one.
+    remote_client_installation_leases: HashMap<Arc<Path>, AgentInstallationLease>,
 }
 
 /// ADR-F101: where a start reports a registry version newer than the one it
@@ -684,6 +737,7 @@ impl AgentServerStore {
             },
             external_agents: HashMap::default(),
             update_approvals: local_agent_update_approvals(cx),
+            remote_client_installation_leases: HashMap::default(),
         };
         this.agent_servers_settings_changed(cx);
         this
@@ -702,6 +756,7 @@ impl AgentServerStore {
             },
             external_agents: HashMap::default(),
             update_approvals: AgentUpdateApprovals::default(),
+            remote_client_installation_leases: HashMap::default(),
         }
     }
 
@@ -710,6 +765,7 @@ impl AgentServerStore {
             state: AgentServerStoreState::Collab,
             external_agents: HashMap::default(),
             update_approvals: AgentUpdateApprovals::default(),
+            remote_client_installation_leases: HashMap::default(),
         }
     }
 
@@ -780,7 +836,10 @@ impl AgentServerStore {
         envelope: TypedEnvelope<proto::GetAgentServerCommand>,
         mut cx: AsyncApp,
     ) -> Result<proto::AgentServerCommand> {
-        let command = this
+        let ResolvedAgentServerCommand {
+            command,
+            installation_lease,
+        } = this
             .update(&mut cx, |this, cx| {
                 let AgentServerStoreState::Local {
                     downstream_client, ..
@@ -872,6 +931,12 @@ impl AgentServerStore {
                 ))
             })?
             .await?;
+        if let Some(installation_lease) = installation_lease {
+            this.update(&mut cx, |this, _| {
+                this.remote_client_installation_leases
+                    .insert(installation_lease.path.clone(), installation_lease);
+            });
+        }
 
         // ADR-F14: this handler only runs in `remote_server`, and the agent it
         // describes is spawned on this host, so the egress proxy to point it
@@ -1236,7 +1301,7 @@ impl RemoteExternalAgentServer {
         _target: AgentLaunchTarget,
         claim: UpdateApprovalClaim,
         cx: &mut AsyncApp,
-    ) -> Task<Result<AgentServerCommand>> {
+    ) -> Task<Result<ResolvedAgentServerCommand>> {
         let project_id = self.project_id;
         let name = self.name.to_string();
         // A remote host's store keeps the agreements for its installs as this
@@ -1302,12 +1367,14 @@ impl RemoteExternalAgentServer {
             response.args.extend(extra_args);
             apply_extra_env(&mut response.env, extra_env);
 
-            Ok(AgentServerCommand {
-                path: response.path.into(),
-                args: response.args,
-                env: Some(response.env.into_iter().collect()),
-                sandbox,
-            })
+            Ok(ResolvedAgentServerCommand::without_installation_lease(
+                AgentServerCommand {
+                    path: response.path.into(),
+                    args: response.args,
+                    env: Some(response.env.into_iter().collect()),
+                    sandbox,
+                },
+            ))
         })
     }
 }
@@ -1335,7 +1402,7 @@ impl ExternalAgentServer for RemoteExternalAgentServer {
         extra_env: HashMap<String, String>,
         target: AgentLaunchTarget,
         cx: &mut AsyncApp,
-    ) -> Task<Result<AgentServerCommand>> {
+    ) -> Task<Result<ResolvedAgentServerCommand>> {
         let claim = UpdateApprovalClaim::for_start(&self.update_approvals, self.name.clone());
         self.command(extra_args, extra_env, target, claim, cx)
     }
@@ -1346,7 +1413,7 @@ impl ExternalAgentServer for RemoteExternalAgentServer {
         extra_env: HashMap<String, String>,
         target: AgentLaunchTarget,
         cx: &mut AsyncApp,
-    ) -> Task<Result<AgentServerCommand>> {
+    ) -> Task<Result<ResolvedAgentServerCommand>> {
         let claim = UpdateApprovalClaim::none(self.name.clone());
         self.command(extra_args, extra_env, target, claim, cx)
     }
@@ -1531,13 +1598,193 @@ fn archive_version_component(version: &str, archive_url: &str, sha256: Option<&s
 // so we only ever remove directories that we created ourselves.
 const VERSIONED_ARCHIVE_CACHE_DIR_PREFIX: &str = "v_";
 
+const INSTALLATION_LEASES_LOCK_FILE_NAME: &str = "leases.lock";
+
+const INSTALLATION_LEASE_FILE_SUFFIX: &str = ".lease";
+
+const INSTALLATION_LOCK_FILE_NAME: &str = "install.lock";
+
+// A stale version is renamed with this prefix before it is deleted, so that a version
+// is never left half-deleted under a name that still looks installed.
+const RETIRED_ARCHIVE_CACHE_DIR_PREFIX: &str = "retired_";
+
+fn installation_lease_path(version_dir: &Path) -> Result<PathBuf> {
+    let mut file_name = version_dir
+        .file_name()
+        .with_context(|| format!("{version_dir:?} has no directory name"))?
+        .to_os_string();
+    file_name.push(INSTALLATION_LEASE_FILE_SUFFIX);
+    Ok(version_dir.with_file_name(file_name))
+}
+
+fn leased_version_dir(lease_path: &Path) -> Option<PathBuf> {
+    let version_dir_name = lease_path
+        .file_name()?
+        .to_str()?
+        .strip_suffix(INSTALLATION_LEASE_FILE_SUFFIX)?;
+    Some(lease_path.with_file_name(version_dir_name))
+}
+
+fn retired_archive_cache_dir(version_dir: &Path) -> Result<PathBuf> {
+    let mut file_name = std::ffi::OsString::from(RETIRED_ARCHIVE_CACHE_DIR_PREFIX);
+    file_name.push(
+        version_dir
+            .file_name()
+            .with_context(|| format!("{version_dir:?} has no directory name"))?,
+    );
+    Ok(version_dir.with_file_name(file_name))
+}
+
+/// Serializes taking and removing the leases in `base_dir` until the returned lock is
+/// dropped, so that a lease file is never removed between being opened and locked.
+async fn lock_installation_leases(fs: &dyn Fs, base_dir: &Path) -> Result<FileLock> {
+    fs.lock_file(
+        &base_dir.join(INSTALLATION_LEASES_LOCK_FILE_NAME),
+        FileLockKind::Exclusive,
+    )
+    .await
+}
+
+#[derive(Default)]
+struct StaleArchiveCacheEntries {
+    /// Versions installed before the current one.
+    version_dirs: Vec<PathBuf>,
+    /// Lease files without a version. They are left by a failed installation, or by a
+    /// Zed build that removes versions without taking leases.
+    orphaned_lease_paths: Vec<PathBuf>,
+    /// Versions that an interrupted cleanup retired but didn't finish deleting.
+    retired_dirs: Vec<PathBuf>,
+}
+
 async fn remove_stale_versioned_archive_cache_dirs(
-    fs: Arc<dyn Fs>,
+    fs: &dyn Fs,
     base_dir: &Path,
     current_version_dir: &Path,
 ) -> Result<()> {
-    let Some(current_dir_name) = current_version_dir.file_name() else {
+    let stale = stale_archive_cache_entries(fs, base_dir, current_version_dir).await?;
+    // These go first so that a version retired again doesn't collide with them.
+    remove_retired_archive_cache_dirs(fs, stale.retired_dirs).await;
+    remove_orphaned_installation_leases(fs, base_dir, stale.orphaned_lease_paths).await?;
+    remove_unleased_archive_cache_dirs(fs, base_dir, stale.version_dirs).await
+}
+
+async fn remove_unleased_archive_cache_dirs(
+    fs: &dyn Fs,
+    base_dir: &Path,
+    version_dirs: Vec<PathBuf>,
+) -> Result<()> {
+    if version_dirs.is_empty() {
         return Ok(());
+    }
+
+    let mut retired_dirs = Vec::new();
+    {
+        let _leases_lock = lock_installation_leases(fs, base_dir).await?;
+        for version_dir in version_dirs {
+            // A version that can't be retired must not keep the others on disk.
+            if let Some(retired_dir) = retire_unleased_archive_cache_dir(fs, &version_dir)
+                .await
+                .log_err()
+                .flatten()
+            {
+                retired_dirs.push(retired_dir);
+            }
+        }
+    }
+    // Launching an agent waits for the lock on the leases, and deleting a version can
+    // take a while, so the versions are deleted only after the lock is released.
+    remove_retired_archive_cache_dirs(fs, retired_dirs).await;
+    Ok(())
+}
+
+/// Moves `version_dir` aside unless an agent is still running from it, and returns where
+/// it was moved to. The installation leases must be locked.
+async fn retire_unleased_archive_cache_dir(
+    fs: &dyn Fs,
+    version_dir: &Path,
+) -> Result<Option<PathBuf>> {
+    let lease_path = installation_lease_path(version_dir)?;
+    let Some(_lease_lock) = fs
+        .try_lock_file(&lease_path, FileLockKind::Exclusive)
+        .await?
+    else {
+        log::info!("keeping {version_dir:?}: an agent is still running from it");
+        return Ok(None);
+    };
+
+    let retired_dir = retired_archive_cache_dir(version_dir)?;
+    fs.rename(version_dir, &retired_dir, RenameOptions::default())
+        .await
+        .with_context(|| format!("retiring stale archive cache directory {version_dir:?}"))?;
+    // A lease file that stays behind is removed as an orphan by a later cleanup.
+    fs.remove_file(&lease_path, RemoveOptions::default())
+        .await
+        .with_context(|| format!("removing {lease_path:?}"))
+        .log_err();
+    Ok(Some(retired_dir))
+}
+
+async fn remove_retired_archive_cache_dirs(fs: &dyn Fs, retired_dirs: Vec<PathBuf>) {
+    for retired_dir in retired_dirs {
+        fs.remove_dir(
+            &retired_dir,
+            RemoveOptions {
+                recursive: true,
+                ignore_if_not_exists: true,
+            },
+        )
+        .await
+        .with_context(|| format!("removing retired archive cache directory {retired_dir:?}"))
+        .log_err();
+    }
+}
+
+async fn remove_orphaned_installation_leases(
+    fs: &dyn Fs,
+    base_dir: &Path,
+    lease_paths: Vec<PathBuf>,
+) -> Result<()> {
+    if lease_paths.is_empty() {
+        return Ok(());
+    }
+
+    let _leases_lock = lock_installation_leases(fs, base_dir).await?;
+    for lease_path in lease_paths {
+        remove_orphaned_installation_lease(fs, &lease_path)
+            .await
+            .log_err();
+    }
+    Ok(())
+}
+
+/// The installation leases must be locked.
+async fn remove_orphaned_installation_lease(fs: &dyn Fs, lease_path: &Path) -> Result<()> {
+    let Some(_lease_lock) = fs
+        .try_lock_file(lease_path, FileLockKind::Exclusive)
+        .await?
+    else {
+        // The version is being installed.
+        return Ok(());
+    };
+    // The version may have been installed since the lease files were listed.
+    if let Some(version_dir) = leased_version_dir(lease_path)
+        && fs.is_dir(&version_dir).await
+    {
+        return Ok(());
+    }
+    fs.remove_file(lease_path, RemoveOptions::default())
+        .await
+        .with_context(|| format!("removing {lease_path:?}"))
+}
+
+async fn stale_archive_cache_entries(
+    fs: &dyn Fs,
+    base_dir: &Path,
+    current_version_dir: &Path,
+) -> Result<StaleArchiveCacheEntries> {
+    let mut stale = StaleArchiveCacheEntries::default();
+    let Some(current_dir_name) = current_version_dir.file_name() else {
+        return Ok(stale);
     };
 
     let current_mtime = fs
@@ -1557,19 +1804,30 @@ async fn remove_stale_versioned_archive_cache_dirs(
         let Some(entry_name) = entry.file_name() else {
             continue;
         };
-
-        if entry_name == current_dir_name
-            || !entry_name
-                .to_string_lossy()
-                .starts_with(VERSIONED_ARCHIVE_CACHE_DIR_PREFIX)
-        {
+        if entry_name == current_dir_name {
+            continue;
+        }
+        let entry_name = entry_name.to_string_lossy();
+        let is_retired = entry_name.starts_with(RETIRED_ARCHIVE_CACHE_DIR_PREFIX);
+        if !is_retired && !entry_name.starts_with(VERSIONED_ARCHIVE_CACHE_DIR_PREFIX) {
             continue;
         }
 
         let Some(entry_metadata) = fs.metadata(&entry).await.log_err().flatten() else {
             continue;
         };
+        if is_retired {
+            if entry_metadata.is_dir {
+                stale.retired_dirs.push(entry);
+            }
+            continue;
+        }
         if !entry_metadata.is_dir {
+            if let Some(version_dir) = leased_version_dir(&entry)
+                && !fs.is_dir(&version_dir).await
+            {
+                stale.orphaned_lease_paths.push(entry);
+            }
             continue;
         }
         // Only remove directories that predate the current version's directory.
@@ -1579,18 +1837,10 @@ async fn remove_stale_versioned_archive_cache_dirs(
             continue;
         }
 
-        fs.remove_dir(
-            &entry,
-            RemoveOptions {
-                recursive: true,
-                ignore_if_not_exists: true,
-            },
-        )
-        .await
-        .with_context(|| format!("removing stale archive cache directory {entry:?}"))?;
+        stale.version_dirs.push(entry);
     }
 
-    Ok(())
+    Ok(stale)
 }
 
 /// Where the host keeps the downloaded builds of the registry agent `registry_id`.
@@ -1735,21 +1985,33 @@ impl HostArchiveLaunch {
 }
 
 /// The record at `record_path` and the build it describes, while its files
-/// are still there to launch.
-async fn usable_host_archive_record(
+/// are still there to launch, with an installation lease on that build.
+/// The lease is taken before checking that the build's files are there,
+/// so that a cleanup in another process can't remove the build between the
+/// check and the agent starting.
+async fn leased_host_archive_record(
     fs: &dyn Fs,
     record_path: &Path,
-) -> Option<(InstalledAgentRecord, HostArchiveLaunch)> {
+) -> Option<(
+    InstalledAgentRecord,
+    HostArchiveLaunch,
+    Option<AgentInstallationLease>,
+)> {
     let record = read_installed_record(fs, record_path).await?;
-    let InstalledAgentLaunch::Archive {
-        archive_url,
-        sha256,
-        directory,
-        cmd,
-        args,
-        env,
-    } = record.launch.clone()
-    else {
+    let version_dir = recorded_build_dir(record_path, &record)?;
+    // Not every file system supports locking. The agent still works without a
+    // lease, and cleanup never removes a version it can't lock.
+    let installation_lease = AgentInstallationLease::acquire(fs, &version_dir)
+        .await
+        .log_err();
+    let (record, launch) = host_archive_launch_if_present(fs, record_path, record).await?;
+    Some((record, launch, installation_lease))
+}
+
+/// The build directory an archive record names, when it is one of the builds
+/// this installation directory holds.
+fn recorded_build_dir(record_path: &Path, record: &InstalledAgentRecord) -> Option<PathBuf> {
+    let InstalledAgentLaunch::Archive { directory, .. } = &record.launch else {
         return None;
     };
     let version_dir = PathBuf::from(directory);
@@ -1761,7 +2023,27 @@ async fn usable_host_archive_record(
             name.to_string_lossy()
                 .starts_with(VERSIONED_ARCHIVE_CACHE_DIR_PREFIX)
         });
-    if !is_a_build_here || !fs.is_dir(&version_dir).await {
+    is_a_build_here.then_some(version_dir)
+}
+
+async fn host_archive_launch_if_present(
+    fs: &dyn Fs,
+    record_path: &Path,
+    record: InstalledAgentRecord,
+) -> Option<(InstalledAgentRecord, HostArchiveLaunch)> {
+    let version_dir = recorded_build_dir(record_path, &record)?;
+    let InstalledAgentLaunch::Archive {
+        archive_url,
+        sha256,
+        cmd,
+        args,
+        env,
+        ..
+    } = record.launch.clone()
+    else {
+        return None;
+    };
+    if !fs.is_dir(&version_dir).await {
         return None;
     }
     if cmd != "node" {
@@ -1794,7 +2076,7 @@ async fn install_host_registry_archive(
     version: &str,
     targets: &HashMap<String, RegistryTargetConfig>,
     mut loading_status_tx: Option<watch::Sender<Option<String>>>,
-) -> Result<HostArchiveLaunch> {
+) -> Result<(HostArchiveLaunch, Option<AgentInstallationLease>)> {
     let platform_keys = crate::agent_registry_store::current_platform_keys().await;
     anyhow::ensure!(!platform_keys.is_empty(), "unsupported platform");
     let target_config = platform_keys
@@ -1816,49 +2098,73 @@ async fn install_host_registry_archive(
         target_config.sha256.as_deref(),
     );
 
+    // Taken before looking for the installation, so that a cleanup in another
+    // process can't remove it between this check and the agent starting.
+    let installation_lease = AgentInstallationLease::acquire(fs, &version_dir)
+        .await
+        // Not every file system supports locking. The agent still works without
+        // a lease, and cleanup never removes a version it can't lock.
+        .log_err();
+
     let mut sha256 = target_config.sha256.clone();
     if !fs.is_dir(&version_dir).await {
         if let Some(tx) = loading_status_tx.as_mut() {
             tx.send(Some(format!("Installing {version}…"))).ok();
         }
 
-        sha256 =
-            registry_archive_sha256(http_client, archive_url, target_config.sha256.clone()).await;
+        // Installing replaces the version directory. If another connection or
+        // Zed process installed this version at the same time, it would remove
+        // the directory that the first agent is already running from.
+        let _installation_lock = fs
+            .lock_file(
+                &installation_dir.join(INSTALLATION_LOCK_FILE_NAME),
+                FileLockKind::Exclusive,
+            )
+            .await
+            .log_err();
+        if !fs.is_dir(&version_dir).await {
+            sha256 =
+                registry_archive_sha256(http_client, archive_url, target_config.sha256.clone())
+                    .await;
 
-        match registry_archive_kind_for_url(archive_url)? {
-            RegistryArchiveKind::Archive(asset_kind) => {
-                github_releases::download_server_binary(
-                    executor,
-                    http_client.clone(),
-                    archive_url,
-                    sha256.as_deref(),
-                    &version_dir,
-                    asset_kind,
-                )
-                .await?;
-            }
-            RegistryArchiveKind::RawBinary { file_name } => {
-                github_releases::download_server_raw_binary(
-                    executor,
-                    http_client.clone(),
-                    archive_url,
-                    sha256.as_deref(),
-                    &version_dir,
-                    &file_name,
-                )
-                .await?;
+            match registry_archive_kind_for_url(archive_url)? {
+                RegistryArchiveKind::Archive(asset_kind) => {
+                    github_releases::download_server_binary(
+                        executor,
+                        http_client.clone(),
+                        archive_url,
+                        sha256.as_deref(),
+                        &version_dir,
+                        asset_kind,
+                    )
+                    .await?;
+                }
+                RegistryArchiveKind::RawBinary { file_name } => {
+                    github_releases::download_server_raw_binary(
+                        executor,
+                        http_client.clone(),
+                        archive_url,
+                        sha256.as_deref(),
+                        &version_dir,
+                        &file_name,
+                    )
+                    .await?;
+                }
             }
         }
     }
 
-    Ok(HostArchiveLaunch {
-        archive_url: archive_url.clone(),
-        sha256,
-        version_dir,
-        cmd: target_config.cmd.clone(),
-        args: target_config.args.clone(),
-        env: target_config.env.clone(),
-    })
+    Ok((
+        HostArchiveLaunch {
+            archive_url: archive_url.clone(),
+            sha256,
+            version_dir,
+            cmd: target_config.cmd.clone(),
+            args: target_config.args.clone(),
+            env: target_config.env.clone(),
+        },
+        installation_lease,
+    ))
 }
 
 struct LocalRegistryArchiveAgent {
@@ -1884,7 +2190,7 @@ impl LocalRegistryArchiveAgent {
         target: AgentLaunchTarget,
         claim: UpdateApprovalClaim,
         cx: &mut AsyncApp,
-    ) -> Task<Result<AgentServerCommand>> {
+    ) -> Task<Result<ResolvedAgentServerCommand>> {
         let fs = self.fs.clone();
         let http_client = self.http_client.clone();
         let node_runtime = self.node_runtime.clone();
@@ -1929,7 +2235,11 @@ impl LocalRegistryArchiveAgent {
                 )
                 .await
                 {
-                    Ok(command) => return Ok(command),
+                    Ok(command) => {
+                        return Ok(ResolvedAgentServerCommand::without_installation_lease(
+                            command,
+                        ));
+                    }
                     // Not fatal: the client shows the reason and offers to
                     // start the agent outside the sandbox once (決定 19).
                     Err(error) => {
@@ -1965,24 +2275,29 @@ impl LocalRegistryArchiveAgent {
                 claim.take(&AgentInstallPlace::Host)
             };
             let record_path = dir.join(INSTALLED_RECORD_FILE_NAME);
-            let recorded = usable_host_archive_record(fs.as_ref(), &record_path).await;
+            let recorded = leased_host_archive_record(fs.as_ref(), &record_path).await;
             let decision = launch_decision(
                 recorded
                     .as_ref()
-                    .map(|(record, _)| record.registry_version.as_str()),
+                    .map(|(record, ..)| record.registry_version.as_str()),
                 version.as_ref(),
                 update_approved,
             );
-            let launch = match (decision, recorded) {
-                (LaunchDecision::Recorded { newer }, Some((record, launch))) => {
+            let (launch, installation_lease) = match (decision, recorded) {
+                (
+                    LaunchDecision::Recorded { newer },
+                    Some((record, launch, installation_lease)),
+                ) => {
                     if let Some(newer) = newer {
                         report_new_version(&new_version_available, newer);
                     }
                     record_start(fs.as_ref(), &record_path, record).await;
-                    launch
+                    (launch, installation_lease)
                 }
-                _ => {
-                    let launch = install_host_registry_archive(
+                (_, recorded) => {
+                    // The install takes its own lease on the build it launches.
+                    drop(recorded);
+                    let (launch, installation_lease) = install_host_registry_archive(
                         fs.as_ref(),
                         cx.background_executor(),
                         &http_client,
@@ -1997,7 +2312,7 @@ impl LocalRegistryArchiveAgent {
                     write_installed_record(fs.as_ref(), &record_path, &record)
                         .await
                         .log_err();
-                    launch
+                    (launch, installation_lease)
                 }
             };
             let HostArchiveLaunch {
@@ -2040,7 +2355,7 @@ impl LocalRegistryArchiveAgent {
                 let dir = dir.clone();
                 let version_dir = version_dir.clone();
                 async move {
-                    remove_stale_versioned_archive_cache_dirs(fs, &dir, &version_dir)
+                    remove_stale_versioned_archive_cache_dirs(fs.as_ref(), &dir, &version_dir)
                         .await
                         .log_err();
                 }
@@ -2069,7 +2384,10 @@ impl LocalRegistryArchiveAgent {
                 env: Some(env),
             };
 
-            Ok(command)
+            Ok(ResolvedAgentServerCommand {
+                command,
+                installation_lease,
+            })
         })
     }
 }
@@ -2109,7 +2427,7 @@ impl ExternalAgentServer for LocalRegistryArchiveAgent {
         extra_env: HashMap<String, String>,
         target: AgentLaunchTarget,
         cx: &mut AsyncApp,
-    ) -> Task<Result<AgentServerCommand>> {
+    ) -> Task<Result<ResolvedAgentServerCommand>> {
         let claim = UpdateApprovalClaim::for_start(
             &self.update_approvals,
             AgentId::new(self.registry_id.to_string()),
@@ -2123,7 +2441,7 @@ impl ExternalAgentServer for LocalRegistryArchiveAgent {
         extra_env: HashMap<String, String>,
         target: AgentLaunchTarget,
         cx: &mut AsyncApp,
-    ) -> Task<Result<AgentServerCommand>> {
+    ) -> Task<Result<ResolvedAgentServerCommand>> {
         let claim = UpdateApprovalClaim::none(AgentId::new(self.registry_id.to_string()));
         self.command(extra_args, extra_env, target, claim, cx)
     }
@@ -2161,7 +2479,7 @@ impl LocalRegistryNpxAgent {
         target: AgentLaunchTarget,
         claim: UpdateApprovalClaim,
         cx: &mut AsyncApp,
-    ) -> Task<Result<AgentServerCommand>> {
+    ) -> Task<Result<ResolvedAgentServerCommand>> {
         let fs = self.fs.clone();
         // Obtaining the Linux Node.js and saying how far it has got are the
         // WSL path's; the host path installs with the Node.js it already has.
@@ -2216,7 +2534,11 @@ impl LocalRegistryNpxAgent {
                 )
                 .await
                 {
-                    Ok(command) => return Ok(command),
+                    Ok(command) => {
+                        return Ok(ResolvedAgentServerCommand::without_installation_lease(
+                            command,
+                        ));
+                    }
                     // Not fatal: the client shows the reason and offers to
                     // start the agent outside the sandbox once (決定 19).
                     Err(error) => {
@@ -2333,7 +2655,7 @@ impl LocalRegistryNpxAgent {
                 env: Some(env),
             };
 
-            Ok(command)
+            Ok(ResolvedAgentServerCommand::without_installation_lease(command))
         })
     }
 }
@@ -2373,7 +2695,7 @@ impl ExternalAgentServer for LocalRegistryNpxAgent {
         extra_env: HashMap<String, String>,
         target: AgentLaunchTarget,
         cx: &mut AsyncApp,
-    ) -> Task<Result<AgentServerCommand>> {
+    ) -> Task<Result<ResolvedAgentServerCommand>> {
         let claim = UpdateApprovalClaim::for_start(
             &self.update_approvals,
             AgentId::new(self.registry_id.to_string()),
@@ -2387,7 +2709,7 @@ impl ExternalAgentServer for LocalRegistryNpxAgent {
         extra_env: HashMap<String, String>,
         target: AgentLaunchTarget,
         cx: &mut AsyncApp,
-    ) -> Task<Result<AgentServerCommand>> {
+    ) -> Task<Result<ResolvedAgentServerCommand>> {
         let claim = UpdateApprovalClaim::none(AgentId::new(self.registry_id.to_string()));
         self.command(extra_args, extra_env, target, claim, cx)
     }
@@ -2631,7 +2953,7 @@ impl ExternalAgentServer for LocalCustomAgent {
         extra_env: HashMap<String, String>,
         target: AgentLaunchTarget,
         cx: &mut AsyncApp,
-    ) -> Task<Result<AgentServerCommand>> {
+    ) -> Task<Result<ResolvedAgentServerCommand>> {
         let mut command = self.command.clone();
         let project_environment = self.project_environment.downgrade();
         let profile = SandboxedAgentProfile::for_agent(&self.agent_id, false);
@@ -2673,7 +2995,9 @@ impl ExternalAgentServer for LocalCustomAgent {
                 }
                 command.args.extend(extra_args);
                 command.sandbox = Some(sandbox);
-                return Ok(command);
+                return Ok(ResolvedAgentServerCommand::without_installation_lease(
+                    command,
+                ));
             }
             #[cfg(not(target_os = "windows"))]
             let _ = &target;
@@ -2681,7 +3005,9 @@ impl ExternalAgentServer for LocalCustomAgent {
             command.env = Some(env);
             command.args.extend(extra_args);
             command.sandbox = Some(AgentSandboxCommand::new(profile, agent_env, Vec::new()));
-            Ok(command)
+            Ok(ResolvedAgentServerCommand::without_installation_lease(
+                command,
+            ))
         })
     }
 
@@ -3220,6 +3546,7 @@ mod tests {
         let sandbox = sandbox_env(&mut agent, cx)
             .await
             .expect("a Linux command")
+            .command
             .sandbox
             .expect("a sandbox part");
         assert_eq!(
@@ -3232,6 +3559,7 @@ mod tests {
         let sandbox = sandbox_env(&mut agent, cx)
             .await
             .expect("a Linux command")
+            .command
             .sandbox
             .expect("a sandbox part");
         assert_eq!(
@@ -3403,7 +3731,8 @@ mod tests {
                 )
             })
             .await
-            .expect("a Linux command");
+            .expect("a Linux command")
+            .command;
 
         let sandbox = command.sandbox.expect("a sandbox part");
         assert_eq!(
@@ -3451,7 +3780,8 @@ mod tests {
                     )
                 })
                 .await
-                .expect("a command with a reason");
+                .expect("a command with a reason")
+                .command;
 
             let sandbox = command.sandbox.expect("a sandbox part");
             assert_eq!(sandbox.wsl, None, "{windows_path} is no Linux command");
@@ -3486,7 +3816,8 @@ mod tests {
                 )
             })
             .await
-            .expect("the host command");
+            .expect("the host command")
+            .command;
 
         let sandbox = command.sandbox.expect("a sandbox part");
         assert_eq!(sandbox.wsl, None);
@@ -3531,7 +3862,10 @@ mod tests {
             )
         });
 
-        let command = get_command.await.expect("the host command and a reason");
+        let command = get_command
+            .await
+            .expect("the host command and a reason")
+            .command;
         cx.run_until_parked();
         let sandbox = command.sandbox.expect("a sandbox part");
         assert_eq!(sandbox.wsl, None, "nothing was placed in a distro");
@@ -3976,7 +4310,7 @@ mod tests {
             )
         });
 
-        let command = get_command.await.unwrap();
+        let command = get_command.await.unwrap().command;
         cx.run_until_parked();
         assert_eq!(
             command.path,
@@ -4011,7 +4345,7 @@ mod tests {
             )
         });
 
-        let command = get_command.await.unwrap();
+        let command = get_command.await.unwrap().command;
         cx.run_until_parked();
         assert_eq!(
             command.path,
@@ -4064,18 +4398,157 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    async fn registry_archive_version_is_kept_while_its_lease_is_held(cx: &mut TestAppContext) {
+        init_test_settings(cx);
+        cx.executor().allow_parking();
+        let temp_dir = tempfile::tempdir().unwrap();
+        let installation_dir = temp_dir.path().join("agent");
+        let contents = b"agent";
+        let mut agent = make_registry_archive_agent(
+            cx,
+            installation_dir.clone(),
+            static_http_client(contents.to_vec()),
+            None,
+        );
+        let fs = agent.fs.clone();
+        let version_dir =
+            versioned_archive_cache_dir(&installation_dir, Some("1.0.0"), TEST_ARCHIVE_URL, None);
+
+        let resolved = cx
+            .update(|cx| {
+                agent.get_command(
+                    Vec::new(),
+                    HashMap::default(),
+                    AgentLaunchTarget::Host,
+                    &mut cx.to_async(),
+                )
+            })
+            .await
+            .unwrap();
+        cx.run_until_parked();
+        let installation_lease = resolved
+            .installation_lease
+            .expect("archive agents hold a lease on their installation");
+        let cloned_lease = installation_lease.clone();
+
+        // What another connection does once it has installed a newer version.
+        remove_unleased_archive_cache_dirs(
+            fs.as_ref(),
+            &installation_dir,
+            vec![version_dir.clone()],
+        )
+        .await
+        .unwrap();
+        assert_eq!(std::fs::read(&resolved.command.path).unwrap(), contents);
+
+        drop(installation_lease);
+        remove_unleased_archive_cache_dirs(
+            fs.as_ref(),
+            &installation_dir,
+            vec![version_dir.clone()],
+        )
+        .await
+        .unwrap();
+        assert_eq!(std::fs::read(&resolved.command.path).unwrap(), contents);
+
+        drop(cloned_lease);
+        remove_unleased_archive_cache_dirs(
+            fs.as_ref(),
+            &installation_dir,
+            vec![version_dir.clone()],
+        )
+        .await
+        .unwrap();
+        assert!(!version_dir.exists());
+        assert!(!installation_lease_path(&version_dir).unwrap().exists());
+
+        let reinstalled = cx
+            .update(|cx| {
+                agent.get_command(
+                    Vec::new(),
+                    HashMap::default(),
+                    AgentLaunchTarget::Host,
+                    &mut cx.to_async(),
+                )
+            })
+            .await
+            .unwrap();
+        cx.run_until_parked();
+        assert_eq!(std::fs::read(&reinstalled.command.path).unwrap(), contents);
+        assert!(
+            AgentInstallationLease::is_held_for(fs.as_ref(), &version_dir)
+                .await
+                .unwrap()
+        );
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    async fn registry_archive_version_is_installed_once_by_concurrent_launches(
+        cx: &mut TestAppContext,
+    ) {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        init_test_settings(cx);
+        cx.executor().allow_parking();
+        let temp_dir = tempfile::tempdir().unwrap();
+        let installation_dir = temp_dir.path().join("agent");
+        let download_count = Arc::new(AtomicUsize::new(0));
+        let http_client: Arc<dyn HttpClient> = FakeHttpClient::create({
+            let download_count = download_count.clone();
+            move |_| {
+                download_count.fetch_add(1, Ordering::SeqCst);
+                async move {
+                    Ok(Response::builder()
+                        .status(200)
+                        .body(AsyncBody::from(b"agent".to_vec()))?)
+                }
+            }
+        });
+        let mut first_agent =
+            make_registry_archive_agent(cx, installation_dir.clone(), http_client.clone(), None);
+        let mut second_agent = make_registry_archive_agent(cx, installation_dir, http_client, None);
+
+        let first = cx.update(|cx| {
+            first_agent.get_command(
+                Vec::new(),
+                HashMap::default(),
+                AgentLaunchTarget::Host,
+                &mut cx.to_async(),
+            )
+        });
+        let second = cx.update(|cx| {
+            second_agent.get_command(
+                Vec::new(),
+                HashMap::default(),
+                AgentLaunchTarget::Host,
+                &mut cx.to_async(),
+            )
+        });
+        let (first, second) = futures::join!(first, second);
+        cx.run_until_parked();
+
+        assert_eq!(first.unwrap().command.path, second.unwrap().command.path);
+        assert_eq!(download_count.load(Ordering::SeqCst), 1);
+    }
+
     #[gpui::test]
     async fn test_remove_stale_versioned_archive_cache_dirs(cx: &mut TestAppContext) {
         let fs = fs::FakeFs::new(cx.executor());
         let base_dir = Path::new("/cache");
 
-        // FakeFs increments mtime on every create, so creation order is
-        // ascending mtime: v_old_1 < v_old_2 < other < v_not_a_dir < v_current < v_newer.
+        // FakeFs increments mtime on every create, so everything in this tree is older
+        // than v_not_a_dir, v_current and v_newer, which are created after it.
         fs.insert_tree(
             base_dir,
             serde_json::json!({
                 "v_old_1": {},
                 "v_old_2": {},
+                "v_old_3": {},
+                "v_failed_install.lease": "",
+                "retired_v_interrupted": { "agent": "" },
                 "other": {},
             }),
         )
@@ -4087,16 +4560,66 @@ mod tests {
         // Sibling that "finished extracting" after the current dir was cached.
         fs.create_dir(&base_dir.join("v_newer")).await.unwrap();
 
-        remove_stale_versioned_archive_cache_dirs(
-            fs.clone() as Arc<dyn Fs>,
-            base_dir,
-            &current_version_dir,
-        )
-        .await
-        .unwrap();
+        let _current_lease = AgentInstallationLease::acquire(fs.as_ref(), &current_version_dir)
+            .await
+            .unwrap();
+        // An agent that is still running from an older version.
+        let old_lease = AgentInstallationLease::acquire(fs.as_ref(), &base_dir.join("v_old_1"))
+            .await
+            .unwrap();
+        // A version that can't be deleted must not keep the ones after it on disk.
+        fs.set_remove_dir_error(
+            base_dir.join("retired_v_old_2"),
+            "directory is busy".to_string(),
+        );
 
-        let mut remaining = fs
-            .read_dir(base_dir)
+        remove_stale_versioned_archive_cache_dirs(fs.as_ref(), base_dir, &current_version_dir)
+            .await
+            .unwrap();
+        assert_eq!(
+            entry_names(fs.as_ref(), base_dir).await,
+            [
+                "leases.lock",
+                "other",
+                "retired_v_old_2",
+                "v_current",
+                "v_current.lease",
+                "v_newer",
+                "v_not_a_dir",
+                "v_old_1",
+                "v_old_1.lease",
+            ]
+        );
+
+        drop(old_lease);
+        fs.clear_remove_dir_error(base_dir.join("retired_v_old_2"));
+        remove_stale_versioned_archive_cache_dirs(fs.as_ref(), base_dir, &current_version_dir)
+            .await
+            .unwrap();
+        assert_eq!(
+            entry_names(fs.as_ref(), base_dir).await,
+            [
+                "leases.lock",
+                "other",
+                "v_current",
+                "v_current.lease",
+                "v_newer",
+                "v_not_a_dir",
+            ]
+        );
+
+        // A lease file is kept if its version was installed after the leases were listed.
+        let newer_lease_path = base_dir.join("v_newer.lease");
+        fs.insert_file(&newer_lease_path, Vec::new()).await;
+        remove_orphaned_installation_leases(fs.as_ref(), base_dir, vec![newer_lease_path.clone()])
+            .await
+            .unwrap();
+        assert!(fs.is_file(&newer_lease_path).await);
+    }
+
+    async fn entry_names(fs: &dyn Fs, dir: &Path) -> Vec<String> {
+        let mut names = fs
+            .read_dir(dir)
             .await
             .unwrap()
             .filter_map(|entry| async move { entry.ok() })
@@ -4108,17 +4631,8 @@ mod tests {
             })
             .collect::<Vec<_>>()
             .await;
-        remaining.sort();
-
-        assert_eq!(
-            remaining,
-            vec![
-                "other".to_string(),
-                "v_current".to_string(),
-                "v_newer".to_string(),
-                "v_not_a_dir".to_string(),
-            ]
-        );
+        names.sort();
+        names
     }
 
     const CACHED_ARCHIVE_URL: &str = "https://example.test/cached-agent";
@@ -4606,7 +5120,7 @@ mod tests {
             .await
             .unwrap();
         assert!(
-            usable_host_archive_record(fs.as_ref(), &record_path)
+            leased_host_archive_record(fs.as_ref(), &record_path)
                 .await
                 .is_some()
         );
@@ -4617,13 +5131,80 @@ mod tests {
             write_installed_record(fs.as_ref(), &record_path, &record(&elsewhere))
                 .await
                 .unwrap();
-            assert_eq!(
-                usable_host_archive_record(fs.as_ref(), &record_path).await,
-                None,
+            assert!(
+                leased_host_archive_record(fs.as_ref(), &record_path)
+                    .await
+                    .is_none(),
                 "{}",
                 elsewhere.display()
             );
+            assert!(
+                !fs.is_file(&installation_lease_path(&elsewhere).unwrap())
+                    .await,
+                "no lease is taken on a directory the record may not name: {}",
+                elsewhere.display()
+            );
         }
+    }
+
+    /// A recorded build is leased before it is checked, so a cleanup that
+    /// runs once the check has passed keeps it.
+    #[gpui::test]
+    async fn a_recorded_build_is_leased_before_it_is_checked(cx: &mut TestAppContext) {
+        let fs = fs::FakeFs::new(cx.executor());
+        let installation_dir = Path::new("/agents/registry/test-agent");
+        let record_path = installation_dir.join(INSTALLED_RECORD_FILE_NAME);
+        let build =
+            versioned_archive_cache_dir(installation_dir, Some("1.0.0"), TEST_ARCHIVE_URL, None);
+        let newer =
+            versioned_archive_cache_dir(installation_dir, Some("2.0.0"), TEST_ARCHIVE_URL, None);
+        put_file(&fs, &build.join("agent")).await;
+        put_file(&fs, &newer.join("agent")).await;
+        let record = InstalledAgentRecord {
+            registry_version: "1.0.0".to_string(),
+            launch: InstalledAgentLaunch::Archive {
+                archive_url: TEST_ARCHIVE_URL.to_string(),
+                sha256: None,
+                directory: build.to_string_lossy().into_owned(),
+                cmd: "./agent".to_string(),
+                args: Vec::new(),
+                env: HashMap::default(),
+            },
+            last_started: None,
+        };
+        write_installed_record(fs.as_ref(), &record_path, &record)
+            .await
+            .unwrap();
+
+        let (_, launch, installation_lease) = leased_host_archive_record(fs.as_ref(), &record_path)
+            .await
+            .expect("the recorded build is there");
+        assert_eq!(launch.version_dir, build);
+        assert!(installation_lease.is_some());
+        assert!(
+            AgentInstallationLease::is_held_for(fs.as_ref(), &build)
+                .await
+                .unwrap()
+        );
+        remove_stale_versioned_archive_cache_dirs(fs.as_ref(), installation_dir, &newer)
+            .await
+            .unwrap();
+        assert!(fs.is_dir(&build).await, "the leased build must survive");
+
+        drop(installation_lease);
+        remove_stale_versioned_archive_cache_dirs(fs.as_ref(), installation_dir, &newer)
+            .await
+            .unwrap();
+        assert!(
+            !fs.is_dir(&build).await,
+            "without a lease the build is stale"
+        );
+        assert!(
+            leased_host_archive_record(fs.as_ref(), &record_path)
+                .await
+                .is_none(),
+            "a removed build is no record"
+        );
     }
 
     #[cfg(target_os = "windows")]
@@ -4785,7 +5366,8 @@ mod tests {
                 )
             })
             .await
-            .expect("the agent starts");
+            .expect("the agent starts")
+            .command;
         cx.run_until_parked();
         command
     }

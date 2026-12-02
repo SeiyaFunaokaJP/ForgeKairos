@@ -2605,7 +2605,7 @@ impl<'a> Context<'a> {
                 range,
                 depth,
                 condition.as_deref(),
-                comment.clone(),
+                comment,
                 &mut statement_budget,
             );
             let unreadable = matches!(

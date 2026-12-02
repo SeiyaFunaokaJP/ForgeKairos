@@ -119,6 +119,8 @@ pub fn settings_sandbox_policy(persistent: &SandboxPermissions) -> SandboxPolicy
         SandboxFsPolicy::Unrestricted {
             protected_paths: Vec::new(),
             protected_file_names: Vec::new(),
+            paths_disallowing_reads: Vec::new(),
+            paths_allowing_reads: Vec::new(),
         }
     } else {
         SandboxFsPolicy::Restricted {
@@ -136,6 +138,8 @@ pub fn settings_sandbox_policy(persistent: &SandboxPermissions) -> SandboxPolicy
             protected_paths: Vec::new(),
             readable_paths: Vec::new(),
             protected_file_names: Vec::new(),
+            paths_disallowing_reads: Vec::new(),
+            paths_allowing_reads: Vec::new(),
         }
     };
     let network = if persistent.allow_all_hosts {
@@ -145,9 +149,15 @@ pub fn settings_sandbox_policy(persistent: &SandboxPermissions) -> SandboxPolicy
     } else {
         SandboxNetPolicy::Restricted {
             allowed_domains: persistent.network_hosts.clone(),
+            allowed_tcp_ports: Vec::new(),
+            allow_system_network_services: true,
         }
     };
-    SandboxPolicy { fs, network }
+    SandboxPolicy {
+        fs,
+        network,
+        allowed_unix_sockets: Vec::new(),
+    }
 }
 
 /// Whether the sandboxed terminal can be exposed for this project.
@@ -274,6 +284,25 @@ pub(crate) fn thread_sandbox_permissions(
         allow_all_hosts: network_turned_off,
         ..persistent.clone()
     }
+}
+
+pub(crate) fn terminal_shell(project: &Project, cx: &App) -> String {
+    // Upstream picks a shell its native Windows sandbox can start here. This
+    // fork's Windows sandbox runs commands inside WSL instead (ADR-F46), so the
+    // shell stays the one every other terminal command gets.
+    project
+        .remote_client()
+        .and_then(|remote| remote.read(cx).default_system_shell())
+        .unwrap_or_else(util::get_default_system_shell_preferring_bash)
+}
+
+/// The name of the shell [`terminal_shell`] picks, for the system prompt.
+pub(crate) fn terminal_shell_name(project: &Project, cx: &App) -> String {
+    util::shell::ShellKind::new(
+        &terminal_shell(project, cx),
+        project.path_style(cx).is_windows(),
+    )
+    .to_string()
 }
 
 /// Whether agent-run terminal commands should be wrapped in an OS-level
@@ -456,6 +485,8 @@ impl ThreadSandboxGrants {
             protected_paths: Vec::new(),
             readable_paths: Vec::new(),
             protected_file_names: Vec::new(),
+            paths_disallowing_reads: Vec::new(),
+            paths_allowing_reads: Vec::new(),
         };
         let network = if self.network_any_host {
             SandboxNetPolicy::Unrestricted
@@ -468,9 +499,15 @@ impl ThreadSandboxGrants {
                     .iter()
                     .map(|host| host.to_string())
                     .collect(),
+                allowed_tcp_ports: Vec::new(),
+                allow_system_network_services: true,
             }
         };
-        SandboxPolicy { fs, network }
+        SandboxPolicy {
+            fs,
+            network,
+            allowed_unix_sockets: Vec::new(),
+        }
     }
 
     /// Serialize these grants for persistence in the thread's database row.
@@ -870,12 +907,16 @@ mod tests {
                 protected_paths: Vec::new(),
                 readable_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             }
         );
         assert_eq!(
             policy.network,
             SandboxNetPolicy::Restricted {
-                allowed_domains: vec!["github.com".to_string()]
+                allowed_domains: vec!["github.com".to_string()],
+                allowed_tcp_ports: Vec::new(),
+                allow_system_network_services: true,
             }
         );
 
@@ -888,6 +929,8 @@ mod tests {
                 protected_paths: Vec::new(),
                 readable_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             }
         );
         assert_eq!(empty.network, SandboxNetPolicy::Blocked);
@@ -904,6 +947,8 @@ mod tests {
                 protected_paths: Vec::new(),
                 readable_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             }
         );
         assert_eq!(policy.network, SandboxNetPolicy::Unrestricted);
@@ -930,12 +975,16 @@ mod tests {
                 protected_paths: Vec::new(),
                 readable_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             }
         );
         assert_eq!(
             policy.network,
             SandboxNetPolicy::Restricted {
-                allowed_domains: vec!["*.npmjs.org".to_string()]
+                allowed_domains: vec!["*.npmjs.org".to_string()],
+                allowed_tcp_ports: Vec::new(),
+                allow_system_network_services: true,
             }
         );
 
@@ -950,6 +999,8 @@ mod tests {
             SandboxFsPolicy::Unrestricted {
                 protected_paths: Vec::new(),
                 protected_file_names: Vec::new(),
+                paths_disallowing_reads: Vec::new(),
+                paths_allowing_reads: Vec::new(),
             }
         );
         assert_eq!(policy.network, SandboxNetPolicy::Unrestricted);

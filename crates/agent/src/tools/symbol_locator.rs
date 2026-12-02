@@ -83,8 +83,6 @@ pub type CodeActionStore = Entity<Option<PendingCodeActions>>;
 pub struct ResolvedSymbol {
     pub buffer: Entity<Buffer>,
     pub position: Anchor,
-    pub line_text: String,
-    pub truncated: bool,
 }
 
 pub const MAX_LINE_DISPLAY_LEN: usize = 200;
@@ -245,7 +243,7 @@ impl SymbolLocator {
             return Err(format!("Cannot use '{file_path}' because it {reason}"));
         }
 
-        let (position, line_text, truncated) = buffer.read_with(cx, |buffer, _cx| {
+        let position = buffer.read_with(cx, |buffer, _cx| {
             let snapshot = buffer.snapshot();
             let row = line.saturating_sub(1);
 
@@ -257,7 +255,6 @@ impl SymbolLocator {
             }
 
             let line_len = snapshot.line_len(row);
-            let truncated = line_len as usize > MAX_LINE_DISPLAY_LEN;
             let line_start = Point::new(row, 0);
             let line_end = Point::new(row, line_len);
             let line_chars = || {
@@ -278,22 +275,10 @@ impl SymbolLocator {
                 )
             })?;
 
-            let position = snapshot.anchor_before(Point::new(row, byte_offset as u32));
-            let display_text: String = line_chars()
-                .skip_while(|c| c.is_whitespace())
-                .take(MAX_LINE_DISPLAY_LEN)
-                .collect::<String>();
-            let display_text = display_text.trim_end().to_string();
-
-            Ok((position, display_text, truncated))
+            Ok(snapshot.anchor_before(Point::new(row, byte_offset as u32)))
         })?;
 
-        Ok(ResolvedSymbol {
-            buffer,
-            position,
-            line_text,
-            truncated,
-        })
+        Ok(ResolvedSymbol { buffer, position })
     }
 }
 
@@ -597,7 +582,12 @@ mod tests {
 
         let resolved = resolve(&project, "root/src/other.rs", "helper", cx).await;
         match resolved {
-            Ok(resolved) => assert!(resolved.line_text.contains(VISIBLE)),
+            Ok(resolved) => assert!(
+                resolved
+                    .buffer
+                    .read_with(cx, |buffer, _| buffer.text())
+                    .contains(VISIBLE)
+            ),
             Err(error) => panic!("a file of the project resolves: {error}"),
         }
         let error = resolve(&project, "root/src/other.rs", "absent", cx)
@@ -620,10 +610,7 @@ mod tests {
             for symbol_name in ["helper", "absent"] {
                 let result = resolve(&project, file_path, symbol_name, cx).await;
                 let error = match result {
-                    Ok(resolved) => panic!(
-                        "{file_path} resolved `{symbol_name}` and returned its line: {}",
-                        resolved.line_text
-                    ),
+                    Ok(_) => panic!("{file_path} resolved `{symbol_name}`"),
                     Err(error) => error,
                 };
                 assert!(error.contains(reason), "{file_path}: {error}");

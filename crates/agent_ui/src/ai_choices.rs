@@ -936,7 +936,7 @@ pub(crate) fn open_ai_choice(
                         thread.set_thinking_enabled(selection.enable_thinking, cx);
                         thread.set_thinking_effort(selection.effort, cx);
                         if let Some(speed) = selection.speed {
-                            thread.set_speed(speed, cx);
+                            thread.set_speed(Some(speed), cx);
                         }
                     });
                 }

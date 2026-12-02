@@ -13,7 +13,7 @@ pub use terminal_updates::{DecodedTerminalNotification, DecodedTerminalUpdate};
 
 use acp_thread::{
     AgentConnection, AgentSessionInfo, AgentSessionList, AgentSessionListRequest,
-    AgentSessionListResponse, ElicitationStore,
+    AgentSessionListResponse, ElicitationStore, elicitation::ElicitationRequest,
 };
 use action_log::ActionLog;
 use agent_client_protocol::schema::ProtocolVersion;
@@ -41,6 +41,7 @@ use project::agent_sandbox::{
 };
 use project::agent_server_store::{
     AgentLaunchTarget, AgentServerCommand, AgentServerStore, AllAgentServersSettings,
+    ResolvedAgentServerCommand,
 };
 use project::{AgentId, Project};
 use remote::command::RemoteCommand;
@@ -814,7 +815,7 @@ impl AgentSessionList for AcpSessionList {
 pub async fn connect(
     agent_id: AgentId,
     project: Entity<Project>,
-    command: AgentServerCommand,
+    command: ResolvedAgentServerCommand,
     agent_server_store: WeakEntity<AgentServerStore>,
     default_mode: Option<acp_v2::SessionConfigValueId>,
     default_config_options: HashMap<String, AgentConfigOptionValue>,
@@ -825,7 +826,7 @@ pub async fn connect(
     let conn = AcpConnection::stdio(
         agent_id,
         project,
-        command.clone(),
+        command,
         agent_server_store,
         default_mode,
         default_config_options,
@@ -1171,7 +1172,7 @@ impl AcpConnection {
     pub async fn stdio(
         agent_id: AgentId,
         project: Entity<Project>,
-        command: AgentServerCommand,
+        command: ResolvedAgentServerCommand,
         agent_server_store: WeakEntity<AgentServerStore>,
         default_mode: Option<acp_v2::SessionConfigValueId>,
         default_config_options: HashMap<String, AgentConfigOptionValue>,
@@ -1179,6 +1180,10 @@ impl AcpConnection {
         lift_agent_hosts: bool,
         cx: &mut AsyncApp,
     ) -> Result<Self> {
+        let ResolvedAgentServerCommand {
+            command,
+            installation_lease,
+        } = command;
         let root_dir = project.read_with(cx, |project, cx| {
             project
                 .default_path_list(cx)
@@ -1403,13 +1408,7 @@ impl AcpConnection {
                 .context("Failed to receive ACP connection handle")
         }
         .boxed_local();
-        let status_fut = child
-            .0
-            .status()
-            .map(|status| {
-                status.map_err(|error| anyhow!("failed to wait for agent server exit: {error}"))
-            })
-            .boxed_local();
+        let status_fut = child.exit_status(installation_lease);
         let (connection, status_fut, _) = runtime::race_startup(
             connection_rx,
             status_fut,
@@ -3238,11 +3237,11 @@ fn sandbox_error_reason_ja(error: &sandbox::SandboxError) -> (Option<String>, Op
             whole(i18n::t!("There's no sandbox implementation for this OS."))
         }
         // Worded once, next to the other sandbox failures the agent panel
-        // shows (`acp_thread::LinuxWslSandboxError`).
+        // shows (`acp_thread::SandboxCreationError`).
         sandbox::SandboxError::BwrapNotFound
         | sandbox::SandboxError::BwrapSetuidRejected
         | sandbox::SandboxError::SandboxProbeFailed => (
-            Some(acp_thread::LinuxWslSandboxError::from(error.clone()).display_message()),
+            Some(acp_thread::SandboxCreationError::from(error.clone()).display_message()),
             None,
         ),
         // Already the explanation of what to fix, in the UI language.
@@ -3500,6 +3499,8 @@ fn local_agent_sandbox_policy(
     let network = match hosts {
         AgentSandboxHosts::Listed(hosts) => sandbox::SandboxNetPolicy::Restricted {
             allowed_domains: hosts.clone(),
+            allowed_tcp_ports: Vec::new(),
+            allow_system_network_services: true,
         },
         // An agent with no hosts of its own is capped by the IDE-wide
         // allowlist alone: "unrestricted" here is its own half of the ADR-F17
@@ -3520,6 +3521,8 @@ fn local_agent_sandbox_policy(
             );
             sandbox::SandboxNetPolicy::Restricted {
                 allowed_domains: Vec::new(),
+                allowed_tcp_ports: Vec::new(),
+                allow_system_network_services: true,
             }
         }
     };
@@ -3531,8 +3534,11 @@ fn local_agent_sandbox_policy(
             protected_paths,
             readable_paths: readable,
             protected_file_names: Vec::new(),
+            paths_disallowing_reads: Vec::new(),
+            paths_allowing_reads: Vec::new(),
         },
         network,
+        allowed_unix_sockets: Vec::new(),
     })
 }
 
@@ -3608,7 +3614,7 @@ async fn local_sandboxed_agent_command(
             async move {
                 // Whether Bubblewrap is there and works: a brief probe.
                 sandbox::Sandbox::can_create(&policy).map_err(|error| {
-                    acp_thread::LinuxWslSandboxError::from(error).display_message()
+                    acp_thread::SandboxCreationError::from(error).display_message()
                 })?;
                 let mut sandbox = sandbox::Sandbox::new(policy)
                     .map_err(|error| sandbox_error_message_ja(&error))?;
@@ -4781,7 +4787,9 @@ impl AgentConnection for AcpConnection {
                 let terminal = terminal.clone();
                 let store = self.agent_server_store.clone();
                 cx.spawn(async move |cx| {
-                    let command = store
+                    // The login runs in a terminal that outlives this task, so nothing here can hold
+                    // the installation lease for it.
+                    let ResolvedAgentServerCommand { command, .. } = store
                         .update(cx, |store, cx| {
                             let agent = store
                                 .get_external_agent(&agent_id)
@@ -4913,6 +4921,9 @@ impl AgentConnection for AcpConnection {
         }
         let conn = self.connection.clone();
         let sessions = self.sessions.clone();
+        if let Some(session) = sessions.borrow_mut().get_mut(&session_id) {
+            session.suppress_abort_err = false;
+        }
         cx.foreground_executor().spawn(async move {
             let result = conn.send_request(params).block_task().await;
 
@@ -6665,7 +6676,9 @@ mod tests {
         assert_eq!(
             policy.network,
             sandbox::SandboxNetPolicy::Restricted {
-                allowed_domains: vec!["chatgpt.com".to_string()]
+                allowed_domains: vec!["chatgpt.com".to_string()],
+                allowed_tcp_ports: Vec::new(),
+                allow_system_network_services: true,
             }
         );
 
@@ -6741,7 +6754,9 @@ mod tests {
         assert_eq!(
             with_ceiling(false, network_of),
             sandbox::SandboxNetPolicy::Restricted {
-                allowed_domains: Vec::new()
+                allowed_domains: Vec::new(),
+                allowed_tcp_ports: Vec::new(),
+                allow_system_network_services: true,
             },
         );
         assert_eq!(
@@ -6794,7 +6809,9 @@ mod tests {
             with_ceiling(false, || network_of(agent_hosts(), true)),
             (
                 sandbox::SandboxNetPolicy::Restricted {
-                    allowed_domains: Vec::new()
+                    allowed_domains: Vec::new(),
+                    allowed_tcp_ports: Vec::new(),
+                    allow_system_network_services: true,
                 },
                 acp_thread::AgentSandboxNetwork::AgentHostsLifted
             ),
@@ -6804,7 +6821,9 @@ mod tests {
             with_ceiling(true, || network_of(agent_hosts(), false)),
             (
                 sandbox::SandboxNetPolicy::Restricted {
-                    allowed_domains: vec!["chatgpt.com".to_string()]
+                    allowed_domains: vec!["chatgpt.com".to_string()],
+                    allowed_tcp_ports: Vec::new(),
+                    allow_system_network_services: true,
                 },
                 acp_thread::AgentSandboxNetwork::AgentHosts
             ),
@@ -8565,12 +8584,17 @@ mod tests {
         .into_iter()
         .enumerate()
         {
+            let selected_kind = match index {
+                0 => "reject_once",
+                1 => "reject_always",
+                _ => "_future",
+            };
             let source = json!({"sessionId": "v2-terminal-session", "title": "Permission title",
                 "description": "Separate explanation", "subject": subject,
                 "options": [
                     {"optionId": "allow", "name": "Allow", "kind": "allow_once",
                         "_meta": {"scope": "allow"}},
-                    {"optionId": "opaque", "name": "Unknown hint", "kind": "_future",
+                    {"optionId": "opaque", "name": "Second option", "kind": selected_kind,
                         "_meta": {"scope": "option", "retain": [null, 7]}}
                 ], "_meta": {"scope": "request"}});
             let request: acp_v2::RequestPermissionRequest =
@@ -8638,10 +8662,11 @@ mod tests {
                 ErrorCode::InvalidParams,
             ),
         ] {
-            let request = serde_json::from_value::<acp_v2::RequestPermissionRequest>(
-                json!({"sessionId": session_id, "title": "Invalid", "options": options}),
-            )
-            .expect("typed invalid permission");
+            let request = acp_v2::RequestPermissionRequest::new(
+                session_id,
+                "Invalid",
+                serde_json::from_value(options).expect("permission options"),
+            );
             let (response, _cancellation) = harness.request(request, cx);
             assert_eq!(
                 v2_response(response, cx, "invalid permission response")
@@ -8703,9 +8728,9 @@ mod tests {
         assert_eq!(
             v2_response(response, cx, "pre-cancelled permission")
                 .await
-                .expect_err("RPC cancellation before registration")
-                .code,
-            ErrorCode::RequestCancelled
+                .expect("RPC cancellation before registration")
+                .outcome,
+            acp_v2::RequestPermissionOutcome::Cancelled(Default::default())
         );
         cx.run_until_parked();
         assert_eq!(
@@ -8737,9 +8762,9 @@ mod tests {
         assert_eq!(
             v2_response(first, cx, "permission RPC cancellation")
                 .await
-                .expect_err("RPC cancellation")
-                .code,
-            ErrorCode::RequestCancelled
+                .expect("RPC cancellation")
+                .outcome,
+            acp_v2::RequestPermissionOutcome::Cancelled(Default::default())
         );
         harness.thread.update(cx, |thread, cx| {
             assert!(thread.permission_request(first_id).is_none());
@@ -8842,7 +8867,7 @@ mod tests {
             }
             let expected = acp_v2::CreateElicitationResponse::new(
                 acp_v2::ElicitationAction::Accept(acp_v2::ElicitationAcceptAction::new().content(
-                    std::collections::BTreeMap::from([(
+                    agent_client_protocol::schema::IndexMap::from([(
                         "name".to_owned(),
                         acp_v2::ElicitationContentValue::from("Ada"),
                     )]),
@@ -8958,9 +8983,9 @@ mod tests {
             assert_eq!(
                 v2_response(response, cx, "pre-cancelled elicitation")
                     .await
-                    .expect_err("RPC cancellation before registration")
-                    .code,
-                ErrorCode::RequestCancelled
+                    .expect("RPC cancellation before registration")
+                    .action,
+                acp_v2::ElicitationAction::Cancel
             );
             harness.thread.read_with(cx, |thread, _| {
                 assert_eq!(thread.entries().len(), entry_count);
@@ -8983,9 +9008,9 @@ mod tests {
             assert_eq!(
                 v2_response(first, cx, "elicitation RPC cancellation")
                     .await
-                    .expect_err("RPC cancellation")
-                    .code,
-                ErrorCode::RequestCancelled
+                    .expect("RPC cancellation")
+                    .action,
+                acp_v2::ElicitationAction::Cancel
             );
             assert!((&mut second).now_or_never().is_none());
             let check = |first_status: &ElicitationStatus, second_status: &ElicitationStatus| {
@@ -9521,26 +9546,25 @@ mod tests {
             assert_eq!(location.line, Some(3));
             assert_eq!(location.meta, Some(v2_terminal_meta("location")));
             let [
-                ToolCallContent::ContentBlock { meta, .. },
-                ToolCallContent::ContentBlock { .. },
+                ToolCallContent::Text {
+                    fragments,
+                    markdown,
+                },
                 ToolCallContent::Other { source, .. },
             ] = tool.content()
             else {
                 panic!("ordered retained chunks");
             };
-            assert_eq!(meta, &Some(v2_terminal_meta("item")));
+            let [original, historical] = fragments.as_slice() else {
+                panic!("two text items")
+            };
+            assert_eq!(original.meta, Some(v2_terminal_meta("item")));
+            assert_eq!(historical.meta, None);
             assert_eq!(
                 serde_json::to_value(source).expect("unknown content"),
                 unknown
             );
-            assert_eq!(
-                tool.content()
-                    .iter()
-                    .take(2)
-                    .map(|item| item.to_markdown(cx))
-                    .collect::<Vec<_>>(),
-                ["original", "historical"]
-            );
+            assert_eq!(markdown.read(cx).source(), "originalhistorical");
             let (index, other) = thread.tool_call(&"first-extra".into()).expect("other tool");
             assert_eq!(index, 1);
             assert_eq!(
@@ -10328,7 +10352,7 @@ mod tests {
         assert_eq!(harness.terminal("terminal-1", cx), terminal);
         terminal.read_with(cx, |terminal, cx| {
             assert_eq!(terminal.inner(), &renderer);
-            assert_eq!(renderer.read(cx).get_content().trim_end(), "new\n¢\n Z");
+            assert_eq!(renderer.read(cx).get_content().trim_end(), "new\n¢\nZ");
             let display = terminal.display_state().expect("display state");
             assert_eq!(display.command(), Some("wire command"));
             assert_eq!(display.meta, Some(v2_terminal_meta("terminal")));
@@ -10338,7 +10362,7 @@ mod tests {
                 .expect("omitted exit preserves completion");
             assert_eq!(output.ended_at, ended_at);
             assert_eq!(output.exit_status.meta, Some(v2_terminal_meta("exit")));
-            assert_eq!(output.content.trim_end(), "new\n¢\n Z");
+            assert_eq!(output.content.trim_end(), "new\n¢\nZ");
         });
         {
             let received = harness.received.lock().expect("receive mutex");
@@ -10999,7 +11023,7 @@ mod tests {
                 &elicitation_id,
                 acp_v2::CreateElicitationResponse::new(acp_v2::ElicitationAction::Accept(
                     acp_v2::ElicitationAcceptAction::new().content(
-                        std::collections::BTreeMap::from([(
+                        agent_client_protocol::schema::IndexMap::from([(
                             "name".to_string(),
                             acp_v2::ElicitationContentValue::from("Ada"),
                         )]),
@@ -12605,7 +12629,7 @@ mod tests {
         };
         let original = options.config_options();
         let unknown =
-            acp_v2::SessionConfigOptionValue::Other(acp_v2::OtherSessionConfigOptionValue::new(
+            acp_v2::SessionConfigOptionValue::from(acp_v2::OtherSessionConfigOptionValue::new(
                 "_custom",
                 serde_json::json!("private-value"),
                 Default::default(),
@@ -12854,7 +12878,7 @@ mod tests {
         let startup = AcpConnection::stdio(
             AgentId::new("test-agent"),
             project,
-            command,
+            ResolvedAgentServerCommand::without_installation_lease(command),
             agent_server_store,
             None,
             HashMap::default(),
@@ -12989,7 +13013,7 @@ exit 7
                 AcpConnection::stdio(
                     AgentId::new("exiting-agent"),
                     project.clone(),
-                    command,
+                    ResolvedAgentServerCommand::without_installation_lease(command),
                     agent_server_store,
                     None,
                     HashMap::default(),
@@ -16990,7 +17014,7 @@ done
         let connection = AcpConnection::stdio(
             AgentId::new("wsl-ide-e2e"),
             project.clone(),
-            command,
+            ResolvedAgentServerCommand::without_installation_lease(command),
             agent_server_store,
             None,
             HashMap::default(),
@@ -17169,7 +17193,7 @@ done
                 AcpConnection::stdio(
                     AgentId::new("wsl-ide-two"),
                     project.clone(),
-                    command(report),
+                    ResolvedAgentServerCommand::without_installation_lease(command(report)),
                     agent_server_store.clone(),
                     None,
                     HashMap::default(),
@@ -17335,7 +17359,7 @@ done
         let connection = AcpConnection::stdio(
             AgentId::new("wsl-e2e"),
             project.clone(),
-            command,
+            ResolvedAgentServerCommand::without_installation_lease(command),
             agent_server_store,
             None,
             HashMap::default(),
@@ -19716,9 +19740,15 @@ fn handle_v2_request_permission(
     cx: &mut AsyncApp,
     context: &ClientContext,
 ) {
+    let cancelled = || {
+        acp_v2::RequestPermissionResponse::new(acp_v2::RequestPermissionOutcome::Cancelled(
+            Default::default(),
+        ))
+    };
     let cancellation = responder.cancellation();
     if cancellation.is_cancelled() {
-        return respond_err(responder, agent_client_protocol::Error::request_cancelled());
+        responder.respond(cancelled()).log_err();
+        return;
     }
     let thread = match session_thread(context, &request.session_id) {
         Ok(thread) => thread,
@@ -19752,8 +19782,10 @@ fn handle_v2_request_permission(
                             thread.cancel_permission_request(request_id, cx)
                         })
                         .log_err();
+                    responder.respond(cancelled()).log_err();
+                } else {
+                    respond_err(responder, error);
                 }
-                respond_err(responder, error);
             }
         }
     })
@@ -19776,20 +19808,39 @@ fn handle_create_elicitation(
                 .map_err(agent_client_protocol::Error::from)
         })
     });
-    handle_v2_create_elicitation(args, responder, cx, ctx);
+    handle_elicitation(args, responder, false, cx, ctx);
 }
 
-fn handle_v2_create_elicitation<P: Protocol>(
+fn handle_v2_create_elicitation(
     args: acp_v2::CreateElicitationRequest,
-    responder: Responder<acp_v2::CreateElicitationResponse, P>,
+    responder: V2Responder<acp_v2::CreateElicitationResponse>,
     cx: &mut AsyncApp,
     ctx: &ClientContext,
 ) {
+    handle_elicitation(args.into(), responder, true, cx, ctx);
+}
+
+fn handle_elicitation<P: Protocol>(
+    args: ElicitationRequest,
+    responder: Responder<acp_v2::CreateElicitationResponse, P>,
+    respond_with_cancel_action: bool,
+    cx: &mut AsyncApp,
+    ctx: &ClientContext,
+) {
+    let cancelled = move || {
+        if respond_with_cancel_action {
+            Ok(acp_v2::CreateElicitationResponse::new(
+                acp_v2::ElicitationAction::Cancel,
+            ))
+        } else {
+            Err(agent_client_protocol::Error::request_cancelled())
+        }
+    };
     let cancellation = responder.cancellation();
     if cancellation.is_cancelled() {
-        return respond_err(responder, agent_client_protocol::Error::request_cancelled());
+        return respond_result(responder, cancelled());
     }
-    match args.scope() {
+    match args.request.scope() {
         acp_v2::ElicitationScope::Session(scope) => {
             let thread = match session_thread(ctx, &scope.session_id) {
                 Ok(t) => t,
@@ -19824,8 +19875,10 @@ fn handle_v2_create_elicitation<P: Protocol>(
                                     thread.cancel_elicitation(&elicitation_id, cx)
                                 })
                                 .log_err();
+                            respond_result(responder, cancelled());
+                        } else {
+                            respond_err(responder, e);
                         }
-                        respond_err(responder, e);
                     }
                 }
             })
@@ -19868,8 +19921,10 @@ fn handle_v2_create_elicitation<P: Protocol>(
                                     store.cancel_elicitation(&elicitation_id, cx)
                                 })
                                 .log_err();
+                            respond_result(responder, cancelled());
+                        } else {
+                            respond_err(responder, e);
                         }
-                        respond_err(responder, e);
                     }
                 }
             })
@@ -20745,6 +20800,12 @@ async fn start_agent_terminal(
 
     let terminal = thread
         .update(cx, |thread, cx| {
+            let shell = thread
+                .project()
+                .read(cx)
+                .remote_client()
+                .and_then(|remote_client| remote_client.read(cx).default_system_shell())
+                .unwrap_or_else(util::get_default_system_shell_preferring_bash);
             thread.create_terminal(
                 request.command,
                 request.args,
@@ -20756,6 +20817,7 @@ async fn start_agent_terminal(
                 request.cwd,
                 request.output_byte_limit,
                 sandbox_wrap,
+                shell,
                 cx,
             )
         })?

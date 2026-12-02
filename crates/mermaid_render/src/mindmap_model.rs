@@ -1325,7 +1325,7 @@ mod tests {
                 "`{label}` in {shape:?} should be writable"
             );
             let document = MindmapDocument {
-                root: Some(node.clone()),
+                root: Some(node),
                 preserved_lines: Vec::new(),
             };
             let emitted = emit_mindmap(&document);

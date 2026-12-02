@@ -1,6 +1,7 @@
 mod cpu_limit;
 mod daemon;
 pub mod display_language;
+mod global_skills;
 mod headless_project;
 mod stale_files;
 pub mod terminal_session;

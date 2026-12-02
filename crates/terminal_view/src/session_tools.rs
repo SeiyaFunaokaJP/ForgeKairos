@@ -969,7 +969,7 @@ impl MacroPickerDelegate {
             let collapsed = honor_collapse && self.is_collapsed(folder.as_deref(), folders);
             if heading {
                 entries.push(MacroPickerEntry::Folder {
-                    folder: folder.clone(),
+                    folder,
                     count: end - start,
                     collapsed,
                 });
@@ -4811,7 +4811,7 @@ impl MacroEditor {
                 }
                 MacroTreeRow::EmptyFolder { folder } => {
                     let filled = folder.clone();
-                    let dropped = folder.clone();
+                    let dropped = folder;
                     tree = tree.child(
                         h_flex()
                             .id(("empty-folder", index))

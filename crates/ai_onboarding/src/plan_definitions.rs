@@ -57,7 +57,9 @@ impl PlanDefinitions {
     pub fn student_plan(&self) -> impl IntoElement {
         List::new()
             .child(ListBulletItem::new(i18n::t!("Unlimited edit predictions")))
-            .child(ListBulletItem::new(i18n::t!("$10 of tokens in Zed agent")))
+            .child(ListBulletItem::new(i18n::t!(
+                "$10/month in GPT Luna credits"
+            )))
             .child(ListBulletItem::new(i18n::t!(
                 "Optional credit packs for additional usage"
             )))

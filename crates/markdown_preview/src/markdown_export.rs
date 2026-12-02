@@ -257,7 +257,7 @@ fn render_body(
                             if metadata.is_fenced_closed
                                 && markdown::parse_mermaid_info(info).is_some() =>
                         {
-                            source.get(metadata.content_range.clone())
+                            source.get(metadata.content_range)
                         }
                         _ => None,
                     };

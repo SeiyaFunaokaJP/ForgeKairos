@@ -2119,7 +2119,6 @@ fn hostile_inputs_finish_in_bounded_time() {
             });
         }
         {
-            let source = source.clone();
             let label = format!("{label}: type_at");
             finishes_in_time(&label, move || {
                 let offset = source.find("p->x").unwrap_or(source.len() / 2);

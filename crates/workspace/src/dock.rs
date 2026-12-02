@@ -1753,12 +1753,6 @@ impl Dock {
         self.panel_entries.len()
     }
 
-    pub fn has_agent_panel(&self, cx: &App) -> bool {
-        self.panel_entries
-            .iter()
-            .any(|entry| entry.panel.is_agent_panel(cx))
-    }
-
     pub fn activate_panel(&mut self, panel_ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.set_active_panel_index(panel_ix, window, cx);
         self.reveal_panel_to_user(panel_ix, window, cx);
