@@ -29,6 +29,9 @@ msgstr "ターミナルを閉じる"
 msgid "Close Worktree"
 msgstr "ワークツリーを閉じる"
 
+msgid "Create New Worktree in {}…"
+msgstr "{} に新規ワークツリーを作成…"
+
 msgid "Create New Worktree…"
 msgstr "新規ワークツリーを作成…"
 
@@ -127,6 +130,9 @@ msgstr "エージェントの新規スレッドを開始"
 
 msgid "Stop Generation"
 msgstr "生成を停止"
+
+msgid "Switch Worktree…"
+msgstr "ワークツリーを切り替え…"
 
 msgid "Thread started outside the sandbox"
 msgstr "サンドボックスの外で起動したスレッド"

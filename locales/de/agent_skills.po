@@ -8,6 +8,12 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "A file (not a skill directory) already exists at {}. Delete it or pick a different skill name."
+msgstr "Unter {} ist bereits eine Datei (kein Skill-Verzeichnis) vorhanden. Löschen Sie sie oder wählen Sie einen anderen Skill-Namen."
+
+msgid "A skill named \"{name}\" already exists at {}. Pick a different name."
+msgstr "Ein Skill namens „{name}“ ist bereits unter {} vorhanden. Wählen Sie einen anderen Namen."
+
 msgid "Failed to read SKILL.md metadata: {}"
 msgstr "Metadaten von SKILL.md konnten nicht gelesen werden: {}"
 
@@ -46,3 +52,15 @@ msgstr "Der Skill-Name darf nur Kleinbuchstaben, Ziffern und Bindestriche enthal
 
 msgid "Skill name must not start or end with a hyphen"
 msgstr "Der Skill-Name darf nicht mit einem Bindestrich beginnen oder enden"
+
+msgid "failed to check whether {} already exists"
+msgstr "Es konnte nicht geprüft werden, ob {} bereits vorhanden ist"
+
+msgid "failed to create skill directory {}"
+msgstr "Skill-Verzeichnis {} konnte nicht erstellt werden"
+
+msgid "failed to serialize skill frontmatter as YAML"
+msgstr "Skill-Frontmatter konnte nicht als YAML serialisiert werden"
+
+msgid "failed to write {}"
+msgstr "{} konnte nicht geschrieben werden"

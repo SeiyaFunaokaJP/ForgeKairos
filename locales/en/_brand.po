@@ -59,6 +59,9 @@ msgstr "Click to open by running ForgeKairos CLI"
 msgid "Codex CLI support is built-in to Zed!"
 msgstr "Codex CLI support is built-in to ForgeKairos!"
 
+msgid "Configure authentication in settings or enter static credentials. Zed lists inference profiles in your Region. If AWS listing is unavailable, Zed keeps earlier results or offers models from models.dev. A custom endpoint uses the models.dev list and your settings."
+msgstr "Configure authentication in settings or enter static credentials. ForgeKairos lists inference profiles in your Region. If AWS listing is unavailable, ForgeKairos keeps earlier results or offers models from models.dev. A custom endpoint uses the models.dev list and your settings."
+
 msgid "Copied the MCP configuration. The auth token changes every time Zed starts, so paste it again each time"
 msgstr "Copied the MCP configuration. The auth token changes every time ForgeKairos starts, so paste it again each time"
 
@@ -187,6 +190,9 @@ msgstr "Sign in with your ChatGPT Plus or Pro subscription to use OpenAI models 
 msgid "Sign in with your SuperGrok subscription to use Grok models in Zed's agent."
 msgstr "Sign in with your SuperGrok subscription to use Grok models in ForgeKairos's agent."
 
+msgid "Some messages were not confirmed. The agent may already have acted on them. Zed has not sent them again."
+msgstr "Some messages were not confirmed. The agent may already have acted on them. ForgeKairos has not sent them again."
+
 msgid "Started outside the sandbox, this agent runs with Zed's own permissions and can also run the project's hooks and MCP servers. You'll be asked for each thread before it starts."
 msgstr "Started outside the sandbox, this agent runs with ForgeKairos's own permissions and can also run the project's hooks and MCP servers. You'll be asked for each thread before it starts."
 
@@ -295,9 +301,6 @@ msgstr "To use OpenCode models in ForgeKairos, you need an API key."
 msgid "To use OpenCode models in Zed, you need an API key:"
 msgstr "To use OpenCode models in ForgeKairos, you need an API key:"
 
-msgid "To use Zed's agent with Bedrock, set a custom authentication strategy in your settings or use static credentials. Mantle-only models (e.g. GPT-5.5, GPT-5.4, Grok 4.3) additionally require IAM permissions for the `bedrock-mantle` endpoint."
-msgstr "To use ForgeKairos's agent with Bedrock, set a custom authentication strategy in your settings or use static credentials. Mantle-only models (e.g. GPT-5.5, GPT-5.4, Grok 4.3) additionally require IAM permissions for the `bedrock-mantle` endpoint."
-
 msgid "To use Zed's agent with Bedrock, you can set a custom authentication strategy through your settings file or use static credentials."
 msgstr "To use ForgeKairos's agent with Bedrock, you can set a custom authentication strategy through your settings file or use static credentials."
 
@@ -363,6 +366,12 @@ msgstr "ForgeKairos comes with basic Git support—more features are coming in t
 
 msgid "Zed is running from a temporary location. Move it to Applications to finish installing it."
 msgstr "ForgeKairos is running from a temporary location. Move it to Applications to finish installing it."
+
+msgid "Zed keeps the earlier account list, which may be out of date. {error}"
+msgstr "ForgeKairos keeps the earlier account list, which may be out of date. {error}"
+
+msgid "Zed shows the models that models.dev lists for your Region. {reason}"
+msgstr "ForgeKairos shows the models that models.dev lists for your Region. {reason}"
 
 msgid "Zed supports linking to a source line on GitHub and others."
 msgstr "ForgeKairos supports linking to a source line on GitHub and others."
@@ -530,6 +539,10 @@ msgid "Which settings should be activated only in Preview build of Zed."
 msgstr "Which settings should be activated only in Preview build of ForgeKairos."
 
 msgctxt "settings schema"
+msgid "A custom Converse endpoint. When nonempty, Zed skips AWS model listing\nand offers models.dev profiles for the Region plus custom models.\nDoes not change the endpoint for Mantle models."
+msgstr "A custom Converse endpoint. When nonempty, ForgeKairos skips AWS model listing\nand offers models.dev profiles for the Region plus custom models.\nDoes not change the endpoint for Mantle models."
+
+msgctxt "settings schema"
 msgid "Apply profile settings on top of Zed's default settings, ignoring user customizations."
 msgstr "Apply profile settings on top of ForgeKairos's default settings, ignoring user customizations."
 
@@ -564,6 +577,10 @@ msgstr "Controls previous session restoration in freshly launched ForgeKairos in
 msgctxt "settings schema"
 msgid "Controls whether Zed or the window manager or compositor draws window decorations on Linux.\n\nDefault: client"
 msgstr "Controls whether ForgeKairos or the window manager or compositor draws window decorations on Linux.\n\nDefault: client"
+
+msgctxt "settings schema"
+msgid "Custom models served through the `bedrock-mantle` endpoint's\nOpenAI-compatible APIs. Zed does not include built-in Mantle models."
+msgstr "Custom models served through the `bedrock-mantle` endpoint's\nOpenAI-compatible APIs. ForgeKairos does not include built-in Mantle models."
 
 msgctxt "settings schema"
 msgid "Directory subtrees that sandboxed terminal commands may always write\nto without prompting. Each entry is either a bare path string or an\nobject `{requested, resolved}`; Zed writes objects (the canonical,\nsymlink-resolved target established at approval time), while\nhand-authored entries may be bare path strings. Paths written by Zed\nare absolute.\nDefault: []"

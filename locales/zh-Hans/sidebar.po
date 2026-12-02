@@ -32,6 +32,9 @@ msgstr "关闭终端"
 msgid "Close Worktree"
 msgstr "关闭工作树"
 
+msgid "Create New Worktree in {}…"
+msgstr "在 {} 中新建工作树…"
+
 msgid "Create New Worktree…"
 msgstr "新建工作树…"
 
@@ -130,6 +133,9 @@ msgstr "新建智能体会话"
 
 msgid "Stop Generation"
 msgstr "停止生成"
+
+msgid "Switch Worktree…"
+msgstr "切换工作树…"
 
 msgid "Thread started outside the sandbox"
 msgstr "在沙盒外启动的会话"

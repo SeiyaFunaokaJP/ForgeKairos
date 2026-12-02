@@ -92,9 +92,6 @@ msgstr "需要用戶端密碼才能連線。"
 msgid "A command server: Zed starts the executable and talks to it over standard input and output."
 msgstr "命令型伺服器：ForgeKairos 會啟動執行檔，並透過標準輸入與輸出與其通訊。"
 
-msgid "A file (not a skill directory) already exists at {}. Delete it or pick a different skill name."
-msgstr "{} 已存在一個檔案（而非技能資料夾）。請刪除該檔案或選擇其他技能名稱。"
-
 msgid "A pattern with that name already exists in this rule list."
 msgstr "此規則清單中已存在同名模式。"
 
@@ -118,9 +115,6 @@ msgstr "已存在名為「{}」的伺服器。"
 
 msgid "A server with this name already exists"
 msgstr "已存在同名的伺服器"
-
-msgid "A skill named \"{name}\" already exists at {}. Pick a different name."
-msgstr "名為「{name}」的技能已存在於 {}。請選擇其他名稱。"
 
 msgid "A small, fast model is enough (for example, an 8B-class model on Ollama). When none is set, the fast model is used, then the default model. To judge an action, the tool name, command, and paths are sent to that model's provider, so a local model is recommended. If no answer comes back within 10 seconds, no model is available, or the answer can't be read, a confirmation is shown."
 msgstr "小型、快速的模型就足夠了（例如 Ollama 上的 8B 等級模型）。未設定時，會使用快速模型，其次是預設模型。為了判斷動作，工具名稱、命令與路徑會傳送給該模型的提供者，因此建議使用本機模型。若 10 秒內未收到回答、沒有可用的模型，或無法解讀回答，則會顯示確認。"
@@ -855,6 +849,9 @@ msgstr "取得技能時 GitHub 傳回 {}"
 msgid "GitHub skill URLs must use https://"
 msgstr "GitHub 技能 URL 必須使用 https://"
 
+msgid "Global skills on {remote_host}"
+msgstr "{remote_host} 上的全域技能"
+
 msgid "Go to \"Enable Agent\""
 msgstr "前往「啟用代理」"
 
@@ -1139,6 +1136,9 @@ msgstr "尚未新增任何外部代理。按一下「新增代理」即可開始
 
 msgid "No git accounts yet."
 msgstr "尚無 Git 帳戶。"
+
+msgid "No global skills installed on {remote_host}."
+msgstr "{remote_host} 上未安裝全域技能。"
 
 msgid "No global skills installed."
 msgstr "未安裝全域技能。"
@@ -1764,8 +1764,8 @@ msgstr "資料夾 {path} 的內容不包含在核准中。之後內容變更時�
 msgid "The contents of the remote file {path} can't be checked from here, so they are not part of the approval. You won't be asked again if the contents change later."
 msgstr "無法從此處檢查遠端檔案 {path} 的內容，因此不包含在核准中。之後內容變更時，不會再次詢問您。"
 
-msgid "The endpoint depends on the AWS region (for example, bedrock-runtime.us-east-1.amazonaws.com). Register the host for the region you actually use in the allowlist."
-msgstr "端點取決於 AWS 區域（例如 bedrock-runtime.us-east-1.amazonaws.com）。請將您實際使用的區域的主機登錄至允許清單。"
+msgid "The endpoints depend on the AWS region (for example, bedrock.us-east-1.amazonaws.com and bedrock-runtime.us-east-1.amazonaws.com). Add the hosts for the region you use to the allowlist."
+msgstr "端點取決於 AWS 區域（例如 bedrock.us-east-1.amazonaws.com 和 bedrock-runtime.us-east-1.amazonaws.com）。請將您使用的區域的主機新增至允許清單。"
 
 msgid "The key is kept in this computer's credential store, not in a settings file."
 msgstr "金鑰會保存在這台電腦的認證資訊存放區中，而不是設定檔案中。"
@@ -2067,17 +2067,11 @@ msgstr "環境變數"
 msgid "failed to check whether {} already exists"
 msgstr "檢查 {} 是否已存在時失敗"
 
-msgid "failed to create skill directory {}"
-msgstr "建立技能資料夾 {} 失敗"
-
 msgid "failed to fetch {raw_url}"
 msgstr "取得 {raw_url} 失敗"
 
 msgid "failed to read response body"
 msgstr "讀取回應內文失敗"
-
-msgid "failed to serialize skill frontmatter as YAML"
-msgstr "將技能前置資料序列化為 YAML 失敗"
 
 msgid "failed to write {}"
 msgstr "寫入 {} 失敗"
@@ -2288,6 +2282,10 @@ msgstr "設定 MCP 伺服器"
 msgctxt "skill scope"
 msgid "global"
 msgstr "全域"
+
+msgctxt "skill scope"
+msgid "on the remote machine"
+msgstr "遠端機器上使用"
 
 msgctxt "skill scope"
 msgid "on this machine"

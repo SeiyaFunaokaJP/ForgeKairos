@@ -167,6 +167,9 @@ msgstr "エージェントの変更を拒否しました"
 msgid "Agent Diff"
 msgstr "エージェント差分"
 
+msgid "Agent Options"
+msgstr "エージェントのオプション"
+
 msgid "Agent Panel"
 msgstr "エージェントパネル"
 
@@ -387,6 +390,9 @@ msgstr "思考の深さを変更"
 msgid "Change Tool Permissions"
 msgstr "ツールの権限を変更"
 
+msgid "Changes to the model, profile and other options in this thread aren't saved as your defaults."
+msgstr "このスレッドでモデルやプロファイルなどのオプションを変更しても、既定の設定には保存されません。"
+
 msgid "Changes will be discarded"
 msgstr "変更は破棄されます"
 
@@ -594,6 +600,9 @@ msgstr "コスト"
 msgid "Could not authenticate with {provider}."
 msgstr "{provider} で認証できませんでした。"
 
+msgid "Could not change agent option: {error}"
+msgstr "エージェントのオプションを変更できませんでした: {error}"
+
 msgid "Could not check for agent updates: {error}"
 msgstr "エージェントの更新を確認できませんでした: {error}"
 
@@ -720,6 +729,9 @@ msgstr "切り取り"
 msgid "Cycle Favorite Models"
 msgstr "お気に入りモデルを順に切り替え"
 
+msgid "Cycle Response Speed"
+msgstr "応答速度を順に切り替え"
+
 msgid "Cycle Thinking Effort"
 msgstr "思考の深さを順に切り替え"
 
@@ -734,6 +746,9 @@ msgstr "拒否"
 
 msgid "Declined"
 msgstr "拒否済み"
+
+msgid "Default Speed and Usage"
+msgstr "通常の速度と使用量"
 
 msgid "Defined in your settings:"
 msgstr "設定での定義:"
@@ -764,6 +779,9 @@ msgstr "全画面表示を解除"
 
 msgid "Disable Thinking Mode"
 msgstr "思考モードを無効にします"
+
+msgid "Disable {name}"
+msgstr "{name} を無効化"
 
 msgid "Disabled in Restricted Mode"
 msgstr "制限モードでは無効"
@@ -865,6 +883,9 @@ msgstr "思考モードを有効にします"
 msgid "Enable and Don't Show Again"
 msgstr "有効化して今後表示しない"
 
+msgid "Enable {name}"
+msgstr "{name} を有効化"
+
 msgid "Ensure skill descriptions are at most {MAX_SKILL_DESCRIPTION_LEN} characters; longer ones may consume more model-context tokens."
 msgstr "スキルの説明は {MAX_SKILL_DESCRIPTION_LEN} 文字以内にしてください。長すぎるとモデルのコンテキストトークンを多く消費する場合があります。"
 
@@ -945,6 +966,12 @@ msgstr "エージェントレジストリの読み込みに失敗しました。
 
 msgid "Failed to parse thread data from clipboard"
 msgstr "クリップボードのスレッドデータを解析できませんでした。"
+
+msgid "Faster Responses  •  Higher Usage"
+msgstr "応答が速い  •  使用量が多い"
+
+msgid "Fastest Responses  •  Highest Usage"
+msgstr "応答が最も速い  •  使用量が最も多い"
 
 msgid "Favorite"
 msgstr "お気に入りに追加"
@@ -1338,6 +1365,9 @@ msgstr "{provider} の資格情報が設定されていません。"
 msgid "No external agents available."
 msgstr "利用できる外部エージェントはありません。"
 
+msgid "No global rules yet. Create {} on this machine to add them."
+msgstr "グローバルルールはまだありません。追加するには、このマシンに {} を作成してください。"
+
 msgid "No installed agents match your search."
 msgstr "検索条件に一致するインストール済みのエージェントはありません。"
 
@@ -1683,6 +1713,18 @@ msgstr "停止を要求 (動作状況は未確認)"
 msgid "Required"
 msgstr "必須"
 
+msgid "Reset to Defaults"
+msgstr "既定の設定に戻す"
+
+msgid "Response Speed: Fast"
+msgstr "応答速度: 高速"
+
+msgid "Response Speed: Standard"
+msgstr "応答速度: 標準"
+
+msgid "Response Speed: Ultrafast"
+msgstr "応答速度: 超高速"
+
 msgid "Restart Generation"
 msgstr "生成を再実行"
 
@@ -1784,6 +1826,9 @@ msgstr "サンドボックス"
 
 msgid "Save"
 msgstr "保存"
+
+msgid "Save as Default"
+msgstr "既定として保存"
 
 msgid "Saving…"
 msgstr "保存中…"
@@ -1917,6 +1962,9 @@ msgstr "スキルはモデルのカタログから除外されました"
 msgid "Skills"
 msgstr "スキル"
 
+msgid "Some messages were not confirmed. The agent may already have acted on them. Zed has not sent them again."
+msgstr "一部のメッセージは、エージェントが受け付けたことを確認できませんでした。エージェントがすでに処理している可能性があります。ForgeKairos はこれらのメッセージを再送信していません。"
+
 msgid "Some tools are disabled because this project isn't trusted"
 msgstr "このプロジェクトは未信頼のため、一部のツールを無効にしています"
 
@@ -2003,6 +2051,9 @@ msgstr "サブエージェントの出力"
 
 msgid "Subagent Status Unknown"
 msgstr "サブエージェントの状態は不明です"
+
+msgid "Subagent idle; outcome unknown"
+msgstr "サブエージェントは待機中です (結果は不明)"
 
 msgid "Subagent: {title} ({session_id})"
 msgstr "サブエージェント: {title} ({session_id})"
@@ -2118,6 +2169,9 @@ msgstr "エージェントは `getDiagnostics` を使えないため、エディ
 msgid "The agent finished responding, but work it started keeps running in the background, such as a dev server or a scheduled task."
 msgstr "エージェントの応答は終わりましたが、開発サーバーやスケジュールされたタスクなど、エージェントが始めた作業はバックグラウンドで動き続けています。"
 
+msgid "The agent may already have acted on this message. Sending it again could run the same work twice."
+msgstr "エージェントがこのメッセージをすでに処理している可能性があります。再送信すると、同じ作業が 2 回実行されることがあります。"
+
 msgid "The agent starts when you send your first message. Pick its sandbox and network first: they stay as they are for this thread once it starts."
 msgstr "エージェントは最初のメッセージを送信したときに起動します。サンドボックスとネットワークは先に選んでください。起動後はこのスレッドではそのままになります。"
 
@@ -2144,9 +2198,6 @@ msgstr "エージェントの通信に許可リストへの追加が必要です
 
 msgid "The connection to {provider}'s API was interrupted. Zed will retry automatically. If the problem persists, check your network connection."
 msgstr "{provider} の API への接続が中断されました。ForgeKairos が自動的に再試行します。問題が続く場合は、ネットワーク接続を確認してください。"
-
-msgid "The connection was lost before the agent confirmed this message."
-msgstr "エージェントがこのメッセージを受け付けたと確認できる前に、接続が切れました。"
 
 msgid "The conversation was rewound, but the message became read-only and was not resent."
 msgstr "会話は巻き戻しましたが、メッセージが読み取り専用になったため再送信していません。"
@@ -2427,6 +2478,9 @@ msgstr "スレッドがトークン上限に達しました"
 
 msgid "Thread reaching the token limit soon"
 msgstr "スレッドがまもなくトークン上限に達します"
+
+msgid "Thread-Only Mode"
+msgstr "スレッド限定モード"
 
 msgid "Threads"
 msgstr "スレッド"
@@ -2768,6 +2822,12 @@ msgstr "{minutes} 分前"
 msgid "{name} {installed} → {available}"
 msgstr "{name} {installed} → {available}"
 
+msgid "{name}: Off"
+msgstr "{name}: オフ"
+
+msgid "{name}: On"
+msgstr "{name}: オン"
+
 msgid "{notice}. Starts `{program}` on this PC in the project folder."
 msgstr "{notice}。この PC の `{program}` をプロジェクトのフォルダーで起動します。"
 
@@ -2973,6 +3033,22 @@ msgstr "既定"
 msgctxt "permission pattern menu"
 msgid "Always for `{}` commands"
 msgstr "`{}` コマンドで常に許可"
+
+msgctxt "response speed"
+msgid "Fast"
+msgstr "高速"
+
+msgctxt "response speed"
+msgid "Speed"
+msgstr "速度"
+
+msgctxt "response speed"
+msgid "Standard"
+msgstr "標準"
+
+msgctxt "response speed"
+msgid "Ultrafast"
+msgstr "超高速"
 
 msgctxt "sandbox path"
 msgid "Source"

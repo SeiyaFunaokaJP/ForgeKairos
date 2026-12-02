@@ -92,9 +92,6 @@ msgstr "Un secret client est nécessaire pour se connecter."
 msgid "A command server: Zed starts the executable and talks to it over standard input and output."
 msgstr "Serveur de commande : ForgeKairos démarre l'exécutable et communique avec lui via l'entrée et la sortie standard."
 
-msgid "A file (not a skill directory) already exists at {}. Delete it or pick a different skill name."
-msgstr "Un fichier (et non un répertoire de compétence) existe déjà à l'emplacement {}. Supprimez-le ou choisissez un autre nom de compétence."
-
 msgid "A pattern with that name already exists in this rule list."
 msgstr "Un motif portant ce nom existe déjà dans cette liste de règles."
 
@@ -118,9 +115,6 @@ msgstr "Un serveur nommé \"{}\" existe déjà."
 
 msgid "A server with this name already exists"
 msgstr "Un serveur portant ce nom existe déjà"
-
-msgid "A skill named \"{name}\" already exists at {}. Pick a different name."
-msgstr "Une compétence nommée \"{name}\" existe déjà à l'emplacement {}. Choisissez un autre nom."
 
 msgid "A small, fast model is enough (for example, an 8B-class model on Ollama). When none is set, the fast model is used, then the default model. To judge an action, the tool name, command, and paths are sent to that model's provider, so a local model is recommended. If no answer comes back within 10 seconds, no model is available, or the answer can't be read, a confirmation is shown."
 msgstr "Un modèle petit et rapide suffit (p. ex. un modèle de la classe 8B sur Ollama). Si aucun n'est défini, le modèle rapide est utilisé, puis le modèle par défaut. Pour évaluer une action, le nom de l'outil, la commande et les chemins sont envoyés au fournisseur de ce modèle : un modèle local est donc recommandé. Si aucune réponse n'arrive dans les 10 secondes, si aucun modèle n'est disponible ou si la réponse est illisible, une demande de confirmation s'affiche."
@@ -859,6 +853,9 @@ msgstr "GitHub a renvoyé {} lors de la récupération de la compétence"
 msgid "GitHub skill URLs must use https://"
 msgstr "Les URL de compétences GitHub doivent utiliser https://"
 
+msgid "Global skills on {remote_host}"
+msgstr "Compétences globales sur {remote_host}"
+
 msgid "Go to \"Enable Agent\""
 msgstr "Atteindre \"Activer l'agent\""
 
@@ -1143,6 +1140,9 @@ msgstr "Aucun agent externe ajouté pour l'instant. Cliquez sur \"Ajouter un age
 
 msgid "No git accounts yet."
 msgstr "Aucun compte Git pour l'instant."
+
+msgid "No global skills installed on {remote_host}."
+msgstr "Aucune compétence globale installée sur {remote_host}."
 
 msgid "No global skills installed."
 msgstr "Aucune compétence globale installée."
@@ -1768,8 +1768,8 @@ msgstr "Le contenu du dossier {path} ne fait pas partie de l'approbation. Aucune
 msgid "The contents of the remote file {path} can't be checked from here, so they are not part of the approval. You won't be asked again if the contents change later."
 msgstr "Le contenu du fichier distant {path} ne peut pas être vérifié d'ici ; il ne fait donc pas partie de l'approbation. Aucune nouvelle demande ne vous sera faite si son contenu change par la suite."
 
-msgid "The endpoint depends on the AWS region (for example, bedrock-runtime.us-east-1.amazonaws.com). Register the host for the region you actually use in the allowlist."
-msgstr "Le point de terminaison dépend de la région AWS (p. ex. bedrock-runtime.us-east-1.amazonaws.com). Enregistrez dans la liste d'autorisation l'hôte de la région que vous utilisez réellement."
+msgid "The endpoints depend on the AWS region (for example, bedrock.us-east-1.amazonaws.com and bedrock-runtime.us-east-1.amazonaws.com). Add the hosts for the region you use to the allowlist."
+msgstr "Les points de terminaison dépendent de la région AWS (p. ex. bedrock.us-east-1.amazonaws.com et bedrock-runtime.us-east-1.amazonaws.com). Ajoutez à la liste d'autorisation les hôtes de la région que vous utilisez."
 
 msgid "The key is kept in this computer's credential store, not in a settings file."
 msgstr "La clé est conservée dans le magasin d'identifiants de cet ordinateur, et non dans un fichier de paramètres."
@@ -2071,17 +2071,11 @@ msgstr "variable d'environnement"
 msgid "failed to check whether {} already exists"
 msgstr "échec de la vérification de l'existence de {}"
 
-msgid "failed to create skill directory {}"
-msgstr "échec de la création du répertoire de compétence {}"
-
 msgid "failed to fetch {raw_url}"
 msgstr "échec de la récupération de {raw_url}"
 
 msgid "failed to read response body"
 msgstr "échec de la lecture du corps de la réponse"
-
-msgid "failed to serialize skill frontmatter as YAML"
-msgstr "échec de la sérialisation de l'en-tête YAML de la compétence"
 
 msgid "failed to write {}"
 msgstr "échec de l'écriture de {}"
@@ -2295,6 +2289,10 @@ msgstr "Configurer le serveur MCP"
 msgctxt "skill scope"
 msgid "global"
 msgstr "globale"
+
+msgctxt "skill scope"
+msgid "on the remote machine"
+msgstr "sur la machine distante"
 
 msgctxt "skill scope"
 msgid "on this machine"

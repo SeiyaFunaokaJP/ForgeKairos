@@ -66,7 +66,6 @@ message	service	settings	Set up different edit prediction providers in complemen
 message	service	-	Rate this response as helpful. Sends the current conversation to the Zed team.
 message	service	-	Rate this response as not helpful. Sends the current conversation to the Zed team.
 message	service	-	Rating the thread sends all of your current conversation to the Zed team.
-message	service	-	$10 of tokens in Zed agent
 message	service	-	$5 of tokens in Zed agent
 message	service	-	Tokens in the Zed agent
 message	service	-	Sign in to have access to Zed's complete agentic experience with hosted models.

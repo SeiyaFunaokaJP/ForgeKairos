@@ -59,7 +59,8 @@ msgctxt "action documentation"
 msgid "agent::ChatWithFollow"
 msgstr "开始一个启用跟进的聊天会话。"
 
-#. Checks the ACP registry for newer versions of the installed external agents, and asks before updating them.
+#. Checks the ACP registry for newer versions of the installed
+#. external agents, and asks before updating them.
 msgctxt "action documentation"
 msgid "agent::CheckForAgentUpdates"
 msgstr "在 ACP 注册表中检查已安装外部智能体的新版本，并在更新前征求同意。"
@@ -99,6 +100,11 @@ msgctxt "action documentation"
 msgid "agent::CyclePreviousInlineAssist"
 msgstr "切换到上一个内联辅助建议。"
 
+#. Switches between Fast and Ultrafast when faster responses are enabled.
+msgctxt "action documentation"
+msgid "agent::CycleResponseSpeed"
+msgstr "启用更快响应时，在“快速”和“极速”之间切换。"
+
 #. Cycles through available thinking effort levels for the current model.
 msgctxt "action documentation"
 msgid "agent::CycleThinkingEffort"
@@ -118,26 +124,6 @@ msgstr "编辑队列中的第一条消息（即下一条待发送的消息）。
 msgctxt "action documentation"
 msgid "agent::ExpandMessageEditor"
 msgstr "将消息编辑器展开至完整大小。"
-
-#. Moves focus down in the interface.
-msgctxt "action documentation"
-msgid "agent::FocusDown"
-msgstr "将焦点在界面中向下移动。"
-
-#. Moves focus left in the interface.
-msgctxt "action documentation"
-msgid "agent::FocusLeft"
-msgstr "将焦点在界面中向左移动。"
-
-#. Moves focus right in the interface.
-msgctxt "action documentation"
-msgid "agent::FocusRight"
-msgstr "将焦点在界面中向右移动。"
-
-#. Moves focus up in the interface.
-msgctxt "action documentation"
-msgid "agent::FocusUp"
-msgstr "将焦点在界面中向上移动。"
 
 #. Follows the agent's suggestions.
 msgctxt "action documentation"
@@ -326,6 +312,11 @@ msgctxt "action documentation"
 msgid "agent::ResetOnboarding"
 msgstr "重置智能体入门引导状态。"
 
+#. Resets a thread-only thread to your default profile, model, and model options.
+msgctxt "action documentation"
+msgid "agent::ResetThreadToDefaults"
+msgstr "将会话专属模式下的会话重置为你的默认配置文件、模型和模型选项。"
+
 #. Resets the trial end upsell notification.
 msgctxt "action documentation"
 msgid "agent::ResetTrialEndUpsell"
@@ -356,6 +347,11 @@ msgstr "打开一个新的智能体会话，以审查所提供的分支差异。
 msgctxt "action documentation"
 msgid "agent::RevokeOutsideSandboxConsents"
 msgstr "撤销所有按会话确认过的在沙盒外启动智能体的同意，使每个会话重新询问。"
+
+#. Saves a thread-only thread's profile, model, and model options as your defaults.
+msgctxt "action documentation"
+msgid "agent::SaveThreadAsDefaults"
+msgstr "将会话专属模式下会话的配置文件、模型和模型选项保存为你的默认设置。"
 
 #. Scroll the output down by three lines.
 msgctxt "action documentation"
@@ -602,15 +598,15 @@ msgctxt "action documentation"
 msgid "branch_picker::CycleBranchFilter"
 msgstr "循环切换分支筛选器。"
 
-#. Deletes the selected git branch or remote.
+#. Deletes the selected git branch. For a remote-tracking branch, this only removes the local tracking ref.
 msgctxt "action documentation"
 msgid "branch_picker::DeleteBranch"
-msgstr "删除所选 Git 分支或远程。"
+msgstr "删除所选 Git 分支。对于远程跟踪分支，只会删除本地跟踪引用。"
 
-#. Force deletes the selected git branch or remote.
+#. Force deletes the selected git branch. For a remote-tracking branch, this only removes the local tracking ref.
 msgctxt "action documentation"
 msgid "branch_picker::ForceDeleteBranch"
-msgstr "强制删除所选 Git 分支或远程。"
+msgstr "强制删除所选 Git 分支。对于远程跟踪分支，只会删除本地跟踪引用。"
 
 #. Show all branches.
 msgctxt "action documentation"
@@ -934,21 +930,6 @@ msgstr "显示通话诊断和连接质量统计信息。"
 msgctxt "action documentation"
 msgid "collab::SimulateUpdateAvailable"
 msgstr "用于模拟有可用更新的调试操作，以测试更新横幅 UI。"
-
-#. Switches to a different git branch.
-msgctxt "action documentation"
-msgid "collab::SwitchBranch"
-msgstr "切换到不同的 Git 分支。"
-
-#. Toggles the project menu dropdown.
-msgctxt "action documentation"
-msgid "collab::ToggleProjectMenu"
-msgstr "切换项目菜单下拉列表。"
-
-#. Toggles the user menu dropdown.
-msgctxt "action documentation"
-msgid "collab::ToggleUserMenu"
-msgstr "切换用户菜单下拉列表。"
 
 #. Toggles the command palette.
 msgctxt "action documentation"
@@ -1332,6 +1313,11 @@ msgctxt "action documentation"
 msgid "editor::AcceptEditPrediction"
 msgstr "接受完整的编辑预测。"
 
+#. Amends the editor text with hint's edit (if sent).
+msgctxt "action documentation"
+msgid "editor::AcceptInlayHint"
+msgstr "将提示附带的编辑（如有）应用到编辑器文本。"
+
 #. Accepts a partial edit prediction.
 msgctxt "action documentation"
 msgid "editor::AcceptNextWordEditPrediction"
@@ -1596,6 +1582,26 @@ msgstr "将选中文本剪切到剪贴板。"
 msgctxt "action documentation"
 msgid "editor::CutToEndOfLine"
 msgstr "从光标剪切到行尾。"
+
+#. Collapses the selected debugger hover entry.
+msgctxt "action documentation"
+msgid "editor::DebuggerHoverCollapseSelected"
+msgstr "折叠调试器悬停中的所选项。"
+
+#. Expands the selected debugger hover entry.
+msgctxt "action documentation"
+msgid "editor::DebuggerHoverExpandSelected"
+msgstr "展开调试器悬停中的所选项。"
+
+#. Selects the next debugger hover entry.
+msgctxt "action documentation"
+msgid "editor::DebuggerHoverSelectNext"
+msgstr "选择调试器悬停中的下一项。"
+
+#. Selects the previous debugger hover entry.
+msgctxt "action documentation"
+msgid "editor::DebuggerHoverSelectPrevious"
+msgstr "选择调试器悬停中的上一项。"
 
 #. Deletes the character after the cursor.
 msgctxt "action documentation"
@@ -3049,6 +3055,11 @@ msgctxt "action documentation"
 msgid "git::CreateTagAt"
 msgstr "为所选提交添加标签。"
 
+#. Creates a tag at HEAD.
+msgctxt "action documentation"
+msgid "git::CreateTagAtHead"
+msgstr "在 HEAD 处创建标签。"
+
 #. Creates a new git worktree and switches the workspace to it.
 #. Dispatched by the unified worktree picker when the user selects a "Create new worktree" entry.
 msgctxt "action documentation"
@@ -3097,11 +3108,6 @@ msgstr "从指定远程提取更改。"
 msgctxt "action documentation"
 msgid "git::FileHistory"
 msgstr "显示所选文件、文件夹或项目的 Git 历史。"
-
-#. Filter remotes.
-msgctxt "action documentation"
-msgid "git::FilterRemotes"
-msgstr "筛选远程仓库。"
 
 #. Puts the current changes into the selected commit (fixup; the SHAs of the commits after it change).
 msgctxt "action documentation"
@@ -3331,6 +3337,11 @@ msgctxt "action documentation"
 msgid "git::SwitchWorktree"
 msgstr "将工作区切换到已有的关联工作树。\n当用户在统一工作树选择器中选择现有工作树时触发。"
 
+#. Toggles whether the commit message editor is shown in the git panel.
+msgctxt "action documentation"
+msgid "git::ToggleCommitEditor"
+msgstr "切换是否在 Git 面板中显示提交消息编辑器。"
+
 #. Toggles the git diff base between HEAD and the default branch.
 msgctxt "action documentation"
 msgid "git::ToggleDiffBase"
@@ -3472,11 +3483,6 @@ msgctxt "action documentation"
 msgid "git_graph::ToggleChangedFilesView"
 msgstr "在平铺视图和树状视图之间切换选中提交的更改文件。"
 
-#. Opens the git integration onboarding modal.
-msgctxt "action documentation"
-msgid "git_onboarding::OpenGitIntegrationOnboarding"
-msgstr "打开 Git 集成入门引导对话框。"
-
 #. Activates the Changes tab.
 msgctxt "action documentation"
 msgid "git_panel::ActivateChangesTab"
@@ -3531,11 +3537,6 @@ msgstr "选择 Git 面板的最后一个菜单项并在差异视图中显示。"
 msgctxt "action documentation"
 msgid "git_panel::NextEntry"
 msgstr "选择 Git 面板的下一个菜单项并在差异视图中显示。"
-
-#. Opens the git panel menu.
-msgctxt "action documentation"
-msgid "git_panel::OpenMenu"
-msgstr "打开 Git 面板菜单。"
 
 #. Select previous git panel menu item, and show it in the diff view
 msgctxt "action documentation"
@@ -4680,6 +4681,11 @@ msgctxt "action documentation"
 msgid "project_panel::OpenSplitVertical"
 msgstr "在垂直拆分窗格中打开所选文件。"
 
+#. Opens an SVG preview for the selected file.
+msgctxt "action documentation"
+msgid "project_panel::OpenSvgPreview"
+msgstr "打开所选文件的 SVG 预览。"
+
 #. Pastes the previously cut or copied item.
 msgctxt "action documentation"
 msgid "project_panel::Paste"
@@ -4805,11 +4811,6 @@ msgctxt "action documentation"
 msgid "project_panel::UnfoldDirectory"
 msgstr "展开所选文件夹。"
 
-#. Moves to the next input field.
-msgctxt "action documentation"
-msgid "project_search::NextField"
-msgstr "移到下一个输入字段。"
-
 #. Open a text picker showing the current result in a modal.
 msgctxt "action documentation"
 msgid "project_search::OpenTextFinder"
@@ -4927,11 +4928,6 @@ msgstr "打开 REPL 会话面板。"
 msgctxt "action documentation"
 msgid "repl::Shutdown"
 msgstr "关闭当前内核。"
-
-#. Cycles through search modes.
-msgctxt "action documentation"
-msgid "search::CycleMode"
-msgstr "循环切换搜索模式。"
 
 #. Focuses on the search input field.
 msgctxt "action documentation"
@@ -5275,16 +5271,6 @@ msgctxt "action documentation"
 msgid "terminal::RunMacro"
 msgstr "选择一个已保存的宏，并在活动终端中运行。"
 
-#. Scrolls down by half a page.
-msgctxt "action documentation"
-msgid "terminal::ScrollHalfPageDown"
-msgstr "向下滚动半页。"
-
-#. Scrolls up by half a page.
-msgctxt "action documentation"
-msgid "terminal::ScrollHalfPageUp"
-msgstr "向上滚动半页。"
-
 #. Scrolls down by one line.
 msgctxt "action documentation"
 msgid "terminal::ScrollLineDown"
@@ -5314,11 +5300,6 @@ msgstr "滚动到终端缓冲区底部。"
 msgctxt "action documentation"
 msgid "terminal::ScrollToTop"
 msgstr "滚动到终端缓冲区顶部。"
-
-#. Searches for text in the terminal.
-msgctxt "action documentation"
-msgid "terminal::SearchTest"
-msgstr "在终端中搜索文本。"
 
 #. Selects all text in the terminal.
 msgctxt "action documentation"
@@ -5764,6 +5745,11 @@ msgctxt "action documentation"
 msgid "vim::HelixPaste"
 msgstr "将指定寄存器中的文本粘贴到光标位置。"
 
+#. Replace the selection with the contents of the default register (`R`).
+msgctxt "action documentation"
+msgid "vim::HelixReplaceWithYanked"
+msgstr "用默认寄存器的内容替换选区（`R`）。"
+
 #. Select entire line or multiple lines, extending downwards.
 msgctxt "action documentation"
 msgid "vim::HelixSelectLine"
@@ -5819,11 +5805,6 @@ msgstr "增加所选行的缩进。"
 msgctxt "action documentation"
 msgid "vim::IndentObj"
 msgstr "选择相同缩进级别的文本。"
-
-#. Selects inner text object.
-msgctxt "action documentation"
-msgid "vim::InnerObject"
-msgstr "选择内部文本对象。"
 
 #. Inserts text after the cursor.
 msgctxt "action documentation"
@@ -7009,11 +6990,6 @@ msgctxt "action documentation"
 msgid "workspace::Reload"
 msgstr "重新加载应用程序。"
 
-#. Reloads the active item.
-msgctxt "action documentation"
-msgid "workspace::ReloadActiveItem"
-msgstr "重新加载当前活动项。"
-
 #. Reopens the most recently dismissed picker in the current window.
 msgctxt "action documentation"
 msgid "workspace::ReopenLastPicker"
@@ -7220,11 +7196,6 @@ msgstr "将已安装的扩展信息复制到剪贴板以用于错误报告。"
 msgctxt "action documentation"
 msgid "zed::CopySystemSpecsIntoClipboard"
 msgstr "将系统规格信息复制到剪贴板以用于错误报告。"
-
-#. Opens the element inspector for debugging UI.
-msgctxt "action documentation"
-msgid "zed::DebugElements"
-msgstr "打开元素检查器以调试 UI。"
 
 #. Decreases the font size in the editor buffer.
 msgctxt "action documentation"
@@ -7451,11 +7422,6 @@ msgstr "将所有缩放级别（UI 和缓冲区字体大小，包括智能体面
 msgctxt "action documentation"
 msgid "zed::ResetBufferFontSize"
 msgstr "将缓冲区字体大小重置为默认值。"
-
-#. Resets the application database.
-msgctxt "action documentation"
-msgid "zed::ResetDatabase"
-msgstr "重置应用程序数据库。"
 
 #. Resets the UI font size to the default value.
 msgctxt "action documentation"

@@ -23,6 +23,10 @@ msgid "A capability for an extension."
 msgstr "扩展的权限。"
 
 msgctxt "settings schema"
+msgid "A custom Converse endpoint. When nonempty, Zed skips AWS model listing\nand offers models.dev profiles for the Region plus custom models.\nDoes not change the endpoint for Mantle models."
+msgstr "自定义 Converse 端点。不为空时，ForgeKairos 会跳过 AWS 模型列表，改为提供该区域的 models.dev 配置文件以及自定义模型。不会更改 Mantle 模型的端点。"
+
+msgctxt "settings schema"
 msgid "A custom Git hosting provider."
 msgstr "自定义 Git 托管提供商。"
 
@@ -101,6 +105,10 @@ msgstr "`ui_language` 的值。它使用自己的类型，以便设置界面可�
 msgctxt "settings schema"
 msgid "A vertical bar"
 msgstr "竖线"
+
+msgctxt "settings schema"
+msgid "ADR-F101: when the IDE looks for newer versions of the external agents\ninstalled from the ACP registry."
+msgstr "IDE 何时检查从 ACP 注册表安装的外部智能体是否有新版本。"
 
 msgctxt "settings schema"
 msgid "AI providers whose \"your input may be retained and used for training\"\nwarning the user has explicitly acknowledged. The settings UI refuses to\ntake an API key for, or sign in to, an external provider that is not\nlisted here.\n\nEntries are provider ids. Agent (LLM) providers use their own ids\n(`anthropic`, `openai`, `zed.dev`, ...);\nedit prediction providers are prefixed to keep the two surfaces\nindependent (`edit_prediction:copilot`, `edit_prediction:codestral`, ...).\n\nDefault: []"
@@ -503,6 +511,14 @@ msgid "Character counts at which to show wrap guides in the editor.\n\nDefault: 
 msgstr "在编辑器中显示换行参考线的字符数。\n\n默认值：[]"
 
 msgctxt "settings schema"
+msgid "Check once when the IDE starts, and ask before updating."
+msgstr "在 IDE 启动时检查一次，并在更新前征求同意。"
+
+msgctxt "settings schema"
+msgid "Check only when asked to (`agent: check for agent updates`)."
+msgstr "仅在要求时检查（`agent: check for agent updates`）。"
+
+msgctxt "settings schema"
 msgid "Close the window when there are no tabs"
 msgstr "没有标签页时关闭窗口"
 
@@ -775,6 +791,10 @@ msgid "Cursor shape for the visual mode.\n\nDefault: block"
 msgstr "可视模式的光标形状。\n\n默认值：block"
 
 msgctxt "settings schema"
+msgid "Custom Converse models. Names are sent exactly as written. Omitted\ncapabilities are inherited from discovery or the models.dev catalog when known."
+msgstr "自定义 Converse 模型。名称按原样发送。省略的功能会在已知时从发现结果或 models.dev 目录继承。"
+
+msgctxt "settings schema"
 msgid "Custom Model API URL to use for this model."
 msgstr "此模型使用的自定义模型 API URL。"
 
@@ -783,8 +803,8 @@ msgid "Custom instructions to include in the prompt when generating git commit m
 msgstr "生成 Git 提交消息时要包含在提示词中的自定义指令。在任何项目规则文件（例如 `.rules` 或 `AGENTS.md`）之外额外应用。"
 
 msgctxt "settings schema"
-msgid "Custom models served through the `bedrock-mantle` endpoint's\nOpenAI-compatible APIs, in addition to the built-in Mantle models\n(GPT-5.6 Sol, GPT-5.6 Terra, GPT-5.6 Luna, GPT-5.5, GPT-5.4, Grok 4.3)."
-msgstr "通过 `bedrock-mantle` 端点的 OpenAI 兼容 API 提供的自定义模型，作为内置 Mantle 模型（GPT-5.6 Sol、GPT-5.6 Terra、GPT-5.6 Luna、GPT-5.5、GPT-5.4、Grok 4.3）的补充。"
+msgid "Custom models served through the `bedrock-mantle` endpoint's\nOpenAI-compatible APIs. Zed does not include built-in Mantle models."
+msgstr "通过 `bedrock-mantle` 端点的 OpenAI 兼容 API 提供的自定义模型。ForgeKairos 不包含内置的 Mantle 模型。"
 
 msgctxt "settings schema"
 msgid "Custom rules for rendering LSP semantic tokens."
@@ -835,6 +855,10 @@ msgid "Default height in pixels when the browser panel is docked to the bottom.\
 msgstr "浏览器面板停靠在底部时的默认高度（像素）。\n\n默认值：320"
 
 msgctxt "settings schema"
+msgid "Default height of the debug panel in pixels when docked to the bottom.\n\nDefault: 300"
+msgstr "停靠在底部时调试面板的默认高度（像素）。\n\n默认值：300"
+
+msgctxt "settings schema"
 msgid "Default height when the terminal is docked to the bottom.\n\nDefault: 320"
 msgstr "终端停靠在底部时的默认高度。\n\n默认值：320"
 
@@ -877,6 +901,10 @@ msgstr "浏览器面板停靠在左侧或右侧时的默认宽度（像素）。
 msgctxt "settings schema"
 msgid "Default width of the call graph panel in pixels.\n\nDefault: 320"
 msgstr "调用图面板的默认宽度（像素）。\n\n默认值：320"
+
+msgctxt "settings schema"
+msgid "Default width of the debug panel in pixels when docked to the left or right.\n\nDefault: 300"
+msgstr "停靠在左侧或右侧时调试面板的默认宽度（像素）。\n\n默认值：300"
 
 msgctxt "settings schema"
 msgid "Default width of the panel in pixels.\n\nDefault: 240"
@@ -1219,8 +1247,8 @@ msgid "Enables or disables formatting with Prettier for a given language."
 msgstr "为指定语言启用或禁用 Prettier 格式化。"
 
 msgctxt "settings schema"
-msgid "Enterprise URI for Copilot.\n\nDefault: none"
-msgstr "Copilot 的 Enterprise URI。\n\n默认值：none"
+msgid "Enterprise URI shared by Copilot Chat and edit predictions.\n\nDefault: none"
+msgstr "Copilot Chat 和编辑预测共用的 Enterprise URI。\n\n默认值：none"
 
 msgctxt "settings schema"
 msgid "Exclude files matching these glob patterns from file scans, file searches,\nand the project file tree. Takes precedence over `file_scan_inclusions`.\n\nDefault:\n\n```json\n{\n  \"file_scan_exclusions\": [\n    \"**/.git\",\n    \"**/.svn\",\n    \"**/.hg\",\n    \"**/.jj\",\n    \"**/.sl\",\n    \"**/.repo\",\n    \"**/CVS\",\n    \"**/.DS_Store\",\n    \"**/Thumbs.db\",\n    \"**/.classpath\",\n    \"**/.settings\"\n  ]\n}\n```\n\nUse `\"...\"` to add patterns without repeating Zed's defaults. In project\nsettings, it extends the user or parent configuration value. Omit\n`\"...\"` to replace the inherited list.\n\n```json\n{\n  \"file_scan_exclusions\": [\"**/node_modules\", \"...\"]\n}\n```\n\nInherited patterns are inserted at `\"...\"`, and duplicates keep their first\noccurrence."
@@ -1253,6 +1281,10 @@ msgstr "文件差异设置。"
 msgctxt "settings schema"
 msgid "File name for a new log. Supports the placeholders `{date}`, `{time}`,\n`{title}`, `{host}` and `{pid}`.\n\nDefault: \"{date}_{time}_{title}.log\""
 msgstr "新日志的文件名。支持占位符 `{date}`、`{time}`、`{title}`、`{host}` 和 `{pid}`。\n\n默认值：\"{date}_{time}_{title}.log\""
+
+msgctxt "settings schema"
+msgid "Files are grouped by their last extension (case-insensitive) in ascending order,\nwith extensionless files, including dotfiles such as `.gitignore`, first.\nDotfiles with a further suffix, such as `.config.json`, keep that extension.\nWithin a group, names use the default natural sort."
+msgstr "文件按最后一个扩展名（不区分大小写）升序分组，没有扩展名的文件（包括 `.gitignore` 等点文件）排在最前。带有其他后缀的点文件（如 `.config.json`）保留该扩展名。组内名称使用默认的自然排序。"
 
 msgctxt "settings schema"
 msgid "Files larger than this many bytes are attached as an outline (their\nsymbols with line numbers) instead of their full content.\n\nDefault: 16384"
@@ -1427,6 +1459,10 @@ msgid "Hide only when typing"
 msgstr "仅在输入时隐藏"
 
 msgctxt "settings schema"
+msgid "Hide the commit message editor, leaving only the commit button row."
+msgstr "隐藏提交消息编辑器，仅保留提交按钮行。"
+
+msgctxt "settings schema"
 msgid "Hide the tab bar while the in-panel thread history is showing and the\npanel holds a single pane: the history lists the open tabs too, so the\nhorizontal row would say the same thing twice. Split the panel or close\nthe history and the tab bar comes back."
 msgstr "当面板内会话历史记录正在显示且面板只有一个窗格时隐藏标签页栏：历史记录中也列出了打开的标签页，因此水平的那一行会重复显示相同的内容。拆分面板或关闭历史记录后，标签页栏会重新出现。"
 
@@ -1485,6 +1521,10 @@ msgstr "新文件以及格式化和保存操作中如何处理换行符。\n\n- 
 msgctxt "settings schema"
 msgid "How long \"go to definition\" waits for the language server before it\nalso offers the index's name matches, in milliseconds, from 100 to\n10000.\n\nDefault: 1500"
 msgstr "“转到定义”在同时提供索引的名称匹配结果之前等待语言服务器的时间，单位为毫秒，范围 100 至 10000。\n\n默认值：1500"
+
+msgctxt "settings schema"
+msgid "How long to wait between automatic fetches, in seconds.\nOnly used when `enabled` is true. (min: 15)\n\nDefault: 60"
+msgstr "两次自动提取之间的等待时间（秒）。仅在 `enabled` 为 true 时使用。（最小值：15）\n\n默认值：60"
 
 msgctxt "settings schema"
 msgid "How many callers or callees of one function to list before a\n\"Show more\" row.\n\nDefault: 200"
@@ -1903,6 +1943,10 @@ msgid "Model to use for generating thread summaries. Defaults to default_model w
 msgstr "用于生成会话摘要的模型。未指定时默认使用 default_model。"
 
 msgctxt "settings schema"
+msgid "Model to use for subagents. Defaults to the parent thread's model and its\nthinking, effort, and speed settings when not specified. If the configured\nmodel is unavailable, the parent thread's model is used instead."
+msgstr "子智能体使用的模型。未指定时，使用父会话的模型及其思考、思考深度和速度设置。如果配置的模型不可用，则改用父会话的模型。"
+
+msgctxt "settings schema"
 msgid "Model to use for the inline assistant when streaming tools are enabled.\n\nDefault: true"
 msgstr "启用流式工具时内联助手使用的模型。\n\n默认值：true"
 
@@ -2031,6 +2075,10 @@ msgid "Opacity of the inactive panes. 0 means transparent, 1 means opaque.\n\nVa
 msgstr "非活动窗格的不透明度。0 表示透明，1 表示不透明。\n\n有效范围：0.0 至 1.0\n默认值：1.0"
 
 msgctxt "settings schema"
+msgid "Open a root-level README in a preview tab when opening a project with no open items.\nLeave the pane empty if no README is found."
+msgstr "打开没有已打开项的项目时，在预览标签页中打开根目录下的 README。如果找不到 README，则窗格保持为空。"
+
+msgctxt "settings schema"
 msgid "Open a single-file diff view."
 msgstr "打开单文件差异视图。"
 
@@ -2137,6 +2185,10 @@ msgstr "为需要带外客户端注册的授权服务器预先注册的 OAuth �
 msgctxt "settings schema"
 msgid "Prefer a single line generally, unless an overly long line is encountered."
 msgstr "通常保持单行，除非遇到过长的行。"
+
+msgctxt "settings schema"
+msgid "Prefer global inference profiles over geographic profiles. Defaults to\nfalse, but a model without a matching geographic profile still uses its\nglobal profile. Does not change pinned custom or application profiles."
+msgstr "优先使用全局推理配置文件，而非地理配置文件。默认为 false，但没有匹配地理配置文件的模型仍会使用其全局配置文件。不会更改已固定的自定义配置文件或应用程序配置文件。"
 
 msgctxt "settings schema"
 msgid "Preferred Conda manager to use when activating Conda environments.\n\nDefault: auto"
@@ -2351,12 +2403,20 @@ msgid "Settings for automatic agent context compaction, which summarizes\nearlie
 msgstr "智能体上下文自动压缩的设置，在上下文变得过大时汇总较早的消息，以释放模型上下文窗口中的空间。"
 
 msgctxt "settings schema"
+msgid "Settings for automatically fetching the default branch's remote and the current branch's upstream remote."
+msgstr "自动提取默认分支的远程和当前分支的上游远程的设置。"
+
+msgctxt "settings schema"
 msgid "Settings for automatically opening files."
 msgstr "自动打开文件的设置。"
 
 msgctxt "settings schema"
 msgid "Settings for configuring REPL display and behavior."
 msgstr "配置 REPL 显示和行为的设置。"
+
+msgctxt "settings schema"
+msgid "Settings for configuring the tab switcher behaviour."
+msgstr "标签页切换器的行为设置。"
 
 msgctxt "settings schema"
 msgid "Settings for configuring the which-key popup behaviour."
@@ -2549,6 +2609,10 @@ msgstr "仅显示以下诊断级别：信息、警告、错误。"
 msgctxt "settings schema"
 msgid "Show only the following diagnostic levels: warning, error."
 msgstr "仅显示以下诊断级别：警告、错误。"
+
+msgctxt "settings schema"
+msgid "Show the commit message editor."
+msgstr "显示提交消息编辑器。"
 
 msgctxt "settings schema"
 msgid "Show the launchpad with recent projects (no tabs)."
@@ -3055,8 +3119,8 @@ msgid "The granularity of one 'step' in the stepping requests `next`, `stepIn`, 
 msgstr "步进请求 `next`、`stepIn`、`stepOut` 和 `stepBack` 中一次“步进”的粒度。"
 
 msgctxt "settings schema"
-msgid "The guardrail identifier (ARN or ID) to apply to Bedrock API requests."
-msgstr "应用于 Bedrock API 请求的护栏标识符（ARN 或 ID）。"
+msgid "The guardrail identifier (ARN or ID) to apply to Converse inference requests."
+msgstr "应用于 Converse 推理请求的护栏标识符（ARN 或 ID）。"
 
 msgctxt "settings schema"
 msgid "The guardrail version to use. Defaults to \"DRAFT\" if not specified."
@@ -3179,10 +3243,6 @@ msgid "The model name in the Ollama API (e.g. \"llama3.2:latest\")"
 msgstr "Ollama API 中的模型名称（例如 \"llama3.2:latest\"）"
 
 msgctxt "settings schema"
-msgid "The model to use for subagents spawned via the `spawn_agent` tool. Defaults to the parent agent's model when not specified."
-msgstr "通过 `spawn_agent` 工具生成的子智能体要使用的模型。未指定时默认使用父智能体的模型。"
-
-msgctxt "settings schema"
 msgid "The model's context window size."
 msgstr "模型的上下文窗口大小。"
 
@@ -3225,6 +3285,10 @@ msgstr "智能体面板中智能体回复所用的字体名称。未设置时回
 msgctxt "settings schema"
 msgid "The name of a font to use for code (code blocks and inline code) in the\nmarkdown preview. Falls back to the buffer font if unset."
 msgstr "Markdown 预览中代码（代码块和行内代码）所用字体的名称。未设置时回退到缓冲区字体。"
+
+msgctxt "settings schema"
+msgid "The name of a font to use for rendering Mermaid diagrams in the agent\npanel and markdown preview. Falls back to the UI font if unset."
+msgstr "在智能体面板和 Markdown 预览中渲染 Mermaid 图表时使用的字体名称。未设置时回退到 UI 字体。"
 
 msgctxt "settings schema"
 msgid "The name of a font to use for rendering in text buffers."
@@ -3447,8 +3511,8 @@ msgid "The topic whose entries to show first, such as \"merge_request\". Without
 msgstr "优先显示其条目的主题，例如 \"merge_request\"。未设置时使用常规顺序。"
 
 msgctxt "settings schema"
-msgid "The type of the provider.\n\nMust be one of `github`, `gitlab`, `bitbucket`, `gitea`, `forgejo`, `sourcehut`, or `tangled`."
-msgstr "提供商的类型。\n\n必须是 `github`、`gitlab`、`bitbucket`、`gitea`、`forgejo`、`sourcehut` 或 `tangled` 之一。"
+msgid "The type of the provider.\n\nMust be one of `github`, `gitlab`, `bitbucket`, `gitea`, `forgejo`, `gerrit`, `sourcehut`, `tangled`, or `gitiles`."
+msgstr "提供商的类型。\n\n必须是 `github`、`gitlab`、`bitbucket`、`gitea`、`forgejo`、`gerrit`、`sourcehut`、`tangled` 或 `gitiles` 之一。"
 
 msgctxt "settings schema"
 msgid "The unit to use for displaying image file sizes.\n\nDefault: \"binary\""
@@ -3461,6 +3525,10 @@ msgstr "`host` 上与该令牌对应的用户名。"
 msgctxt "settings schema"
 msgid "The value to pass to the CLI's `--effort`, such as `low`, `medium` or `high`. Without it, the CLI uses its default."
 msgstr "传递给 CLI 的 `--effort` 的值，例如 `low`、`medium` 或 `high`。未设置时，CLI 使用其默认值。"
+
+msgctxt "settings schema"
+msgid "The weight of headings (H1 through H6) in the markdown preview, in CSS\nunits from 100 to 900. Also applies to rendered Markdown cells in\nnotebooks, which share the preview typography.\n\nDefault: 600"
+msgstr "Markdown 预览中标题（H1 至 H6）的字重，以 100 到 900 的 CSS 单位表示。也适用于笔记本中已渲染的 Markdown 单元格，它们与预览共用排版。\n\n默认值：600"
 
 msgctxt "settings schema"
 msgid "The weight of the UI font in CSS units from 100 to 900."
@@ -3791,8 +3859,8 @@ msgid "What to show for directories in the project panel.\n\nDefault: icon"
 msgstr "项目面板中目录显示的内容。\n\n默认值：icon"
 
 msgctxt "settings schema"
-msgid "What to show when opening a new window.\nValues: empty_tab, launchpad\nDefault: launchpad"
-msgstr "打开新窗口时显示的内容。\n值：empty_tab, launchpad\n默认值：launchpad"
+msgid "What to show when opening a new window.\nValues: empty_tab, launchpad, readme\nDefault: launchpad"
+msgstr "打开新窗口时显示的内容。\n值：empty_tab, launchpad, readme\n默认值：launchpad"
 
 msgctxt "settings schema"
 msgid "What working directory to use when launching the terminal\n\nDefault: current_project_directory"
@@ -3805,6 +3873,10 @@ msgstr "启用后，在 Vim 普通模式下显示编辑预测。默认情况下�
 msgctxt "settings schema"
 msgid "When enabled, the `:substitute` command replaces all matches in a line\nby default. The 'g' flag then toggles this behavior.,"
 msgstr "启用后，`:substitute` 命令默认替换一行中的所有匹配项。此时 'g' 标志会切换此行为。"
+
+msgctxt "settings schema"
+msgid "When false, files are not shown while cycling through the tab switcher.\nOnly the confirmed file (when the modifier key is released) is shown and\nrecorded in the MRU history.\n\nDefault: true"
+msgstr "为 false 时，在标签页切换器中循环切换时不显示文件。只有确认的文件（松开修饰键时）才会显示并记录到最近使用历史中。\n\n默认值：true"
 
 msgctxt "settings schema"
 msgid "When false, forcefully disables the horizontal scrollbar. Otherwise, obey other settings.\n\nDefault: true"
@@ -3837,6 +3909,10 @@ msgstr "何时自动保存已编辑的缓冲区。\n\n默认值：off"
 msgctxt "settings schema"
 msgid "When to index the worktree's C and C++ files.\n\nDefault: auto"
 msgstr "何时索引工作树中的 C 和 C++ 文件。\n\n默认值：auto"
+
+msgctxt "settings schema"
+msgid "When to look for newer versions of the external agents installed from\nthe ACP registry. An agent always starts the version that is installed;\na newer one is only installed after you agree to it.\n\nDefault: on_startup"
+msgstr "何时检查从 ACP 注册表安装的外部智能体是否有新版本。智能体始终启动已安装的版本；新版本只有在你同意后才会安装。\n\n默认值：on_startup"
 
 msgctxt "settings schema"
 msgid "When to play a sound when the agent has either completed its response, or needs user input.\n\nDefault: never"
@@ -4095,8 +4171,8 @@ msgid "Whether or not to keep the tab bar buttons on panes that are not active.\
 msgstr "是否在非活动窗格上保留标签页栏按钮。禁用时，只有获得焦点的窗格显示这些按钮，因此拆分后其他窗格将没有新建 / 拆分 / 缩放按钮。\n\n默认值：true"
 
 msgctxt "settings schema"
-msgid "Whether or not to perform a buffer format before saving.\n\nDefault: on"
-msgstr "保存前是否对缓冲区执行格式化。\n\n默认值：on"
+msgid "Whether or not to perform a buffer format before saving.\n\nDefault: off"
+msgstr "保存前是否对缓冲区执行格式化。\n\n默认值：off"
 
 msgctxt "settings schema"
 msgid "Whether or not to prompt the user to confirm before closing the application.\n\nDefault: false"
@@ -4213,6 +4289,10 @@ msgstr "即使上次关闭了其停靠栏，是否也在启动时打开浏览器
 msgctxt "settings schema"
 msgid "Whether the built-in browser goes through the egress allowlist proxy.\n\nThe browser is human-driven, so like the terminal it is outside egress\ncontrol by default.\n\nDefault: false"
 msgstr "内置浏览器是否通过外部通信允许列表的代理。\n\n浏览器由人工操作，因此与终端一样，默认不受外部通信管控。\n\n默认值：false"
+
+msgctxt "settings schema"
+msgid "Whether the commit message editor is shown in the Git panel by default.\n\nDefault: expanded"
+msgstr "是否默认在 Git 面板中显示提交消息编辑器。\n\n默认值：expanded"
 
 msgctxt "settings schema"
 msgid "Whether the context server is enabled."
@@ -4369,6 +4449,10 @@ msgstr "是否根据未命名缓冲区的内容自动检测其语言。通过语
 msgctxt "settings schema"
 msgid "Whether to automatically discover models served by the llama.cpp server.\nDefaults to true."
 msgstr "是否自动发现 llama.cpp 服务器提供的模型。默认为 true。"
+
+msgctxt "settings schema"
+msgid "Whether to automatically fetch in the background.\n\nDefault: false"
+msgstr "是否在后台自动提取。\n\n默认值：false"
 
 msgctxt "settings schema"
 msgid "Whether to automatically generate a title for Zed Agent threads using the\nsummary model. When disabled, titles are only created when manually\nrequested (e.g. via the thread's \"Regenerate Thread Title\" action).\n\nDefault: true"
@@ -4683,6 +4767,10 @@ msgid "Whether to reduce non-essential motion in the UI, such as loading\nspinne
 msgstr "是否通过以静态方式渲染来减少 UI 中非必要的动效，例如加载旋转图标和闪烁的标签。\n\n默认值：off"
 
 msgctxt "settings schema"
+msgid "Whether to render windows using the Display P3 color space (macOS only).\n\nDefault: false"
+msgstr "是否使用 Display P3 色彩空间渲染窗口（仅限 macOS）。\n\n默认值：false"
+
+msgctxt "settings schema"
 msgid "Whether to resize all the panels in a dock when resizing the dock.\n\nDefault: [\"left\"]"
 msgstr "调整停靠栏大小时，是否同时调整停靠栏中所有面板的大小。\n\n默认值：[\"left\"]"
 
@@ -4923,6 +5011,10 @@ msgid "Whether to show the debug button in the status bar.\n\nDefault: true"
 msgstr "是否在状态栏中显示调试按钮。\n\n默认值：true"
 
 msgctxt "settings schema"
+msgid "Whether to show the edit prediction button in the status bar.\n\nDefault: true"
+msgstr "是否在状态栏中显示编辑预测按钮。\n\n默认值：true"
+
+msgctxt "settings schema"
 msgid "Whether to show the file icon for a tab.\n\nDefault: false"
 msgstr "是否为标签页显示文件图标。\n\n默认值：false"
 
@@ -5041,6 +5133,10 @@ msgstr "当上一行是注释时，是否以注释开始新行。\n\n默认值�
 msgctxt "settings schema"
 msgid "Whether to stick parent directories at top of the project panel.\n\nDefault: true"
 msgstr "是否将父目录固定在项目面板顶部。\n\n默认值：true"
+
+msgctxt "settings schema"
+msgid "Whether to suggest installing extensions based on the files you open.\n\nDefault: true"
+msgstr "是否根据你打开的文件推荐安装扩展。\n\n默认值：true"
 
 msgctxt "settings schema"
 msgid "Whether to tell a connected Claude Code CLI which file is open when\nnothing is selected (the CLI shows it as \"In <file>\" and attaches the\nfile to the next message). When off, only a selection of one or more\nlines is sent.\n\nDefault: true"

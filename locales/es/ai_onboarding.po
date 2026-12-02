@@ -8,8 +8,8 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "$10 of tokens in Zed agent"
-msgstr "$10 en tokens en el agente de Zed"
+msgid "$10/month in GPT Luna credits"
+msgstr "$10 al mes en créditos de GPT Luna"
 
 msgid "$5 of GPT Luna"
 msgstr "$5 en GPT Luna"

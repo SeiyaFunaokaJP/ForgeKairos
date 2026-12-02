@@ -32,6 +32,9 @@ msgstr "關閉終端機"
 msgid "Close Worktree"
 msgstr "關閉工作樹"
 
+msgid "Create New Worktree in {}…"
+msgstr "在 {} 中建立新工作樹…"
+
 msgid "Create New Worktree…"
 msgstr "建立新工作樹…"
 
@@ -130,6 +133,9 @@ msgstr "開始新的代理會話"
 
 msgid "Stop Generation"
 msgstr "停止產生"
+
+msgid "Switch Worktree…"
+msgstr "切換工作樹…"
 
 msgid "Thread started outside the sandbox"
 msgstr "在沙箱外開始的會話"

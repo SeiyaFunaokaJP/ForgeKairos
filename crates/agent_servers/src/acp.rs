@@ -31,7 +31,7 @@ use agent_settings::{AgentSettings, McpSelection, SandboxPermissions};
 use anyhow::anyhow;
 use async_channel;
 use collections::{HashMap, HashSet};
-#[cfg(any(test, target_os = "windows"))]
+#[cfg(any(test, feature = "test-support", target_os = "windows"))]
 use futures::StreamExt as _;
 use futures::channel::mpsc;
 use futures::future::Shared;

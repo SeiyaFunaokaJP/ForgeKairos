@@ -3019,6 +3019,9 @@ msgstr "이 프로젝트에 대한 쓰기 권한이 없습니다"
 msgid "You must resolve conflicts before committing"
 msgstr "커밋하기 전에 충돌을 해결해야 합니다"
 
+msgid "Your saved model is unavailable. Choose another model in the Agent panel."
+msgstr "저장된 모델을 사용할 수 없습니다. 에이전트 패널에서 다른 모델을 선택하세요."
+
 msgid "and {left_out} more"
 msgstr "외 {left_out}개"
 

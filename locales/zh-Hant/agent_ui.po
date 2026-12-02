@@ -170,6 +170,9 @@ msgstr "代理變更遭拒"
 msgid "Agent Diff"
 msgstr "代理差異"
 
+msgid "Agent Options"
+msgstr "代理選項"
+
 msgid "Agent Panel"
 msgstr "代理面板"
 
@@ -390,6 +393,9 @@ msgstr "變更思考深度"
 msgid "Change Tool Permissions"
 msgstr "變更工具權限"
 
+msgid "Changes to the model, profile and other options in this thread aren't saved as your defaults."
+msgstr "在此會話中對模型、設定檔和其他選項所做的變更不會儲存為您的預設值。"
+
 msgid "Changes will be discarded"
 msgstr "變更將被捨棄"
 
@@ -597,6 +603,9 @@ msgstr "費用"
 msgid "Could not authenticate with {provider}."
 msgstr "無法向 {provider} 進行驗證。"
 
+msgid "Could not change agent option: {error}"
+msgstr "無法變更代理選項：{error}"
+
 msgid "Could not check for agent updates: {error}"
 msgstr "無法檢查代理的更新：{error}"
 
@@ -723,6 +732,9 @@ msgstr "剪下"
 msgid "Cycle Favorite Models"
 msgstr "循環切換最愛模型"
 
+msgid "Cycle Response Speed"
+msgstr "循環切換回應速度"
+
 msgid "Cycle Thinking Effort"
 msgstr "循環切換思考深度"
 
@@ -737,6 +749,9 @@ msgstr "拒絕"
 
 msgid "Declined"
 msgstr "已拒絕"
+
+msgid "Default Speed and Usage"
+msgstr "預設速度與用量"
 
 msgid "Defined in your settings:"
 msgstr "設定中定義："
@@ -767,6 +782,9 @@ msgstr "停用全螢幕"
 
 msgid "Disable Thinking Mode"
 msgstr "停用思考模式"
+
+msgid "Disable {name}"
+msgstr "停用 {name}"
 
 msgid "Disabled in Restricted Mode"
 msgstr "在受限模式中停用"
@@ -868,6 +886,9 @@ msgstr "啟用思考模式"
 msgid "Enable and Don't Show Again"
 msgstr "啟用並不要再顯示"
 
+msgid "Enable {name}"
+msgstr "啟用 {name}"
+
 msgid "Ensure skill descriptions are at most {MAX_SKILL_DESCRIPTION_LEN} characters; longer ones may consume more model-context tokens."
 msgstr "確保技能描述不超過 {MAX_SKILL_DESCRIPTION_LEN} 個字元；較長的描述可能會消耗更多模型上下文 Token。"
 
@@ -948,6 +969,12 @@ msgstr "無法載入代理登錄庫。請檢查連線後再試一次。"
 
 msgid "Failed to parse thread data from clipboard"
 msgstr "無法從剪貼簿解析會話資料"
+
+msgid "Faster Responses  •  Higher Usage"
+msgstr "回應更快  •  用量更高"
+
+msgid "Fastest Responses  •  Highest Usage"
+msgstr "回應最快  •  用量最高"
 
 msgid "Favorite"
 msgstr "加入最愛"
@@ -1341,6 +1368,9 @@ msgstr "尚未為 {provider} 設定認證資訊。"
 msgid "No external agents available."
 msgstr "沒有可用的外部代理。"
 
+msgid "No global rules yet. Create {} on this machine to add them."
+msgstr "尚無全域規則。若要新增，請在本機上建立 {}。"
+
 msgid "No installed agents match your search."
 msgstr "沒有符合搜尋條件的已安裝代理。"
 
@@ -1686,6 +1716,18 @@ msgstr "要求停止（活動未確認）"
 msgid "Required"
 msgstr "必填"
 
+msgid "Reset to Defaults"
+msgstr "重設為預設值"
+
+msgid "Response Speed: Fast"
+msgstr "回應速度：快速"
+
+msgid "Response Speed: Standard"
+msgstr "回應速度：標準"
+
+msgid "Response Speed: Ultrafast"
+msgstr "回應速度：極速"
+
 msgid "Restart Generation"
 msgstr "重新開始產生"
 
@@ -1787,6 +1829,9 @@ msgstr "沙箱"
 
 msgid "Save"
 msgstr "儲存"
+
+msgid "Save as Default"
+msgstr "儲存為預設值"
 
 msgid "Saving…"
 msgstr "正在儲存…"
@@ -1920,6 +1965,9 @@ msgstr "技能未納入模型目錄"
 msgid "Skills"
 msgstr "技能"
 
+msgid "Some messages were not confirmed. The agent may already have acted on them. Zed has not sent them again."
+msgstr "部分訊息未獲確認。代理可能已經處理了這些訊息。ForgeKairos 未重新傳送這些訊息。"
+
 msgid "Some tools are disabled because this project isn't trusted"
 msgstr "由於此專案不受信任，部分工具已停用"
 
@@ -2006,6 +2054,9 @@ msgstr "子代理輸出"
 
 msgid "Subagent Status Unknown"
 msgstr "子代理狀態不明"
+
+msgid "Subagent idle; outcome unknown"
+msgstr "子代理閒置；結果不明"
 
 msgid "Subagent: {title} ({session_id})"
 msgstr "子代理：{title}（{session_id}）"
@@ -2121,6 +2172,9 @@ msgstr "代理無法使用 `getDiagnostics`，因此看不到編輯器所顯示�
 msgid "The agent finished responding, but work it started keeps running in the background, such as a dev server or a scheduled task."
 msgstr "代理已完成回應，但它啟動的工作（例如開發伺服器或排程工作）仍在背景執行。"
 
+msgid "The agent may already have acted on this message. Sending it again could run the same work twice."
+msgstr "代理可能已經處理了此訊息。再次傳送可能會讓同一項工作執行兩次。"
+
 msgid "The agent starts when you send your first message. Pick its sandbox and network first: they stay as they are for this thread once it starts."
 msgstr "傳送第一則訊息時代理才會啟動。請先選擇它的沙箱與網路：啟動後，此會話中會維持不變。"
 
@@ -2147,9 +2201,6 @@ msgstr "代理的網路存取需要將主機加入允許清單"
 
 msgid "The connection to {provider}'s API was interrupted. Zed will retry automatically. If the problem persists, check your network connection."
 msgstr "與 {provider} 的 API 連線已中斷。ForgeKairos 會自動重試。問題持續發生時，請檢查網路連線。"
-
-msgid "The connection was lost before the agent confirmed this message."
-msgstr "在代理確認此訊息之前，連線已中斷。"
 
 msgid "The conversation was rewound, but the message became read-only and was not resent."
 msgstr "對話已倒回，但訊息已變成唯讀，因此未重新傳送。"
@@ -2430,6 +2481,9 @@ msgstr "會話已達到 Token 上限"
 
 msgid "Thread reaching the token limit soon"
 msgstr "會話即將達到 Token 上限"
+
+msgid "Thread-Only Mode"
+msgstr "會話專屬模式"
 
 msgid "Threads"
 msgstr "會話"
@@ -2771,6 +2825,12 @@ msgstr "{minutes} 分鐘前"
 msgid "{name} {installed} → {available}"
 msgstr "{name} {installed} → {available}"
 
+msgid "{name}: Off"
+msgstr "{name}：關閉"
+
+msgid "{name}: On"
+msgstr "{name}：開啟"
+
 msgid "{notice}. Starts `{program}` on this PC in the project folder."
 msgstr "{notice}。在專案資料夾中啟動這台電腦上的 `{program}`。"
 
@@ -2976,6 +3036,22 @@ msgstr "預設"
 msgctxt "permission pattern menu"
 msgid "Always for `{}` commands"
 msgstr "一律允許 `{}` 命令"
+
+msgctxt "response speed"
+msgid "Fast"
+msgstr "快速"
+
+msgctxt "response speed"
+msgid "Speed"
+msgstr "速度"
+
+msgctxt "response speed"
+msgid "Standard"
+msgstr "標準"
+
+msgctxt "response speed"
+msgid "Ultrafast"
+msgstr "極速"
 
 msgctxt "sandbox path"
 msgid "Source"

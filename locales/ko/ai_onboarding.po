@@ -8,8 +8,8 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-msgid "$10 of tokens in Zed agent"
-msgstr "Zed 에이전트의 $10 상당 토큰"
+msgid "$10/month in GPT Luna credits"
+msgstr "매월 $10 상당의 GPT Luna 크레딧"
 
 msgid "$5 of GPT Luna"
 msgstr "$5 상당의 GPT Luna"

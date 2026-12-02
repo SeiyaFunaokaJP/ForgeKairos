@@ -23,6 +23,10 @@ msgid "A capability for an extension."
 msgstr "Eine Berechtigung für eine Erweiterung."
 
 msgctxt "settings schema"
+msgid "A custom Converse endpoint. When nonempty, Zed skips AWS model listing\nand offers models.dev profiles for the Region plus custom models.\nDoes not change the endpoint for Mantle models."
+msgstr "Ein benutzerdefinierter Converse-Endpunkt. Wenn er nicht leer ist, überspringt ForgeKairos die Modellauflistung über AWS und bietet die models.dev-Profile für die Region sowie benutzerdefinierte Modelle an. Der Endpunkt für Mantle-Modelle bleibt unverändert."
+
+msgctxt "settings schema"
 msgid "A custom Git hosting provider."
 msgstr "Ein benutzerdefinierter Git-Hostinganbieter."
 
@@ -101,6 +105,10 @@ msgstr "Ein Wert von `ui_language`, als eigener Typ, damit die Einstellungsoberf
 msgctxt "settings schema"
 msgid "A vertical bar"
 msgstr "Ein senkrechter Strich"
+
+msgctxt "settings schema"
+msgid "ADR-F101: when the IDE looks for newer versions of the external agents\ninstalled from the ACP registry."
+msgstr "Legt fest, wann die IDE nach neueren Versionen der aus der ACP-Registry installierten externen Agenten sucht."
 
 msgctxt "settings schema"
 msgid "AI providers whose \"your input may be retained and used for training\"\nwarning the user has explicitly acknowledged. The settings UI refuses to\ntake an API key for, or sign in to, an external provider that is not\nlisted here.\n\nEntries are provider ids. Agent (LLM) providers use their own ids\n(`anthropic`, `openai`, `zed.dev`, ...);\nedit prediction providers are prefixed to keep the two surfaces\nindependent (`edit_prediction:copilot`, `edit_prediction:codestral`, ...).\n\nDefault: []"
@@ -503,6 +511,14 @@ msgid "Character counts at which to show wrap guides in the editor.\n\nDefault: 
 msgstr "Zeichenanzahlen, bei denen im Editor Umbruchführungslinien angezeigt werden.\n\nStandard: []"
 
 msgctxt "settings schema"
+msgid "Check once when the IDE starts, and ask before updating."
+msgstr "Einmal beim Start der IDE suchen und vor dem Aktualisieren nachfragen."
+
+msgctxt "settings schema"
+msgid "Check only when asked to (`agent: check for agent updates`)."
+msgstr "Nur auf Anforderung suchen (`agent: check for agent updates`)."
+
+msgctxt "settings schema"
 msgid "Close the window when there are no tabs"
 msgstr "Fenster schließen, wenn keine Tabs vorhanden sind"
 
@@ -775,6 +791,10 @@ msgid "Cursor shape for the visual mode.\n\nDefault: block"
 msgstr "Cursorform für den visuellen Modus.\n\nStandard: block"
 
 msgctxt "settings schema"
+msgid "Custom Converse models. Names are sent exactly as written. Omitted\ncapabilities are inherited from discovery or the models.dev catalog when known."
+msgstr "Benutzerdefinierte Converse-Modelle. Namen werden genau wie angegeben gesendet. Ausgelassene Fähigkeiten werden, sofern bekannt, aus der Erkennung oder dem models.dev-Katalog übernommen."
+
+msgctxt "settings schema"
 msgid "Custom Model API URL to use for this model."
 msgstr "Benutzerdefinierte Modell-API-URL für dieses Modell."
 
@@ -783,8 +803,8 @@ msgid "Custom instructions to include in the prompt when generating git commit m
 msgstr "Benutzerdefinierte Anweisungen, die beim Generieren von Git-Commit-Nachrichten in den Prompt aufgenommen werden.\nWerden zusätzlich zu Projektregeldateien (etwa `.rules` oder `AGENTS.md`) angewendet."
 
 msgctxt "settings schema"
-msgid "Custom models served through the `bedrock-mantle` endpoint's\nOpenAI-compatible APIs, in addition to the built-in Mantle models\n(GPT-5.6 Sol, GPT-5.6 Terra, GPT-5.6 Luna, GPT-5.5, GPT-5.4, Grok 4.3)."
-msgstr "Benutzerdefinierte Modelle, die über die OpenAI-kompatiblen APIs des Endpunkts `bedrock-mantle` bereitgestellt werden, zusätzlich zu den integrierten Mantle-Modellen\n(GPT-5.6 Sol, GPT-5.6 Terra, GPT-5.6 Luna, GPT-5.5, GPT-5.4, Grok 4.3)."
+msgid "Custom models served through the `bedrock-mantle` endpoint's\nOpenAI-compatible APIs. Zed does not include built-in Mantle models."
+msgstr "Benutzerdefinierte Modelle, die über die OpenAI-kompatiblen APIs des Endpunkts `bedrock-mantle` bereitgestellt werden. ForgeKairos enthält keine integrierten Mantle-Modelle."
 
 msgctxt "settings schema"
 msgid "Custom rules for rendering LSP semantic tokens."
@@ -835,6 +855,10 @@ msgid "Default height in pixels when the browser panel is docked to the bottom.\
 msgstr "Standardhöhe in Pixeln, wenn das Browser-Panel unten angedockt ist.\n\nStandard: 320"
 
 msgctxt "settings schema"
+msgid "Default height of the debug panel in pixels when docked to the bottom.\n\nDefault: 300"
+msgstr "Standardhöhe des Debug-Panels in Pixeln, wenn es unten angedockt ist.\n\nStandard: 300"
+
+msgctxt "settings schema"
 msgid "Default height when the terminal is docked to the bottom.\n\nDefault: 320"
 msgstr "Standardhöhe, wenn das Terminal unten angedockt ist.\n\nStandard: 320"
 
@@ -877,6 +901,10 @@ msgstr "Standardbreite in Pixeln, wenn das Browser-Panel links oder rechts anged
 msgctxt "settings schema"
 msgid "Default width of the call graph panel in pixels.\n\nDefault: 320"
 msgstr "Standardbreite des Aufrufgraph-Panels in Pixeln.\n\nStandard: 320"
+
+msgctxt "settings schema"
+msgid "Default width of the debug panel in pixels when docked to the left or right.\n\nDefault: 300"
+msgstr "Standardbreite des Debug-Panels in Pixeln, wenn es links oder rechts angedockt ist.\n\nStandard: 300"
 
 msgctxt "settings schema"
 msgid "Default width of the panel in pixels.\n\nDefault: 240"
@@ -1219,8 +1247,8 @@ msgid "Enables or disables formatting with Prettier for a given language."
 msgstr "Aktiviert oder deaktiviert die Formatierung mit Prettier für eine bestimmte Sprache."
 
 msgctxt "settings schema"
-msgid "Enterprise URI for Copilot.\n\nDefault: none"
-msgstr "Enterprise-URI für Copilot.\n\nStandard: none"
+msgid "Enterprise URI shared by Copilot Chat and edit predictions.\n\nDefault: none"
+msgstr "Enterprise-URI, die von Copilot Chat und den Bearbeitungsvorhersagen gemeinsam verwendet wird.\n\nStandard: none"
 
 msgctxt "settings schema"
 msgid "Exclude files matching these glob patterns from file scans, file searches,\nand the project file tree. Takes precedence over `file_scan_inclusions`.\n\nDefault:\n\n```json\n{\n  \"file_scan_exclusions\": [\n    \"**/.git\",\n    \"**/.svn\",\n    \"**/.hg\",\n    \"**/.jj\",\n    \"**/.sl\",\n    \"**/.repo\",\n    \"**/CVS\",\n    \"**/.DS_Store\",\n    \"**/Thumbs.db\",\n    \"**/.classpath\",\n    \"**/.settings\"\n  ]\n}\n```\n\nUse `\"...\"` to add patterns without repeating Zed's defaults. In project\nsettings, it extends the user or parent configuration value. Omit\n`\"...\"` to replace the inherited list.\n\n```json\n{\n  \"file_scan_exclusions\": [\"**/node_modules\", \"...\"]\n}\n```\n\nInherited patterns are inserted at `\"...\"`, and duplicates keep their first\noccurrence."
@@ -1253,6 +1281,10 @@ msgstr "Datei-Diff-Einstellungen."
 msgctxt "settings schema"
 msgid "File name for a new log. Supports the placeholders `{date}`, `{time}`,\n`{title}`, `{host}` and `{pid}`.\n\nDefault: \"{date}_{time}_{title}.log\""
 msgstr "Dateiname für ein neues Protokoll. Unterstützt die Platzhalter `{date}`, `{time}`, `{title}`, `{host}` und `{pid}`.\n\nStandard: \"{date}_{time}_{title}.log\""
+
+msgctxt "settings schema"
+msgid "Files are grouped by their last extension (case-insensitive) in ascending order,\nwith extensionless files, including dotfiles such as `.gitignore`, first.\nDotfiles with a further suffix, such as `.config.json`, keep that extension.\nWithin a group, names use the default natural sort."
+msgstr "Dateien werden nach ihrer letzten Erweiterung (ohne Beachtung der Groß-/Kleinschreibung) aufsteigend gruppiert; Dateien ohne Erweiterung, einschließlich Punktdateien wie `.gitignore`, stehen zuerst. Punktdateien mit einem weiteren Suffix wie `.config.json` behalten diese Erweiterung. Innerhalb einer Gruppe werden die Namen natürlich sortiert (Standard)."
 
 msgctxt "settings schema"
 msgid "Files larger than this many bytes are attached as an outline (their\nsymbols with line numbers) instead of their full content.\n\nDefault: 16384"
@@ -1427,6 +1459,10 @@ msgid "Hide only when typing"
 msgstr "Nur beim Tippen ausblenden"
 
 msgctxt "settings schema"
+msgid "Hide the commit message editor, leaving only the commit button row."
+msgstr "Den Commit-Nachrichten-Editor ausblenden, sodass nur die Zeile mit der Commit-Schaltfläche bleibt."
+
+msgctxt "settings schema"
 msgid "Hide the tab bar while the in-panel thread history is showing and the\npanel holds a single pane: the history lists the open tabs too, so the\nhorizontal row would say the same thing twice. Split the panel or close\nthe history and the tab bar comes back."
 msgstr "Blendet die Tab-Leiste aus, solange der Thread-Verlauf im Panel angezeigt wird und das Panel nur einen Bereich enthält: Der Verlauf listet die geöffneten Tabs ebenfalls auf, sodass die horizontale Reihe dasselbe doppelt zeigen würde. Wenn Sie das Panel teilen oder den Verlauf schließen, erscheint die Tab-Leiste wieder."
 
@@ -1485,6 +1521,10 @@ msgstr "Wie Zeilenenden bei neuen Dateien sowie beim Formatieren und Speichern b
 msgctxt "settings schema"
 msgid "How long \"go to definition\" waits for the language server before it\nalso offers the index's name matches, in milliseconds, from 100 to\n10000.\n\nDefault: 1500"
 msgstr "Wie lange „Zur Definition wechseln“ auf den Sprachserver wartet, bevor auch die Namensübereinstimmungen des Index angeboten werden, in Millisekunden, von 100 bis 10000.\n\nStandard: 1500"
+
+msgctxt "settings schema"
+msgid "How long to wait between automatic fetches, in seconds.\nOnly used when `enabled` is true. (min: 15)\n\nDefault: 60"
+msgstr "Wartezeit zwischen automatischen Fetches in Sekunden. Wird nur verwendet, wenn `enabled` true ist. (Minimum: 15)\n\nStandard: 60"
 
 msgctxt "settings schema"
 msgid "How many callers or callees of one function to list before a\n\"Show more\" row.\n\nDefault: 200"
@@ -1903,6 +1943,10 @@ msgid "Model to use for generating thread summaries. Defaults to default_model w
 msgstr "Modell, das zum Generieren von Thread-Zusammenfassungen verwendet wird. Verwendet standardmäßig default_model, wenn nichts angegeben ist."
 
 msgctxt "settings schema"
+msgid "Model to use for subagents. Defaults to the parent thread's model and its\nthinking, effort, and speed settings when not specified. If the configured\nmodel is unavailable, the parent thread's model is used instead."
+msgstr "Modell für Unteragenten. Ohne Angabe werden das Modell des übergeordneten Threads und dessen Einstellungen für Denken, Denkaufwand und Geschwindigkeit verwendet. Ist das konfigurierte Modell nicht verfügbar, wird stattdessen das Modell des übergeordneten Threads verwendet."
+
+msgctxt "settings schema"
 msgid "Model to use for the inline assistant when streaming tools are enabled.\n\nDefault: true"
 msgstr "Modell für den Inline-Assistenten, wenn Streaming-Tools aktiviert sind.\n\nStandard: true"
 
@@ -2031,6 +2075,10 @@ msgid "Opacity of the inactive panes. 0 means transparent, 1 means opaque.\n\nVa
 msgstr "Deckkraft der inaktiven Bereiche. 0 bedeutet transparent, 1 bedeutet deckend.\n\nGültiger Bereich: 0.0 bis 1.0\nStandard: 1.0"
 
 msgctxt "settings schema"
+msgid "Open a root-level README in a preview tab when opening a project with no open items.\nLeave the pane empty if no README is found."
+msgstr "Beim Öffnen eines Projekts ohne geöffnete Elemente eine README im Stammverzeichnis in einem Vorschau-Tab öffnen. Wird keine README gefunden, bleibt der Bereich leer."
+
+msgctxt "settings schema"
 msgid "Open a single-file diff view."
 msgstr "Öffnet eine Diff-Ansicht für eine einzelne Datei."
 
@@ -2137,6 +2185,10 @@ msgstr "Vorab registrierte OAuth-Client-Anmeldedaten für Autorisierungsserver, 
 msgctxt "settings schema"
 msgid "Prefer a single line generally, unless an overly long line is encountered."
 msgstr "Im Allgemeinen eine einzelne Zeile bevorzugen, sofern keine übermäßig lange Zeile auftritt."
+
+msgctxt "settings schema"
+msgid "Prefer global inference profiles over geographic profiles. Defaults to\nfalse, but a model without a matching geographic profile still uses its\nglobal profile. Does not change pinned custom or application profiles."
+msgstr "Globale Inferenzprofile gegenüber geografischen Profilen bevorzugen. Standardmäßig false; ein Modell ohne passendes geografisches Profil verwendet aber dennoch sein globales Profil. Ändert festgelegte benutzerdefinierte oder Anwendungsprofile nicht."
 
 msgctxt "settings schema"
 msgid "Preferred Conda manager to use when activating Conda environments.\n\nDefault: auto"
@@ -2351,12 +2403,20 @@ msgid "Settings for automatic agent context compaction, which summarizes\nearlie
 msgstr "Einstellungen für die automatische Komprimierung des Agent-Kontexts, die frühere Nachrichten zusammenfasst, um im Kontextfenster des Modells Platz zu schaffen, sobald der Kontext zu groß wird."
 
 msgctxt "settings schema"
+msgid "Settings for automatically fetching the default branch's remote and the current branch's upstream remote."
+msgstr "Einstellungen für das automatische Fetchen des Remotes des Standard-Branches und des Upstream-Remotes des aktuellen Branches."
+
+msgctxt "settings schema"
 msgid "Settings for automatically opening files."
 msgstr "Einstellungen zum automatischen Öffnen von Dateien."
 
 msgctxt "settings schema"
 msgid "Settings for configuring REPL display and behavior."
 msgstr "Einstellungen zur Konfiguration der REPL-Anzeige und des REPL-Verhaltens."
+
+msgctxt "settings schema"
+msgid "Settings for configuring the tab switcher behaviour."
+msgstr "Einstellungen für das Verhalten des Tab-Wechslers."
 
 msgctxt "settings schema"
 msgid "Settings for configuring the which-key popup behaviour."
@@ -2549,6 +2609,10 @@ msgstr "Nur die folgenden Diagnosestufen anzeigen: Informationen, Warnung, Fehle
 msgctxt "settings schema"
 msgid "Show only the following diagnostic levels: warning, error."
 msgstr "Nur die folgenden Diagnosestufen anzeigen: Warnung, Fehler."
+
+msgctxt "settings schema"
+msgid "Show the commit message editor."
+msgstr "Den Commit-Nachrichten-Editor anzeigen."
 
 msgctxt "settings schema"
 msgid "Show the launchpad with recent projects (no tabs)."
@@ -3055,8 +3119,8 @@ msgid "The granularity of one 'step' in the stepping requests `next`, `stepIn`, 
 msgstr "Die Granularität eines einzelnen Schritts bei den Schrittanforderungen `next`, `stepIn`, `stepOut` und `stepBack`."
 
 msgctxt "settings schema"
-msgid "The guardrail identifier (ARN or ID) to apply to Bedrock API requests."
-msgstr "Die Guardrail-Kennung (ARN oder ID), die auf Bedrock-API-Anfragen angewendet werden soll."
+msgid "The guardrail identifier (ARN or ID) to apply to Converse inference requests."
+msgstr "Die Guardrail-Kennung (ARN oder ID), die auf Converse-Inferenzanfragen angewendet werden soll."
 
 msgctxt "settings schema"
 msgid "The guardrail version to use. Defaults to \"DRAFT\" if not specified."
@@ -3179,10 +3243,6 @@ msgid "The model name in the Ollama API (e.g. \"llama3.2:latest\")"
 msgstr "Der Modellname in der Ollama-API (z. B. „llama3.2:latest“)"
 
 msgctxt "settings schema"
-msgid "The model to use for subagents spawned via the `spawn_agent` tool. Defaults to the parent agent's model when not specified."
-msgstr "Das Modell, das für über das Tool `spawn_agent` gestartete Unteragenten verwendet wird. Standardmäßig wird das Modell des übergeordneten Agenten verwendet, wenn kein Modell angegeben ist."
-
-msgctxt "settings schema"
 msgid "The model's context window size."
 msgstr "Die Kontextfenstergröße des Modells."
 
@@ -3225,6 +3285,10 @@ msgstr "Name der Schriftart für Agent-Antworten im Agent-Panel. Falls nicht fes
 msgctxt "settings schema"
 msgid "The name of a font to use for code (code blocks and inline code) in the\nmarkdown preview. Falls back to the buffer font if unset."
 msgstr "Der Name einer Schriftart für Code (Codeblöcke und Inline-Code) in der Markdown-Vorschau. Wenn nicht gesetzt, wird die Pufferschriftart verwendet."
+
+msgctxt "settings schema"
+msgid "The name of a font to use for rendering Mermaid diagrams in the agent\npanel and markdown preview. Falls back to the UI font if unset."
+msgstr "Der Name einer Schriftart für die Darstellung von Mermaid-Diagrammen im Agent-Panel und in der Markdown-Vorschau. Wenn nicht gesetzt, wird die UI-Schriftart verwendet."
 
 msgctxt "settings schema"
 msgid "The name of a font to use for rendering in text buffers."
@@ -3447,8 +3511,8 @@ msgid "The topic whose entries to show first, such as \"merge_request\". Without
 msgstr "Das Thema, dessen Einträge zuerst angezeigt werden, etwa \"merge_request\". Ohne Angabe gilt die übliche Reihenfolge."
 
 msgctxt "settings schema"
-msgid "The type of the provider.\n\nMust be one of `github`, `gitlab`, `bitbucket`, `gitea`, `forgejo`, `sourcehut`, or `tangled`."
-msgstr "Der Typ des Anbieters.\n\nMuss einer der Werte `github`, `gitlab`, `bitbucket`, `gitea`, `forgejo`, `sourcehut` oder `tangled` sein."
+msgid "The type of the provider.\n\nMust be one of `github`, `gitlab`, `bitbucket`, `gitea`, `forgejo`, `gerrit`, `sourcehut`, `tangled`, or `gitiles`."
+msgstr "Der Typ des Anbieters.\n\nMuss einer der Werte `github`, `gitlab`, `bitbucket`, `gitea`, `forgejo`, `gerrit`, `sourcehut`, `tangled` oder `gitiles` sein."
 
 msgctxt "settings schema"
 msgid "The unit to use for displaying image file sizes.\n\nDefault: \"binary\""
@@ -3461,6 +3525,10 @@ msgstr "Der zum Token gehörende Benutzername auf `host`."
 msgctxt "settings schema"
 msgid "The value to pass to the CLI's `--effort`, such as `low`, `medium` or `high`. Without it, the CLI uses its default."
 msgstr "Der Wert, der an `--effort` der CLI übergeben wird, etwa `low`, `medium` oder `high`. Ohne Angabe verwendet die CLI ihren Standard."
+
+msgctxt "settings schema"
+msgid "The weight of headings (H1 through H6) in the markdown preview, in CSS\nunits from 100 to 900. Also applies to rendered Markdown cells in\nnotebooks, which share the preview typography.\n\nDefault: 600"
+msgstr "Die Stärke der Überschriften (H1 bis H6) in der Markdown-Vorschau in CSS-Einheiten von 100 bis 900. Gilt auch für gerenderte Markdown-Zellen in Notebooks, die die Typografie der Vorschau verwenden.\n\nStandard: 600"
 
 msgctxt "settings schema"
 msgid "The weight of the UI font in CSS units from 100 to 900."
@@ -3791,8 +3859,8 @@ msgid "What to show for directories in the project panel.\n\nDefault: icon"
 msgstr "Was für Verzeichnisse im Projektpanel angezeigt wird.\n\nStandard: icon"
 
 msgctxt "settings schema"
-msgid "What to show when opening a new window.\nValues: empty_tab, launchpad\nDefault: launchpad"
-msgstr "Was beim Öffnen eines neuen Fensters angezeigt wird.\nWerte: empty_tab, launchpad\nStandard: launchpad"
+msgid "What to show when opening a new window.\nValues: empty_tab, launchpad, readme\nDefault: launchpad"
+msgstr "Was beim Öffnen eines neuen Fensters angezeigt wird.\nWerte: empty_tab, launchpad, readme\nStandard: launchpad"
 
 msgctxt "settings schema"
 msgid "What working directory to use when launching the terminal\n\nDefault: current_project_directory"
@@ -3805,6 +3873,10 @@ msgstr "Wenn aktiviert, werden Bearbeitungsvorhersagen im Vim-Normalmodus angeze
 msgctxt "settings schema"
 msgid "When enabled, the `:substitute` command replaces all matches in a line\nby default. The 'g' flag then toggles this behavior.,"
 msgstr "Wenn aktiviert, ersetzt der Befehl `:substitute` standardmäßig alle Treffer in einer Zeile. Das Flag 'g' kehrt dieses Verhalten dann um.,"
+
+msgctxt "settings schema"
+msgid "When false, files are not shown while cycling through the tab switcher.\nOnly the confirmed file (when the modifier key is released) is shown and\nrecorded in the MRU history.\n\nDefault: true"
+msgstr "Bei false werden Dateien beim Durchlaufen des Tab-Wechslers nicht angezeigt. Nur die bestätigte Datei (wenn die Zusatztaste losgelassen wird) wird angezeigt und im MRU-Verlauf gespeichert.\n\nStandard: true"
 
 msgctxt "settings schema"
 msgid "When false, forcefully disables the horizontal scrollbar. Otherwise, obey other settings.\n\nDefault: true"
@@ -3837,6 +3909,10 @@ msgstr "Wann bearbeitete Puffer automatisch gespeichert werden.\n\nStandard: off
 msgctxt "settings schema"
 msgid "When to index the worktree's C and C++ files.\n\nDefault: auto"
 msgstr "Wann die C- und C++-Dateien des Worktrees indiziert werden.\n\nStandard: auto"
+
+msgctxt "settings schema"
+msgid "When to look for newer versions of the external agents installed from\nthe ACP registry. An agent always starts the version that is installed;\na newer one is only installed after you agree to it.\n\nDefault: on_startup"
+msgstr "Wann nach neueren Versionen der aus der ACP-Registry installierten externen Agenten gesucht wird. Ein Agent startet immer die installierte Version; eine neuere wird erst installiert, nachdem Sie zugestimmt haben.\n\nStandard: on_startup"
 
 msgctxt "settings schema"
 msgid "When to play a sound when the agent has either completed its response, or needs user input.\n\nDefault: never"
@@ -4095,8 +4171,8 @@ msgid "Whether or not to keep the tab bar buttons on panes that are not active.\
 msgstr "Legt fest, ob die Schaltflächen der Tab-Leiste auch in nicht aktiven Bereichen erhalten bleiben.\nWenn deaktiviert, zeigt nur der fokussierte Bereich sie an, sodass nach einer Teilung die anderen Bereiche keine Schaltflächen für Neu / Teilen / Zoomen haben.\n\nStandard: true"
 
 msgctxt "settings schema"
-msgid "Whether or not to perform a buffer format before saving.\n\nDefault: on"
-msgstr "Legt fest, ob ein Puffer vor dem Speichern formatiert wird.\n\nStandard: on"
+msgid "Whether or not to perform a buffer format before saving.\n\nDefault: off"
+msgstr "Legt fest, ob ein Puffer vor dem Speichern formatiert wird.\n\nStandard: off"
 
 msgctxt "settings schema"
 msgid "Whether or not to prompt the user to confirm before closing the application.\n\nDefault: false"
@@ -4213,6 +4289,10 @@ msgstr "Legt fest, ob das Browser-Panel beim Start geöffnet wird, auch wenn sei
 msgctxt "settings schema"
 msgid "Whether the built-in browser goes through the egress allowlist proxy.\n\nThe browser is human-driven, so like the terminal it is outside egress\ncontrol by default.\n\nDefault: false"
 msgstr "Legt fest, ob der integrierte Browser über den Proxy der Zulassungsliste für ausgehende Verbindungen läuft.\n\nDer Browser wird von Personen bedient und liegt daher wie das Terminal standardmäßig außerhalb der Kontrolle ausgehender Verbindungen.\n\nStandard: false"
+
+msgctxt "settings schema"
+msgid "Whether the commit message editor is shown in the Git panel by default.\n\nDefault: expanded"
+msgstr "Legt fest, ob der Commit-Nachrichten-Editor im Git-Panel standardmäßig angezeigt wird.\n\nStandard: expanded"
 
 msgctxt "settings schema"
 msgid "Whether the context server is enabled."
@@ -4369,6 +4449,10 @@ msgstr "Legt fest, ob die Sprache eines unbenannten Puffers automatisch anhand s
 msgctxt "settings schema"
 msgid "Whether to automatically discover models served by the llama.cpp server.\nDefaults to true."
 msgstr "Legt fest, ob vom llama.cpp-Server bereitgestellte Modelle automatisch erkannt werden.\nStandardmäßig true."
+
+msgctxt "settings schema"
+msgid "Whether to automatically fetch in the background.\n\nDefault: false"
+msgstr "Legt fest, ob im Hintergrund automatisch gefetcht wird.\n\nStandard: false"
 
 msgctxt "settings schema"
 msgid "Whether to automatically generate a title for Zed Agent threads using the\nsummary model. When disabled, titles are only created when manually\nrequested (e.g. via the thread's \"Regenerate Thread Title\" action).\n\nDefault: true"
@@ -4683,6 +4767,10 @@ msgid "Whether to reduce non-essential motion in the UI, such as loading\nspinne
 msgstr "Legt fest, ob nicht notwendige Bewegungen in der Oberfläche, etwa Ladeanimationen und pulsierende Beschriftungen, reduziert werden, indem sie statisch dargestellt werden.\n\nStandard: off"
 
 msgctxt "settings schema"
+msgid "Whether to render windows using the Display P3 color space (macOS only).\n\nDefault: false"
+msgstr "Legt fest, ob Fenster im Farbraum Display P3 dargestellt werden (nur macOS).\n\nStandard: false"
+
+msgctxt "settings schema"
 msgid "Whether to resize all the panels in a dock when resizing the dock.\n\nDefault: [\"left\"]"
 msgstr "Legt fest, ob beim Ändern der Größe eines Docks alle Panels darin mit angepasst werden.\n\nStandard: [\"left\"]"
 
@@ -4923,6 +5011,10 @@ msgid "Whether to show the debug button in the status bar.\n\nDefault: true"
 msgstr "Legt fest, ob die Debug-Schaltfläche in der Statusleiste angezeigt wird.\n\nStandard: true"
 
 msgctxt "settings schema"
+msgid "Whether to show the edit prediction button in the status bar.\n\nDefault: true"
+msgstr "Legt fest, ob die Schaltfläche für Bearbeitungsvorhersagen in der Statusleiste angezeigt wird.\n\nStandard: true"
+
+msgctxt "settings schema"
 msgid "Whether to show the file icon for a tab.\n\nDefault: false"
 msgstr "Legt fest, ob das Dateisymbol für einen Tab angezeigt wird.\n\nStandard: false"
 
@@ -5041,6 +5133,10 @@ msgstr "Legt fest, ob eine neue Zeile mit einem Kommentar beginnt, wenn die vorh
 msgctxt "settings schema"
 msgid "Whether to stick parent directories at top of the project panel.\n\nDefault: true"
 msgstr "Legt fest, ob übergeordnete Verzeichnisse oben im Projektpanel fixiert werden.\n\nStandard: true"
+
+msgctxt "settings schema"
+msgid "Whether to suggest installing extensions based on the files you open.\n\nDefault: true"
+msgstr "Legt fest, ob anhand der geöffneten Dateien die Installation von Erweiterungen vorgeschlagen wird.\n\nStandard: true"
 
 msgctxt "settings schema"
 msgid "Whether to tell a connected Claude Code CLI which file is open when\nnothing is selected (the CLI shows it as \"In <file>\" and attaches the\nfile to the next message). When off, only a selection of one or more\nlines is sent.\n\nDefault: true"

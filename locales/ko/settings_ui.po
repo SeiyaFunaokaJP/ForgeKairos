@@ -92,9 +92,6 @@ msgstr "연결하려면 클라이언트 시크릿이 필요합니다."
 msgid "A command server: Zed starts the executable and talks to it over standard input and output."
 msgstr "명령 서버: ForgeKairos가 실행 파일을 시작하고 표준 입출력으로 통신합니다."
 
-msgid "A file (not a skill directory) already exists at {}. Delete it or pick a different skill name."
-msgstr "{}에 파일(스킬 디렉터리가 아님)이 이미 있습니다. 삭제하거나 다른 스킬 이름을 선택하세요."
-
 msgid "A pattern with that name already exists in this rule list."
 msgstr "이 규칙 목록에 같은 이름의 패턴이 이미 있습니다."
 
@@ -118,9 +115,6 @@ msgstr "이름이 \"{}\"인 서버가 이미 있습니다."
 
 msgid "A server with this name already exists"
 msgstr "같은 이름의 서버가 이미 있습니다"
-
-msgid "A skill named \"{name}\" already exists at {}. Pick a different name."
-msgstr "이름이 \"{name}\"인 스킬이 이미 {}에 있습니다. 다른 이름을 선택하세요."
 
 msgid "A small, fast model is enough (for example, an 8B-class model on Ollama). When none is set, the fast model is used, then the default model. To judge an action, the tool name, command, and paths are sent to that model's provider, so a local model is recommended. If no answer comes back within 10 seconds, no model is available, or the answer can't be read, a confirmation is shown."
 msgstr "작고 빠른 모델이면 충분합니다(예: Ollama의 8B급 모델). 설정하지 않으면 빠른 모델을, 그다음 기본 모델을 사용합니다. 작업을 판단하기 위해 도구 이름, 명령, 경로가 해당 모델의 프로바이더로 전송되므로 로컬 모델을 권장합니다. 10초 안에 응답이 없거나, 사용할 수 있는 모델이 없거나, 응답을 읽을 수 없으면 확인을 표시합니다."
@@ -855,6 +849,9 @@ msgstr "스킬을 가져오는 동안 GitHub이 {}을(를) 반환했습니다"
 msgid "GitHub skill URLs must use https://"
 msgstr "GitHub 스킬 URL은 반드시 https:// 형식이어야 합니다"
 
+msgid "Global skills on {remote_host}"
+msgstr "{remote_host}의 전역 스킬"
+
 msgid "Go to \"Enable Agent\""
 msgstr "\"에이전트 활성화\"로 이동"
 
@@ -1139,6 +1136,9 @@ msgstr "아직 추가된 외부 에이전트가 없습니다. 시작하려면 \"
 
 msgid "No git accounts yet."
 msgstr "아직 Git 계정이 없습니다."
+
+msgid "No global skills installed on {remote_host}."
+msgstr "{remote_host}에 설치된 전역 스킬이 없습니다."
 
 msgid "No global skills installed."
 msgstr "설치된 전역 스킬이 없습니다."
@@ -1764,8 +1764,8 @@ msgstr "폴더 {path}의 내용은 승인에 포함되지 않습니다. 나중�
 msgid "The contents of the remote file {path} can't be checked from here, so they are not part of the approval. You won't be asked again if the contents change later."
 msgstr "원격 파일 {path}의 내용은 여기서 확인할 수 없으므로 승인에 포함되지 않습니다. 나중에 내용이 바뀌어도 다시 묻지 않습니다."
 
-msgid "The endpoint depends on the AWS region (for example, bedrock-runtime.us-east-1.amazonaws.com). Register the host for the region you actually use in the allowlist."
-msgstr "엔드포인트는 AWS 리전에 따라 다릅니다(예: bedrock-runtime.us-east-1.amazonaws.com). 실제로 사용하는 리전의 호스트를 허용 목록에 등록하세요."
+msgid "The endpoints depend on the AWS region (for example, bedrock.us-east-1.amazonaws.com and bedrock-runtime.us-east-1.amazonaws.com). Add the hosts for the region you use to the allowlist."
+msgstr "엔드포인트는 AWS 리전에 따라 다릅니다(예: bedrock.us-east-1.amazonaws.com 및 bedrock-runtime.us-east-1.amazonaws.com). 사용하는 리전의 호스트를 허용 목록에 추가하세요."
 
 msgid "The key is kept in this computer's credential store, not in a settings file."
 msgstr "키는 설정 파일이 아니라 이 PC의 자격 증명 저장소에 보관됩니다."
@@ -2067,17 +2067,11 @@ msgstr "환경 변수"
 msgid "failed to check whether {} already exists"
 msgstr "{}이(가) 이미 있는지 확인하지 못했습니다"
 
-msgid "failed to create skill directory {}"
-msgstr "스킬 디렉터리 {}을(를) 만들지 못했습니다"
-
 msgid "failed to fetch {raw_url}"
 msgstr "{raw_url}을(를) 가져오지 못했습니다"
 
 msgid "failed to read response body"
 msgstr "응답 본문을 읽지 못했습니다"
-
-msgid "failed to serialize skill frontmatter as YAML"
-msgstr "스킬 프런트 매터를 YAML로 직렬화하지 못했습니다"
 
 msgid "failed to write {}"
 msgstr "{}을(를) 쓰지 못했습니다"
@@ -2288,6 +2282,10 @@ msgstr "MCP 서버 구성"
 msgctxt "skill scope"
 msgid "global"
 msgstr "전역"
+
+msgctxt "skill scope"
+msgid "on the remote machine"
+msgstr "원격 PC에 있는"
 
 msgctxt "skill scope"
 msgid "on this machine"

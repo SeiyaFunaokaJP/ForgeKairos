@@ -3019,6 +3019,9 @@ msgstr "你没有此项目的写入权限"
 msgid "You must resolve conflicts before committing"
 msgstr "提交前必须解决冲突"
 
+msgid "Your saved model is unavailable. Choose another model in the Agent panel."
+msgstr "已保存的模型不可用。请在智能体面板中选择其他模型。"
+
 msgid "and {left_out} more"
 msgstr "以及其他 {left_out} 个"
 

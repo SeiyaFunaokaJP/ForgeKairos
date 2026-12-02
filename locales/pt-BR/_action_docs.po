@@ -59,7 +59,8 @@ msgctxt "action documentation"
 msgid "agent::ChatWithFollow"
 msgstr "Inicia uma conversa de chat com o acompanhamento habilitado."
 
-#. Checks the ACP registry for newer versions of the installed external agents, and asks before updating them.
+#. Checks the ACP registry for newer versions of the installed
+#. external agents, and asks before updating them.
 msgctxt "action documentation"
 msgid "agent::CheckForAgentUpdates"
 msgstr "Procura no registro ACP versões mais novas dos agentes externos instalados e pergunta antes de atualizá-los."
@@ -99,6 +100,11 @@ msgctxt "action documentation"
 msgid "agent::CyclePreviousInlineAssist"
 msgstr "Volta para a sugestão anterior de assistência embutida."
 
+#. Switches between Fast and Ultrafast when faster responses are enabled.
+msgctxt "action documentation"
+msgid "agent::CycleResponseSpeed"
+msgstr "Alterna entre Rápida e Ultrarrápida quando as respostas mais rápidas estão habilitadas."
+
 #. Cycles through available thinking effort levels for the current model.
 msgctxt "action documentation"
 msgid "agent::CycleThinkingEffort"
@@ -118,26 +124,6 @@ msgstr "Edita a primeira mensagem na fila (a próxima a ser enviada)."
 msgctxt "action documentation"
 msgid "agent::ExpandMessageEditor"
 msgstr "Expande o editor de mensagens para tamanho total."
-
-#. Moves focus down in the interface.
-msgctxt "action documentation"
-msgid "agent::FocusDown"
-msgstr "Move o foco para baixo na interface."
-
-#. Moves focus left in the interface.
-msgctxt "action documentation"
-msgid "agent::FocusLeft"
-msgstr "Move o foco para a esquerda na interface."
-
-#. Moves focus right in the interface.
-msgctxt "action documentation"
-msgid "agent::FocusRight"
-msgstr "Move o foco para a direita na interface."
-
-#. Moves focus up in the interface.
-msgctxt "action documentation"
-msgid "agent::FocusUp"
-msgstr "Move o foco para cima na interface."
 
 #. Follows the agent's suggestions.
 msgctxt "action documentation"
@@ -326,6 +312,11 @@ msgctxt "action documentation"
 msgid "agent::ResetOnboarding"
 msgstr "Redefine o estado de introdução do agente."
 
+#. Resets a thread-only thread to your default profile, model, and model options.
+msgctxt "action documentation"
+msgid "agent::ResetThreadToDefaults"
+msgstr "Redefine uma conversa no modo exclusivo para o seu perfil, modelo e opções de modelo padrão."
+
 #. Resets the trial end upsell notification.
 msgctxt "action documentation"
 msgid "agent::ResetTrialEndUpsell"
@@ -356,6 +347,11 @@ msgstr "Abre uma nova conversa do agente com o diff de branch fornecido para rev
 msgctxt "action documentation"
 msgid "agent::RevokeOutsideSandboxConsents"
 msgstr "Revoga toda inicialização de um agente fora do sandbox que foi confirmada para uma conversa, para que cada conversa pergunte novamente."
+
+#. Saves a thread-only thread's profile, model, and model options as your defaults.
+msgctxt "action documentation"
+msgid "agent::SaveThreadAsDefaults"
+msgstr "Salva o perfil, o modelo e as opções de modelo de uma conversa no modo exclusivo como seus padrões."
 
 #. Scroll the output down by three lines.
 msgctxt "action documentation"
@@ -602,15 +598,15 @@ msgctxt "action documentation"
 msgid "branch_picker::CycleBranchFilter"
 msgstr "Alterna entre os filtros de branch."
 
-#. Deletes the selected git branch or remote.
+#. Deletes the selected git branch. For a remote-tracking branch, this only removes the local tracking ref.
 msgctxt "action documentation"
 msgid "branch_picker::DeleteBranch"
-msgstr "Exclui o branch local ou remoto selecionado."
+msgstr "Exclui o branch do Git selecionado. Para um branch de rastreamento remoto, remove apenas a referência de rastreamento local."
 
-#. Force deletes the selected git branch or remote.
+#. Force deletes the selected git branch. For a remote-tracking branch, this only removes the local tracking ref.
 msgctxt "action documentation"
 msgid "branch_picker::ForceDeleteBranch"
-msgstr "Força a exclusão do branch local ou remoto selecionado."
+msgstr "Força a exclusão do branch do Git selecionado. Para um branch de rastreamento remoto, remove apenas a referência de rastreamento local."
 
 #. Show all branches.
 msgctxt "action documentation"
@@ -934,21 +930,6 @@ msgstr "Exibe diagnósticos de chamada de voz e estatísticas de qualidade da co
 msgctxt "action documentation"
 msgid "collab::SimulateUpdateAvailable"
 msgstr "Uma ação de depuração para simular a disponibilidade de uma atualização e testar a interface do banner de atualização."
-
-#. Switches to a different git branch.
-msgctxt "action documentation"
-msgid "collab::SwitchBranch"
-msgstr "Troca para um branch do Git diferente."
-
-#. Toggles the project menu dropdown.
-msgctxt "action documentation"
-msgid "collab::ToggleProjectMenu"
-msgstr "Alterna o menu suspenso do projeto."
-
-#. Toggles the user menu dropdown.
-msgctxt "action documentation"
-msgid "collab::ToggleUserMenu"
-msgstr "Alterna o menu suspenso do usuário."
 
 #. Toggles the command palette.
 msgctxt "action documentation"
@@ -1332,6 +1313,11 @@ msgctxt "action documentation"
 msgid "editor::AcceptEditPrediction"
 msgstr "Aceita a previsão de edição completa."
 
+#. Amends the editor text with hint's edit (if sent).
+msgctxt "action documentation"
+msgid "editor::AcceptInlayHint"
+msgstr "Aplica ao texto do editor a edição da dica (se houver)."
+
 #. Accepts a partial edit prediction.
 msgctxt "action documentation"
 msgid "editor::AcceptNextWordEditPrediction"
@@ -1596,6 +1582,26 @@ msgstr "Recorta o texto selecionado para a área de transferência."
 msgctxt "action documentation"
 msgid "editor::CutToEndOfLine"
 msgstr "Recorta do cursor até o fim da linha."
+
+#. Collapses the selected debugger hover entry.
+msgctxt "action documentation"
+msgid "editor::DebuggerHoverCollapseSelected"
+msgstr "Recolhe o item selecionado na dica flutuante do depurador."
+
+#. Expands the selected debugger hover entry.
+msgctxt "action documentation"
+msgid "editor::DebuggerHoverExpandSelected"
+msgstr "Expande o item selecionado na dica flutuante do depurador."
+
+#. Selects the next debugger hover entry.
+msgctxt "action documentation"
+msgid "editor::DebuggerHoverSelectNext"
+msgstr "Seleciona o próximo item na dica flutuante do depurador."
+
+#. Selects the previous debugger hover entry.
+msgctxt "action documentation"
+msgid "editor::DebuggerHoverSelectPrevious"
+msgstr "Seleciona o item anterior na dica flutuante do depurador."
 
 #. Deletes the character after the cursor.
 msgctxt "action documentation"
@@ -3049,6 +3055,11 @@ msgctxt "action documentation"
 msgid "git::CreateTagAt"
 msgstr "Adiciona uma tag ao commit selecionado."
 
+#. Creates a tag at HEAD.
+msgctxt "action documentation"
+msgid "git::CreateTagAtHead"
+msgstr "Cria uma tag no HEAD."
+
 #. Creates a new git worktree and switches the workspace to it.
 #. Dispatched by the unified worktree picker when the user selects a "Create new worktree" entry.
 msgctxt "action documentation"
@@ -3097,11 +3108,6 @@ msgstr "Faz fetch de alterações de um remoto específico."
 msgctxt "action documentation"
 msgid "git::FileHistory"
 msgstr "Exibe o histórico do Git para o arquivo, pasta ou projeto selecionado."
-
-#. Filter remotes.
-msgctxt "action documentation"
-msgid "git::FilterRemotes"
-msgstr "Filtra remotos."
 
 #. Puts the current changes into the selected commit (fixup; the SHAs of the commits after it change).
 msgctxt "action documentation"
@@ -3331,6 +3337,11 @@ msgctxt "action documentation"
 msgid "git::SwitchWorktree"
 msgstr "Alterna o espaço de trabalho para uma árvore de trabalho vinculada existente.\nDisparado pelo seletor unificado de árvores de trabalho quando o usuário seleciona uma árvore de trabalho existente."
 
+#. Toggles whether the commit message editor is shown in the git panel.
+msgctxt "action documentation"
+msgid "git::ToggleCommitEditor"
+msgstr "Alterna a exibição do editor de mensagem de commit no painel do Git."
+
 #. Toggles the git diff base between HEAD and the default branch.
 msgctxt "action documentation"
 msgid "git::ToggleDiffBase"
@@ -3472,11 +3483,6 @@ msgctxt "action documentation"
 msgid "git_graph::ToggleChangedFilesView"
 msgstr "Alterna os arquivos alterados do commit selecionado entre as exibições plana e em árvore."
 
-#. Opens the git integration onboarding modal.
-msgctxt "action documentation"
-msgid "git_onboarding::OpenGitIntegrationOnboarding"
-msgstr "Abre o modal de introdução à integração com Git."
-
 #. Activates the Changes tab.
 msgctxt "action documentation"
 msgid "git_panel::ActivateChangesTab"
@@ -3531,11 +3537,6 @@ msgstr "Seleciona o último item do menu do painel do Git e o mostra na exibiç�
 msgctxt "action documentation"
 msgid "git_panel::NextEntry"
 msgstr "Seleciona o próximo item do menu do painel do Git e o mostra na exibição de diff"
-
-#. Opens the git panel menu.
-msgctxt "action documentation"
-msgid "git_panel::OpenMenu"
-msgstr "Abre o menu do painel do Git."
 
 #. Select previous git panel menu item, and show it in the diff view
 msgctxt "action documentation"
@@ -4680,6 +4681,11 @@ msgctxt "action documentation"
 msgid "project_panel::OpenSplitVertical"
 msgstr "Abre o arquivo selecionado em uma divisão vertical."
 
+#. Opens an SVG preview for the selected file.
+msgctxt "action documentation"
+msgid "project_panel::OpenSvgPreview"
+msgstr "Abre uma visualização SVG do arquivo selecionado."
+
 #. Pastes the previously cut or copied item.
 msgctxt "action documentation"
 msgid "project_panel::Paste"
@@ -4805,11 +4811,6 @@ msgctxt "action documentation"
 msgid "project_panel::UnfoldDirectory"
 msgstr "Desagrupa o diretório selecionado."
 
-#. Moves to the next input field.
-msgctxt "action documentation"
-msgid "project_search::NextField"
-msgstr "Move para o próximo campo de entrada."
-
 #. Open a text picker showing the current result in a modal.
 msgctxt "action documentation"
 msgid "project_search::OpenTextFinder"
@@ -4927,11 +4928,6 @@ msgstr "Abre o painel de sessões do REPL."
 msgctxt "action documentation"
 msgid "repl::Shutdown"
 msgstr "Desliga o kernel atual."
-
-#. Cycles through search modes.
-msgctxt "action documentation"
-msgid "search::CycleMode"
-msgstr "Alterna entre os modos de pesquisa."
 
 #. Focuses on the search input field.
 msgctxt "action documentation"
@@ -5275,16 +5271,6 @@ msgctxt "action documentation"
 msgid "terminal::RunMacro"
 msgstr "Escolhe uma macro salva e a executa no terminal ativo."
 
-#. Scrolls down by half a page.
-msgctxt "action documentation"
-msgid "terminal::ScrollHalfPageDown"
-msgstr "Rola para baixo meia página."
-
-#. Scrolls up by half a page.
-msgctxt "action documentation"
-msgid "terminal::ScrollHalfPageUp"
-msgstr "Rola para cima meia página."
-
 #. Scrolls down by one line.
 msgctxt "action documentation"
 msgid "terminal::ScrollLineDown"
@@ -5314,11 +5300,6 @@ msgstr "Rola até o final do buffer do terminal."
 msgctxt "action documentation"
 msgid "terminal::ScrollToTop"
 msgstr "Rola até o topo do buffer do terminal."
-
-#. Searches for text in the terminal.
-msgctxt "action documentation"
-msgid "terminal::SearchTest"
-msgstr "Pesquisa texto no terminal."
 
 #. Selects all text in the terminal.
 msgctxt "action documentation"
@@ -5764,6 +5745,11 @@ msgctxt "action documentation"
 msgid "vim::HelixPaste"
 msgstr "Cola o texto do registrador especificado na posição do cursor."
 
+#. Replace the selection with the contents of the default register (`R`).
+msgctxt "action documentation"
+msgid "vim::HelixReplaceWithYanked"
+msgstr "Substitui a seleção pelo conteúdo do registrador padrão (`R`)."
+
 #. Select entire line or multiple lines, extending downwards.
 msgctxt "action documentation"
 msgid "vim::HelixSelectLine"
@@ -5819,11 +5805,6 @@ msgstr "Aumenta o recuo das linhas selecionadas."
 msgctxt "action documentation"
 msgid "vim::IndentObj"
 msgstr "Seleciona o texto no mesmo nível de recuo."
-
-#. Selects inner text object.
-msgctxt "action documentation"
-msgid "vim::InnerObject"
-msgstr "Seleciona o objeto de texto interno."
 
 #. Inserts text after the cursor.
 msgctxt "action documentation"
@@ -7009,11 +6990,6 @@ msgctxt "action documentation"
 msgid "workspace::Reload"
 msgstr "Recarrega o aplicativo"
 
-#. Reloads the active item.
-msgctxt "action documentation"
-msgid "workspace::ReloadActiveItem"
-msgstr "Recarrega o item ativo."
-
 #. Reopens the most recently dismissed picker in the current window.
 msgctxt "action documentation"
 msgid "workspace::ReopenLastPicker"
@@ -7220,11 +7196,6 @@ msgstr "Copia as extensões instaladas para a área de transferência para relat
 msgctxt "action documentation"
 msgid "zed::CopySystemSpecsIntoClipboard"
 msgstr "Copia as especificações do sistema para a área de transferência para relatórios de erros."
-
-#. Opens the element inspector for debugging UI.
-msgctxt "action documentation"
-msgid "zed::DebugElements"
-msgstr "Abre o inspetor de elementos para depuração da interface."
 
 #. Decreases the font size in the editor buffer.
 msgctxt "action documentation"
@@ -7451,11 +7422,6 @@ msgstr "Redefine todos os níveis de zoom (tamanhos de fonte da interface e do b
 msgctxt "action documentation"
 msgid "zed::ResetBufferFontSize"
 msgstr "Redefine o tamanho da fonte do buffer para o valor padrão."
-
-#. Resets the application database.
-msgctxt "action documentation"
-msgid "zed::ResetDatabase"
-msgstr "Redefine o banco de dados do aplicativo."
 
 #. Resets the UI font size to the default value.
 msgctxt "action documentation"

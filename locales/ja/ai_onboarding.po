@@ -5,8 +5,8 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-msgid "$10 of tokens in Zed agent"
-msgstr "Zed エージェントで使えるトークン $10 分"
+msgid "$10/month in GPT Luna credits"
+msgstr "毎月 $10 分の GPT Luna クレジット"
 
 msgid "$5 of GPT Luna"
 msgstr "GPT Luna の利用 $5 分"

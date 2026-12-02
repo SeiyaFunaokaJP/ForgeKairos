@@ -8,6 +8,12 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "A file (not a skill directory) already exists at {}. Delete it or pick a different skill name."
+msgstr "{} 已存在一個檔案（而非技能資料夾）。請刪除該檔案或選擇其他技能名稱。"
+
+msgid "A skill named \"{name}\" already exists at {}. Pick a different name."
+msgstr "名為「{name}」的技能已存在於 {}。請選擇其他名稱。"
+
 msgid "Failed to read SKILL.md metadata: {}"
 msgstr "無法讀取 SKILL.md 中繼資料：{}"
 
@@ -46,3 +52,15 @@ msgstr "技能名稱只能包含小寫字母、數字與連字號"
 
 msgid "Skill name must not start or end with a hyphen"
 msgstr "技能名稱的開頭與結尾不可為連字號"
+
+msgid "failed to check whether {} already exists"
+msgstr "檢查 {} 是否已存在時失敗"
+
+msgid "failed to create skill directory {}"
+msgstr "建立技能資料夾 {} 失敗"
+
+msgid "failed to serialize skill frontmatter as YAML"
+msgstr "將技能前置資料序列化為 YAML 失敗"
+
+msgid "failed to write {}"
+msgstr "寫入 {} 失敗"

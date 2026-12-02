@@ -5,6 +5,12 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "A file (not a skill directory) already exists at {}. Delete it or pick a different skill name."
+msgstr "スキルのディレクトリではないファイルが {} に既に存在します。削除するか、別のスキル名を指定してください。"
+
+msgid "A skill named \"{name}\" already exists at {}. Pick a different name."
+msgstr "「{name}」という名前のスキルは {} に既に存在します。別の名前を指定してください。"
+
 msgid "Failed to read SKILL.md metadata: {}"
 msgstr "SKILL.md のメタデータの読み込みに失敗しました: {}"
 
@@ -43,3 +49,15 @@ msgstr "スキル名には小文字の英字・数字・ハイフンのみ使用
 
 msgid "Skill name must not start or end with a hyphen"
 msgstr "スキル名の先頭と末尾にハイフンは使用できません。"
+
+msgid "failed to check whether {} already exists"
+msgstr "{} の存在確認に失敗しました。"
+
+msgid "failed to create skill directory {}"
+msgstr "スキルのディレクトリ {} の作成に失敗しました。"
+
+msgid "failed to serialize skill frontmatter as YAML"
+msgstr "スキルのフロントマターの YAML への変換に失敗しました。"
+
+msgid "failed to write {}"
+msgstr "{} の書き込みに失敗しました。"

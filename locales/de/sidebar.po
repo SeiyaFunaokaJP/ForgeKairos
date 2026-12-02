@@ -32,6 +32,9 @@ msgstr "Terminal schließen"
 msgid "Close Worktree"
 msgstr "Worktree schließen"
 
+msgid "Create New Worktree in {}…"
+msgstr "Neuen Worktree in {} erstellen…"
+
 msgid "Create New Worktree…"
 msgstr "Neuen Worktree erstellen…"
 
@@ -130,6 +133,9 @@ msgstr "Neuen Agent-Thread starten"
 
 msgid "Stop Generation"
 msgstr "Generierung beenden"
+
+msgid "Switch Worktree…"
+msgstr "Worktree wechseln…"
 
 msgid "Thread started outside the sandbox"
 msgstr "Außerhalb der Sandbox gestarteter Thread"

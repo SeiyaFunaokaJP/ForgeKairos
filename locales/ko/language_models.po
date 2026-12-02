@@ -8,6 +8,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "A custom endpoint is configured."
+msgstr "사용자 지정 엔드포인트가 구성되어 있습니다."
+
 msgid "API URL"
 msgstr "API URL"
 
@@ -80,6 +83,9 @@ msgstr "Copilot Chat 구성"
 msgid "Configure SuperGrok"
 msgstr "SuperGrok 구성"
 
+msgid "Configure authentication in settings or enter static credentials. Zed lists inference profiles in your Region. If AWS listing is unavailable, Zed keeps earlier results or offers models from models.dev. A custom endpoint uses the models.dev list and your settings."
+msgstr "설정에서 인증을 구성하거나 정적 자격 증명을 입력하세요. ForgeKairos는 해당 리전의 추론 프로필을 나열합니다. AWS에서 목록을 가져올 수 없으면 ForgeKairos는 이전 결과를 유지하거나 models.dev의 모델을 제공합니다. 사용자 지정 엔드포인트는 models.dev 목록과 설정을 사용합니다."
+
 msgid "Connect"
 msgstr "연결"
 
@@ -97,6 +103,12 @@ msgstr "컨텍스트 창"
 
 msgid "Context Window: {}"
 msgstr "컨텍스트 창: {}"
+
+msgid "Could not delete stored Bedrock credentials: {error}"
+msgstr "저장된 Bedrock 자격 증명을 삭제할 수 없습니다: {error}"
+
+msgid "Could not load model limits and capabilities from models.dev: {error}"
+msgstr "models.dev에서 모델 한도 및 기능을 불러올 수 없습니다: {error}"
 
 msgid "Default: Discovered from the server"
 msgstr "기본값: 서버에서 감지됨"
@@ -182,9 +194,6 @@ msgstr "WebUI 열기"
 msgid "OpenCode Console"
 msgstr "OpenCode 콘솔"
 
-msgid "Optionally, if your environment uses AWS CLI profiles, you can set {profile}; if it requires a custom endpoint, you can set {endpoint}; and if it requires a Session Token, you can set {session_token}."
-msgstr "필요한 경우 환경에서 AWS CLI 프로필을 사용하면 {profile}을(를), 사용자 지정 엔드포인트가 필요하면 {endpoint}을(를), 세션 토큰이 필요하면 {session_token}을(를) 설정할 수 있습니다."
-
 msgid "Paste your API key below and hit enter to start using OpenCode"
 msgstr "아래에 API 키를 붙여넣고 Enter를 눌러 OpenCode 사용을 시작하세요"
 
@@ -238,6 +247,9 @@ msgstr "액세스하려는 모델을 선택하세요:"
 
 msgid "Session Token (Optional)"
 msgstr "세션 토큰(선택 사항)"
+
+msgid "Set profile and endpoint_url in settings.json for an AWS profile or custom Converse endpoint. For temporary credentials, set {session_token}."
+msgstr "AWS 프로필이나 사용자 지정 Converse 엔드포인트를 사용하려면 settings.json에서 profile과 endpoint_url을 설정하세요. 임시 자격 증명을 사용하려면 {session_token}을(를) 설정하세요."
 
 msgid "Show Go models"
 msgstr "Go 모델 표시"
@@ -332,9 +344,6 @@ msgstr "ForgeKairos에서 OpenCode 모델을 사용하려면 API 키가 필요�
 msgid "To use OpenCode models in Zed, you need an API key:"
 msgstr "ForgeKairos에서 OpenCode 모델을 사용하려면 API 키가 필요합니다:"
 
-msgid "To use Zed's agent with Bedrock, set a custom authentication strategy in your settings or use static credentials. Mantle-only models (e.g. GPT-5.5, GPT-5.4, Grok 4.3) additionally require IAM permissions for the `bedrock-mantle` endpoint."
-msgstr "ForgeKairos 에이전트에서 Bedrock을 사용하려면 설정에서 사용자 지정 인증 전략을 설정하거나 정적 자격 증명을 사용하세요. Mantle 전용 모델(예: GPT-5.5, GPT-5.4, Grok 4.3)을 사용하려면 추가로 `bedrock-mantle` 엔드포인트에 대한 IAM 권한이 필요합니다."
-
 msgid "To use Zed's agent with Bedrock, you can set a custom authentication strategy through your settings file or use static credentials."
 msgstr "Bedrock과 함께 ForgeKairos의 에이전트를 사용하려면 설정 파일을 통해 사용자 지정 인증 전략을 설정하거나 정적 자격 증명을 사용할 수 있습니다."
 
@@ -386,9 +395,6 @@ msgstr "{env_var_name} 환경 변수를 설정한 뒤 ForgeKairos를 다시 시�
 msgid "You have access to Zed's hosted models through your Pro subscription."
 msgstr "Pro 구독을 통해 Zed의 호스팅 모델에 접근할 수 있습니다."
 
-msgid "You have access to Zed's hosted models through your Student subscription."
-msgstr "Student 구독을 통해 Zed의 호스팅 모델에 접근할 수 있습니다."
-
 msgid "You have access to Zed's hosted models through your VIP subscription."
 msgstr "VIP 구독을 통해 Zed의 호스팅 모델에 접근할 수 있습니다."
 
@@ -397,6 +403,15 @@ msgstr "조직을 통해 Zed의 호스팅 모델에 접근할 수 있습니다."
 
 msgid "Your Pro trial includes $5 of GPT Luna and unlimited edit predictions for 14 days from trial start."
 msgstr "Pro 체험에는 체험 시작 시점부터 14일 동안 $5 상당의 GPT Luna 및 무제한 편집 예측이 포함됩니다."
+
+msgid "Your Student subscription includes hosted AI access to GPT Luna."
+msgstr "Student 구독에는 호스팅되는 GPT Luna 이용이 포함되어 있습니다."
+
+msgid "Zed keeps the earlier account list, which may be out of date. {error}"
+msgstr "ForgeKairos는 이전에 가져온 목록을 계속 사용합니다. 최신 상태가 아닐 수 있습니다. {error}"
+
+msgid "Zed shows the models that models.dev lists for your Region. {reason}"
+msgstr "ForgeKairos는 models.dev에 나열된 해당 리전의 모델을 표시합니다. {reason}"
 
 msgid "Zed's hosted models are disabled by your organization's configuration."
 msgstr "조직 설정에 의해 Zed의 호스팅 모델이 비활성화되어 있습니다."

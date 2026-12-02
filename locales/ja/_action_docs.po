@@ -60,7 +60,8 @@ msgctxt "action documentation"
 msgid "agent::ChatWithFollow"
 msgstr "フォローアップを有効にしてチャットを開始します。"
 
-#. Checks the ACP registry for newer versions of the installed external agents, and asks before updating them.
+#. Checks the ACP registry for newer versions of the installed
+#. external agents, and asks before updating them.
 msgctxt "action documentation"
 msgid "agent::CheckForAgentUpdates"
 msgstr "インストール済みの外部エージェントの新しいバージョンを ACP レジストリで確認し、更新する前に確認します。"
@@ -100,6 +101,11 @@ msgctxt "action documentation"
 msgid "agent::CyclePreviousInlineAssist"
 msgstr "前のインラインアシストの候補に切り替えます。"
 
+#. Switches between Fast and Ultrafast when faster responses are enabled.
+msgctxt "action documentation"
+msgid "agent::CycleResponseSpeed"
+msgstr "応答の高速化が有効なときに、「高速」と「超高速」を切り替えます。"
+
 #. Cycles through available thinking effort levels for the current model.
 msgctxt "action documentation"
 msgid "agent::CycleThinkingEffort"
@@ -119,26 +125,6 @@ msgstr "キュー内の最初のメッセージ (次に送信されるもの) �
 msgctxt "action documentation"
 msgid "agent::ExpandMessageEditor"
 msgstr "メッセージ入力欄を最大の大きさに広げます。"
-
-#. Moves focus down in the interface.
-msgctxt "action documentation"
-msgid "agent::FocusDown"
-msgstr "インターフェースでフォーカスを下に移動します。"
-
-#. Moves focus left in the interface.
-msgctxt "action documentation"
-msgid "agent::FocusLeft"
-msgstr "インターフェースでフォーカスを左に移動します。"
-
-#. Moves focus right in the interface.
-msgctxt "action documentation"
-msgid "agent::FocusRight"
-msgstr "インターフェースでフォーカスを右に移動します。"
-
-#. Moves focus up in the interface.
-msgctxt "action documentation"
-msgid "agent::FocusUp"
-msgstr "インターフェースでフォーカスを上に移動します。"
 
 #. Follows the agent's suggestions.
 msgctxt "action documentation"
@@ -327,6 +313,11 @@ msgctxt "action documentation"
 msgid "agent::ResetOnboarding"
 msgstr "エージェントの初期設定の状態をリセットします。"
 
+#. Resets a thread-only thread to your default profile, model, and model options.
+msgctxt "action documentation"
+msgid "agent::ResetThreadToDefaults"
+msgstr "スレッド限定モードのスレッドを、既定のプロファイル、モデル、モデルのオプションに戻します。"
+
 #. Resets the trial end upsell notification.
 msgctxt "action documentation"
 msgid "agent::ResetTrialEndUpsell"
@@ -357,6 +348,11 @@ msgstr "渡されたブランチの差分をレビューする、新しいエー
 msgctxt "action documentation"
 msgid "agent::RevokeOutsideSandboxConsents"
 msgstr "スレッドごとに確認した、サンドボックスの外でのエージェントの起動の同意をすべて取り消し、各スレッドで改めて確認するようにします。"
+
+#. Saves a thread-only thread's profile, model, and model options as your defaults.
+msgctxt "action documentation"
+msgid "agent::SaveThreadAsDefaults"
+msgstr "スレッド限定モードのスレッドのプロファイル、モデル、モデルのオプションを既定として保存します。"
 
 #. Scroll the output down by three lines.
 msgctxt "action documentation"
@@ -603,15 +599,15 @@ msgctxt "action documentation"
 msgid "branch_picker::CycleBranchFilter"
 msgstr "ブランチの絞り込みを順に切り替えます。"
 
-#. Deletes the selected git branch or remote.
+#. Deletes the selected git branch. For a remote-tracking branch, this only removes the local tracking ref.
 msgctxt "action documentation"
 msgid "branch_picker::DeleteBranch"
-msgstr "選択した Git ブランチまたはリモートを削除します。"
+msgstr "選択した Git ブランチを削除します。リモート追跡ブランチの場合は、ローカルの追跡参照だけを削除します。"
 
-#. Force deletes the selected git branch or remote.
+#. Force deletes the selected git branch. For a remote-tracking branch, this only removes the local tracking ref.
 msgctxt "action documentation"
 msgid "branch_picker::ForceDeleteBranch"
-msgstr "選択した Git ブランチまたはリモートを強制削除します。"
+msgstr "選択した Git ブランチを強制削除します。リモート追跡ブランチの場合は、ローカルの追跡参照だけを削除します。"
 
 #. Show all branches.
 msgctxt "action documentation"
@@ -935,21 +931,6 @@ msgstr "通話の診断と接続品質の統計を表示します。"
 msgctxt "action documentation"
 msgid "collab::SimulateUpdateAvailable"
 msgstr "更新バナーの UI をテストするため、更新が利用可能な状態を模擬するデバッグ用のアクションです。"
-
-#. Switches to a different git branch.
-msgctxt "action documentation"
-msgid "collab::SwitchBranch"
-msgstr "別の Git ブランチに切り替えます。"
-
-#. Toggles the project menu dropdown.
-msgctxt "action documentation"
-msgid "collab::ToggleProjectMenu"
-msgstr "プロジェクトのメニューのドロップダウンを開閉します。"
-
-#. Toggles the user menu dropdown.
-msgctxt "action documentation"
-msgid "collab::ToggleUserMenu"
-msgstr "ユーザーのメニューのドロップダウンを開閉します。"
 
 #. Toggles the command palette.
 msgctxt "action documentation"
@@ -1333,6 +1314,11 @@ msgctxt "action documentation"
 msgid "editor::AcceptEditPrediction"
 msgstr "編集予測の全体を採用します。"
 
+#. Amends the editor text with hint's edit (if sent).
+msgctxt "action documentation"
+msgid "editor::AcceptInlayHint"
+msgstr "インレイヒントに編集内容が含まれている場合は、その編集をエディターのテキストに適用します。"
+
 #. Accepts a partial edit prediction.
 msgctxt "action documentation"
 msgid "editor::AcceptNextWordEditPrediction"
@@ -1597,6 +1583,26 @@ msgstr "選択したテキストをクリップボードに切り取ります。
 msgctxt "action documentation"
 msgid "editor::CutToEndOfLine"
 msgstr "カーソルから行末までを切り取ります。"
+
+#. Collapses the selected debugger hover entry.
+msgctxt "action documentation"
+msgid "editor::DebuggerHoverCollapseSelected"
+msgstr "デバッガーのホバーで選択している項目を折りたたみます。"
+
+#. Expands the selected debugger hover entry.
+msgctxt "action documentation"
+msgid "editor::DebuggerHoverExpandSelected"
+msgstr "デバッガーのホバーで選択している項目を展開します。"
+
+#. Selects the next debugger hover entry.
+msgctxt "action documentation"
+msgid "editor::DebuggerHoverSelectNext"
+msgstr "デバッガーのホバーで次の項目を選択します。"
+
+#. Selects the previous debugger hover entry.
+msgctxt "action documentation"
+msgid "editor::DebuggerHoverSelectPrevious"
+msgstr "デバッガーのホバーで前の項目を選択します。"
 
 #. Deletes the character after the cursor.
 msgctxt "action documentation"
@@ -3050,6 +3056,11 @@ msgctxt "action documentation"
 msgid "git::CreateTagAt"
 msgstr "選択したコミットにタグを付けます。"
 
+#. Creates a tag at HEAD.
+msgctxt "action documentation"
+msgid "git::CreateTagAtHead"
+msgstr "HEAD にタグを作成します。"
+
 #. Creates a new git worktree and switches the workspace to it.
 #. Dispatched by the unified worktree picker when the user selects a "Create new worktree" entry.
 msgctxt "action documentation"
@@ -3098,11 +3109,6 @@ msgstr "特定のリモートから変更をフェッチします。"
 msgctxt "action documentation"
 msgid "git::FileHistory"
 msgstr "選択したファイル、フォルダー、またはプロジェクトの Git 履歴を表示します。"
-
-#. Filter remotes.
-msgctxt "action documentation"
-msgid "git::FilterRemotes"
-msgstr "リモートで絞り込みます。"
 
 #. Puts the current changes into the selected commit (fixup; the SHAs of the commits after it change).
 msgctxt "action documentation"
@@ -3332,6 +3338,11 @@ msgctxt "action documentation"
 msgid "git::SwitchWorktree"
 msgstr "ワークスペースを、リンクされた既存のワークツリーに切り替えます。統合のワークツリーピッカーで既存のワークツリーを選んだときに、ピッカーから実行されます。"
 
+#. Toggles whether the commit message editor is shown in the git panel.
+msgctxt "action documentation"
+msgid "git::ToggleCommitEditor"
+msgstr "Git パネルにコミットメッセージのエディターを表示するかどうかを切り替えます。"
+
 #. Toggles the git diff base between HEAD and the default branch.
 msgctxt "action documentation"
 msgid "git::ToggleDiffBase"
@@ -3473,11 +3484,6 @@ msgctxt "action documentation"
 msgid "git_graph::ToggleChangedFilesView"
 msgstr "選択したコミットの変更ファイルの表示を、一覧表示とツリー表示で切り替えます。"
 
-#. Opens the git integration onboarding modal.
-msgctxt "action documentation"
-msgid "git_onboarding::OpenGitIntegrationOnboarding"
-msgstr "Git の連携の案内のモーダルを開きます。"
-
 #. Activates the Changes tab.
 msgctxt "action documentation"
 msgid "git_panel::ActivateChangesTab"
@@ -3532,11 +3538,6 @@ msgstr "Git パネルの最後のメニュー項目を選択し、差分ビュ�
 msgctxt "action documentation"
 msgid "git_panel::NextEntry"
 msgstr "Git パネルの次のメニュー項目を選択し、差分ビューに表示します。"
-
-#. Opens the git panel menu.
-msgctxt "action documentation"
-msgid "git_panel::OpenMenu"
-msgstr "Git パネルのメニューを開きます。"
 
 #. Select previous git panel menu item, and show it in the diff view
 msgctxt "action documentation"
@@ -4681,6 +4682,11 @@ msgctxt "action documentation"
 msgid "project_panel::OpenSplitVertical"
 msgstr "選択したファイルを垂直分割で開きます。"
 
+#. Opens an SVG preview for the selected file.
+msgctxt "action documentation"
+msgid "project_panel::OpenSvgPreview"
+msgstr "選択したファイルの SVG プレビューを開きます。"
+
 #. Pastes the previously cut or copied item.
 msgctxt "action documentation"
 msgid "project_panel::Paste"
@@ -4806,11 +4812,6 @@ msgctxt "action documentation"
 msgid "project_panel::UnfoldDirectory"
 msgstr "選択したディレクトリのまとめた表示を展開します。"
 
-#. Moves to the next input field.
-msgctxt "action documentation"
-msgid "project_search::NextField"
-msgstr "次の入力欄に移動します。"
-
 #. Open a text picker showing the current result in a modal.
 msgctxt "action documentation"
 msgid "project_search::OpenTextFinder"
@@ -4928,11 +4929,6 @@ msgstr "REPL セッションパネルを開きます。"
 msgctxt "action documentation"
 msgid "repl::Shutdown"
 msgstr "現在のカーネルを終了します。"
-
-#. Cycles through search modes.
-msgctxt "action documentation"
-msgid "search::CycleMode"
-msgstr "検索モードを順に切り替えます。"
 
 #. Focuses on the search input field.
 msgctxt "action documentation"
@@ -5276,16 +5272,6 @@ msgctxt "action documentation"
 msgid "terminal::RunMacro"
 msgstr "保存済みのマクロを選んで、アクティブなターミナルで実行します。"
 
-#. Scrolls down by half a page.
-msgctxt "action documentation"
-msgid "terminal::ScrollHalfPageDown"
-msgstr "半ページ分下にスクロールします。"
-
-#. Scrolls up by half a page.
-msgctxt "action documentation"
-msgid "terminal::ScrollHalfPageUp"
-msgstr "半ページ分上にスクロールします。"
-
 #. Scrolls down by one line.
 msgctxt "action documentation"
 msgid "terminal::ScrollLineDown"
@@ -5315,11 +5301,6 @@ msgstr "ターミナルバッファーの末尾へスクロールします。"
 msgctxt "action documentation"
 msgid "terminal::ScrollToTop"
 msgstr "ターミナルバッファーの先頭へスクロールします。"
-
-#. Searches for text in the terminal.
-msgctxt "action documentation"
-msgid "terminal::SearchTest"
-msgstr "ターミナル内のテキストを検索します。"
 
 #. Selects all text in the terminal.
 msgctxt "action documentation"
@@ -5765,6 +5746,11 @@ msgctxt "action documentation"
 msgid "vim::HelixPaste"
 msgstr "指定したレジスタのテキストをカーソル位置に貼り付けます。"
 
+#. Replace the selection with the contents of the default register (`R`).
+msgctxt "action documentation"
+msgid "vim::HelixReplaceWithYanked"
+msgstr "選択範囲を既定のレジスタの内容で置き換えます (`R`)。"
+
 #. Select entire line or multiple lines, extending downwards.
 msgctxt "action documentation"
 msgid "vim::HelixSelectLine"
@@ -5820,11 +5806,6 @@ msgstr "選択した行のインデントを増やします。"
 msgctxt "action documentation"
 msgid "vim::IndentObj"
 msgstr "同じインデントレベルのテキストを選択します。"
-
-#. Selects inner text object.
-msgctxt "action documentation"
-msgid "vim::InnerObject"
-msgstr "内側のテキストオブジェクトを選択します。"
 
 #. Inserts text after the cursor.
 msgctxt "action documentation"
@@ -7010,11 +6991,6 @@ msgctxt "action documentation"
 msgid "workspace::Reload"
 msgstr "アプリケーションを再読み込みします。"
 
-#. Reloads the active item.
-msgctxt "action documentation"
-msgid "workspace::ReloadActiveItem"
-msgstr "アクティブな項目を再読み込みします。"
-
 #. Reopens the most recently dismissed picker in the current window.
 msgctxt "action documentation"
 msgid "workspace::ReopenLastPicker"
@@ -7221,11 +7197,6 @@ msgstr "バグ報告用に、インストール済みの拡張機能をクリッ
 msgctxt "action documentation"
 msgid "zed::CopySystemSpecsIntoClipboard"
 msgstr "バグ報告用に、システム情報をクリップボードにコピーします。"
-
-#. Opens the element inspector for debugging UI.
-msgctxt "action documentation"
-msgid "zed::DebugElements"
-msgstr "UI デバッグ用の要素インスペクターを開きます。"
 
 #. Decreases the font size in the editor buffer.
 msgctxt "action documentation"
@@ -7452,11 +7423,6 @@ msgstr "すべてのズームレベル (エージェントパネル内を含む 
 msgctxt "action documentation"
 msgid "zed::ResetBufferFontSize"
 msgstr "バッファーのフォントサイズを既定値にリセットします。"
-
-#. Resets the application database.
-msgctxt "action documentation"
-msgid "zed::ResetDatabase"
-msgstr "アプリケーションデータベースをリセットします。"
 
 #. Resets the UI font size to the default value.
 msgctxt "action documentation"

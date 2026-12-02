@@ -32,6 +32,9 @@ msgstr "Fermer le terminal"
 msgid "Close Worktree"
 msgstr "Fermer l'arborescence de travail"
 
+msgid "Create New Worktree in {}…"
+msgstr "Créer une nouvelle arborescence de travail dans {}…"
+
 msgid "Create New Worktree…"
 msgstr "Créer une nouvelle arborescence de travail…"
 
@@ -130,6 +133,9 @@ msgstr "Démarrer une nouvelle conversation avec l'agent"
 
 msgid "Stop Generation"
 msgstr "Arrêter la génération"
+
+msgid "Switch Worktree…"
+msgstr "Changer d'arborescence de travail…"
 
 msgid "Thread started outside the sandbox"
 msgstr "Conversation démarrée hors du bac à sable"

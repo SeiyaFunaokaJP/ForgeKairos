@@ -24,6 +24,10 @@ msgid "A capability for an extension."
 msgstr "拡張機能に付与される権限です。"
 
 msgctxt "settings schema"
+msgid "A custom Converse endpoint. When nonempty, Zed skips AWS model listing\nand offers models.dev profiles for the Region plus custom models.\nDoes not change the endpoint for Mantle models."
+msgstr "カスタムの Converse エンドポイントです。空でない場合、ForgeKairos は AWS からのモデル一覧の取得を省略し、リージョンに対応する models.dev のプロファイルとカスタムモデルを表示します。Mantle モデルのエンドポイントは変わりません。"
+
+msgctxt "settings schema"
 msgid "A custom Git hosting provider."
 msgstr "カスタム Git ホスティングプロバイダーです。"
 
@@ -102,6 +106,10 @@ msgstr "`ui_language` の値。設定画面がテキスト欄の代わりに実�
 msgctxt "settings schema"
 msgid "A vertical bar"
 msgstr "縦棒"
+
+msgctxt "settings schema"
+msgid "ADR-F101: when the IDE looks for newer versions of the external agents\ninstalled from the ACP registry."
+msgstr "ACP レジストリからインストールした外部エージェントの新しいバージョンを、IDE がいつ確認するかを設定します。"
 
 msgctxt "settings schema"
 msgid "AI providers whose \"your input may be retained and used for training\"\nwarning the user has explicitly acknowledged. The settings UI refuses to\ntake an API key for, or sign in to, an external provider that is not\nlisted here.\n\nEntries are provider ids. Agent (LLM) providers use their own ids\n(`anthropic`, `openai`, `zed.dev`, ...);\nedit prediction providers are prefixed to keep the two surfaces\nindependent (`edit_prediction:copilot`, `edit_prediction:codestral`, ...).\n\nDefault: []"
@@ -504,6 +512,14 @@ msgid "Character counts at which to show wrap guides in the editor.\n\nDefault: 
 msgstr "エディターで折り返しガイドを表示する文字数を指定します。\n\n既定値: []"
 
 msgctxt "settings schema"
+msgid "Check once when the IDE starts, and ask before updating."
+msgstr "IDE の起動時に 1 回調べ、更新する前に確認を求めます。"
+
+msgctxt "settings schema"
+msgid "Check only when asked to (`agent: check for agent updates`)."
+msgstr "指示したときだけ調べます (`agent: check for agent updates`)。"
+
+msgctxt "settings schema"
 msgid "Close the window when there are no tabs"
 msgstr "タブがないときはウィンドウを閉じます"
 
@@ -776,6 +792,10 @@ msgid "Cursor shape for the visual mode.\n\nDefault: block"
 msgstr "ビジュアルモードのカーソル形状です。\n\n既定値: block"
 
 msgctxt "settings schema"
+msgid "Custom Converse models. Names are sent exactly as written. Omitted\ncapabilities are inherited from discovery or the models.dev catalog when known."
+msgstr "カスタムの Converse モデルです。名前は書いたとおりに送信されます。省略した機能は、検出結果または models.dev のカタログで判明していれば、そこから引き継がれます。"
+
+msgctxt "settings schema"
 msgid "Custom Model API URL to use for this model."
 msgstr "このモデルに使用するカスタムモデル API URL です。"
 
@@ -784,8 +804,8 @@ msgid "Custom instructions to include in the prompt when generating git commit m
 msgstr "git コミットメッセージを生成する際にプロンプトに含めるカスタム指示です。`.rules` や `AGENTS.md` などのプロジェクトルールファイルに加えて適用されます。"
 
 msgctxt "settings schema"
-msgid "Custom models served through the `bedrock-mantle` endpoint's\nOpenAI-compatible APIs, in addition to the built-in Mantle models\n(GPT-5.6 Sol, GPT-5.6 Terra, GPT-5.6 Luna, GPT-5.5, GPT-5.4, Grok 4.3)."
-msgstr "`bedrock-mantle` エンドポイントの OpenAI 互換 API 経由で提供されるカスタムモデルで、組み込みの Mantle モデル (GPT-5.6 Sol、GPT-5.6 Terra、GPT-5.6 Luna、GPT-5.5、GPT-5.4、Grok 4.3) に追加されます。"
+msgid "Custom models served through the `bedrock-mantle` endpoint's\nOpenAI-compatible APIs. Zed does not include built-in Mantle models."
+msgstr "`bedrock-mantle` エンドポイントの OpenAI 互換 API 経由で提供されるカスタムモデルです。ForgeKairos には組み込みの Mantle モデルはありません。"
 
 msgctxt "settings schema"
 msgid "Custom rules for rendering LSP semantic tokens."
@@ -836,6 +856,10 @@ msgid "Default height in pixels when the browser panel is docked to the bottom.\
 msgstr "ブラウザーパネルを下にドッキングしたときの既定の高さ (ピクセル)。\n\n既定値: 320"
 
 msgctxt "settings schema"
+msgid "Default height of the debug panel in pixels when docked to the bottom.\n\nDefault: 300"
+msgstr "下部にドッキングしたときのデバッグパネルの既定の高さ (ピクセル) です。\n\n既定値: 300"
+
+msgctxt "settings schema"
 msgid "Default height when the terminal is docked to the bottom.\n\nDefault: 320"
 msgstr "ターミナルを下部にドックしたときの既定の高さです。\n\n既定値: 320"
 
@@ -878,6 +902,10 @@ msgstr "ブラウザーパネルを左または右にドッキングしたとき
 msgctxt "settings schema"
 msgid "Default width of the call graph panel in pixels.\n\nDefault: 320"
 msgstr "呼び出しグラフパネルの既定の幅 (ピクセル)。\n\n既定値: 320"
+
+msgctxt "settings schema"
+msgid "Default width of the debug panel in pixels when docked to the left or right.\n\nDefault: 300"
+msgstr "左右にドッキングしたときのデバッグパネルの既定の幅 (ピクセル) です。\n\n既定値: 300"
 
 msgctxt "settings schema"
 msgid "Default width of the panel in pixels.\n\nDefault: 240"
@@ -1220,8 +1248,8 @@ msgid "Enables or disables formatting with Prettier for a given language."
 msgstr "指定した言語での Prettier によるフォーマットを有効または無効にします。"
 
 msgctxt "settings schema"
-msgid "Enterprise URI for Copilot.\n\nDefault: none"
-msgstr "Copilot の Enterprise URI です。\n\n既定値: none"
+msgid "Enterprise URI shared by Copilot Chat and edit predictions.\n\nDefault: none"
+msgstr "Copilot Chat と編集予測で共通に使う Enterprise URI です。\n\n既定値: none"
 
 msgctxt "settings schema"
 msgid "Exclude files matching these glob patterns from file scans, file searches,\nand the project file tree. Takes precedence over `file_scan_inclusions`.\n\nDefault:\n\n```json\n{\n  \"file_scan_exclusions\": [\n    \"**/.git\",\n    \"**/.svn\",\n    \"**/.hg\",\n    \"**/.jj\",\n    \"**/.sl\",\n    \"**/.repo\",\n    \"**/CVS\",\n    \"**/.DS_Store\",\n    \"**/Thumbs.db\",\n    \"**/.classpath\",\n    \"**/.settings\"\n  ]\n}\n```\n\nUse `\"...\"` to add patterns without repeating Zed's defaults. In project\nsettings, it extends the user or parent configuration value. Omit\n`\"...\"` to replace the inherited list.\n\n```json\n{\n  \"file_scan_exclusions\": [\"**/node_modules\", \"...\"]\n}\n```\n\nInherited patterns are inserted at `\"...\"`, and duplicates keep their first\noccurrence."
@@ -1254,6 +1282,10 @@ msgstr "ファイル差分の設定です。"
 msgctxt "settings schema"
 msgid "File name for a new log. Supports the placeholders `{date}`, `{time}`,\n`{title}`, `{host}` and `{pid}`.\n\nDefault: \"{date}_{time}_{title}.log\""
 msgstr "新しいログのファイル名。プレースホルダー `{date}`、`{time}`、`{title}`、`{host}`、`{pid}` を使えます。\n\n既定値: \"{date}_{time}_{title}.log\""
+
+msgctxt "settings schema"
+msgid "Files are grouped by their last extension (case-insensitive) in ascending order,\nwith extensionless files, including dotfiles such as `.gitignore`, first.\nDotfiles with a further suffix, such as `.config.json`, keep that extension.\nWithin a group, names use the default natural sort."
+msgstr "ファイルを最後の拡張子 (大文字と小文字は区別しない) ごとに昇順でまとめます。拡張子のないファイル (`.gitignore` などのドットファイルを含む) が先頭になります。`.config.json` のように後ろにさらに拡張子が付くドットファイルは、その拡張子で分類されます。グループ内の名前は既定の自然順で並べます。"
 
 msgctxt "settings schema"
 msgid "Files larger than this many bytes are attached as an outline (their\nsymbols with line numbers) instead of their full content.\n\nDefault: 16384"
@@ -1428,6 +1460,10 @@ msgid "Hide only when typing"
 msgstr "入力時のみ非表示にします"
 
 msgctxt "settings schema"
+msgid "Hide the commit message editor, leaving only the commit button row."
+msgstr "コミットメッセージのエディターを隠し、コミットボタンの行だけを残します。"
+
+msgctxt "settings schema"
 msgid "Hide the tab bar while the in-panel thread history is showing and the\npanel holds a single pane: the history lists the open tabs too, so the\nhorizontal row would say the same thing twice. Split the panel or close\nthe history and the tab bar comes back."
 msgstr "パネル内のスレッド履歴を表示していて、パネルのペインが 1 つのときはタブバーを隠します。履歴に開いているタブも並ぶので、横の列が同じことを繰り返すためです。パネルを分割するか履歴を閉じると、タブバーが戻ります。"
 
@@ -1486,6 +1522,10 @@ msgstr "新しいファイルと、フォーマットおよび保存の操作で
 msgctxt "settings schema"
 msgid "How long \"go to definition\" waits for the language server before it\nalso offers the index's name matches, in milliseconds, from 100 to\n10000.\n\nDefault: 1500"
 msgstr "「定義へ移動」が言語サーバーを待ってから索引の名前の一致も提示するまでの時間 (ミリ秒)。100 から 10000 まで。\n\n既定値: 1500"
+
+msgctxt "settings schema"
+msgid "How long to wait between automatic fetches, in seconds.\nOnly used when `enabled` is true. (min: 15)\n\nDefault: 60"
+msgstr "自動フェッチの間隔 (秒) です。`enabled` が true の場合にだけ使われます (最小: 15)。\n\n既定値: 60"
 
 msgctxt "settings schema"
 msgid "How many callers or callees of one function to list before a\n\"Show more\" row.\n\nDefault: 200"
@@ -1904,6 +1944,10 @@ msgid "Model to use for generating thread summaries. Defaults to default_model w
 msgstr "スレッドサマリーの生成に使用するモデルです。指定しない場合は default_model が使用されます。"
 
 msgctxt "settings schema"
+msgid "Model to use for subagents. Defaults to the parent thread's model and its\nthinking, effort, and speed settings when not specified. If the configured\nmodel is unavailable, the parent thread's model is used instead."
+msgstr "サブエージェントに使用するモデルです。指定しない場合は、親スレッドのモデルと、その思考、思考の深さ、速度の設定が使われます。設定したモデルを使用できない場合は、代わりに親スレッドのモデルが使われます。"
+
+msgctxt "settings schema"
 msgid "Model to use for the inline assistant when streaming tools are enabled.\n\nDefault: true"
 msgstr "ストリーミングツールが有効な場合にインラインアシスタントで使用するモデルです。\n\n既定値: true"
 
@@ -2032,6 +2076,10 @@ msgid "Opacity of the inactive panes. 0 means transparent, 1 means opaque.\n\nVa
 msgstr "非アクティブペインの不透明度。0 は透明、1 は不透明を意味します。\n\n有効範囲: 0.0 ～ 1.0\n既定値: 1.0"
 
 msgctxt "settings schema"
+msgid "Open a root-level README in a preview tab when opening a project with no open items.\nLeave the pane empty if no README is found."
+msgstr "開いている項目がないプロジェクトを開いたときに、ルートにある README をプレビュータブで開きます。README が見つからない場合はペインを空のままにします。"
+
+msgctxt "settings schema"
 msgid "Open a single-file diff view."
 msgstr "単一ファイルの差分ビューを開きます。"
 
@@ -2138,6 +2186,10 @@ msgstr "帯域外クライアント登録を必要とする認可サーバー用
 msgctxt "settings schema"
 msgid "Prefer a single line generally, unless an overly long line is encountered."
 msgstr "非常に長い行が存在しない限り、基本的に 1 行を優先します。"
+
+msgctxt "settings schema"
+msgid "Prefer global inference profiles over geographic profiles. Defaults to\nfalse, but a model without a matching geographic profile still uses its\nglobal profile. Does not change pinned custom or application profiles."
+msgstr "地域別のプロファイルより、グローバルの推論プロファイルを優先します。既定は false ですが、一致する地域別のプロファイルがないモデルは、グローバルのプロファイルを使います。固定したカスタムプロファイルやアプリケーションプロファイルは変わりません。"
 
 msgctxt "settings schema"
 msgid "Preferred Conda manager to use when activating Conda environments.\n\nDefault: auto"
@@ -2352,12 +2404,20 @@ msgid "Settings for automatic agent context compaction, which summarizes\nearlie
 msgstr "エージェントコンテキストの自動圧縮の設定です。コンテキストが大きくなりすぎると、以前のメッセージを要約してモデルのコンテキストウィンドウの空き容量を確保します。"
 
 msgctxt "settings schema"
+msgid "Settings for automatically fetching the default branch's remote and the current branch's upstream remote."
+msgstr "既定のブランチのリモートと、現在のブランチの上流リモートを自動でフェッチする設定です。"
+
+msgctxt "settings schema"
 msgid "Settings for automatically opening files."
 msgstr "ファイルを自動的に開く設定です。"
 
 msgctxt "settings schema"
 msgid "Settings for configuring REPL display and behavior."
 msgstr "REPL の表示と動作を設定します。"
+
+msgctxt "settings schema"
+msgid "Settings for configuring the tab switcher behaviour."
+msgstr "タブ切り替えの動作の設定です。"
 
 msgctxt "settings schema"
 msgid "Settings for configuring the which-key popup behaviour."
@@ -2550,6 +2610,10 @@ msgstr "次の診断レベルのみを表示します: 情報、警告、エラ�
 msgctxt "settings schema"
 msgid "Show only the following diagnostic levels: warning, error."
 msgstr "次の診断レベルのみを表示します: 警告、エラー。"
+
+msgctxt "settings schema"
+msgid "Show the commit message editor."
+msgstr "コミットメッセージのエディターを表示します。"
 
 msgctxt "settings schema"
 msgid "Show the launchpad with recent projects (no tabs)."
@@ -3056,8 +3120,8 @@ msgid "The granularity of one 'step' in the stepping requests `next`, `stepIn`, 
 msgstr "ステップ要求 `next`、`stepIn`、`stepOut`、`stepBack` における 1 ステップの粒度を指定します。"
 
 msgctxt "settings schema"
-msgid "The guardrail identifier (ARN or ID) to apply to Bedrock API requests."
-msgstr "Bedrock API リクエストに適用するガードレール識別子 (ARN または ID) です。"
+msgid "The guardrail identifier (ARN or ID) to apply to Converse inference requests."
+msgstr "Converse の推論リクエストに適用するガードレール識別子 (ARN または ID) です。"
 
 msgctxt "settings schema"
 msgid "The guardrail version to use. Defaults to \"DRAFT\" if not specified."
@@ -3180,10 +3244,6 @@ msgid "The model name in the Ollama API (e.g. \"llama3.2:latest\")"
 msgstr "Ollama API のモデル名 (例: \"llama3.2:latest\")"
 
 msgctxt "settings schema"
-msgid "The model to use for subagents spawned via the `spawn_agent` tool. Defaults to the parent agent's model when not specified."
-msgstr "`spawn_agent` ツールで生成されるサブエージェントに使用するモデルです。指定しない場合は親エージェントのモデルが既定になります。"
-
-msgctxt "settings schema"
 msgid "The model's context window size."
 msgstr "モデルのコンテキストウィンドウのサイズです。"
 
@@ -3226,6 +3286,10 @@ msgstr "エージェントパネルのエージェント応答に使用するフ
 msgctxt "settings schema"
 msgid "The name of a font to use for code (code blocks and inline code) in the\nmarkdown preview. Falls back to the buffer font if unset."
 msgstr "Markdown プレビュー内のコード (コードブロックとインラインコード) に使用するフォント名です。未設定の場合はバッファーのフォントにフォールバックします。"
+
+msgctxt "settings schema"
+msgid "The name of a font to use for rendering Mermaid diagrams in the agent\npanel and markdown preview. Falls back to the UI font if unset."
+msgstr "エージェントパネルと Markdown プレビューで Mermaid 図の描画に使用するフォントの名前です。未設定の場合は UI フォントにフォールバックします。"
 
 msgctxt "settings schema"
 msgid "The name of a font to use for rendering in text buffers."
@@ -3448,8 +3512,8 @@ msgid "The topic whose entries to show first, such as \"merge_request\". Without
 msgstr "先頭に出す項目の話題です (例: \"merge_request\")。省略すると通常の並びになります。"
 
 msgctxt "settings schema"
-msgid "The type of the provider.\n\nMust be one of `github`, `gitlab`, `bitbucket`, `gitea`, `forgejo`, `sourcehut`, or `tangled`."
-msgstr "プロバイダーの種類です。\n\n`github`、`gitlab`、`bitbucket`、`gitea`、`forgejo`、`sourcehut`、または `tangled` のいずれかを指定してください。"
+msgid "The type of the provider.\n\nMust be one of `github`, `gitlab`, `bitbucket`, `gitea`, `forgejo`, `gerrit`, `sourcehut`, `tangled`, or `gitiles`."
+msgstr "プロバイダーの種類です。\n\n`github`、`gitlab`、`bitbucket`、`gitea`、`forgejo`、`gerrit`、`sourcehut`、`tangled`、または `gitiles` のいずれかを指定してください。"
 
 msgctxt "settings schema"
 msgid "The unit to use for displaying image file sizes.\n\nDefault: \"binary\""
@@ -3462,6 +3526,10 @@ msgstr "トークンに対応する `host` 上のユーザー名。"
 msgctxt "settings schema"
 msgid "The value to pass to the CLI's `--effort`, such as `low`, `medium` or `high`. Without it, the CLI uses its default."
 msgstr "CLI の `--effort` に渡す値です (`low`、`medium`、`high` など)。省略すると CLI の既定になります。"
+
+msgctxt "settings schema"
+msgid "The weight of headings (H1 through H6) in the markdown preview, in CSS\nunits from 100 to 900. Also applies to rendered Markdown cells in\nnotebooks, which share the preview typography.\n\nDefault: 600"
+msgstr "Markdown プレビューの見出し (H1〜H6) のウェイトを 100 から 900 までの CSS 単位で指定します。ノートブックで描画される Markdown セルはプレビューと同じ書式を使うため、そちらにも適用されます。\n\n既定値: 600"
 
 msgctxt "settings schema"
 msgid "The weight of the UI font in CSS units from 100 to 900."
@@ -3792,8 +3860,8 @@ msgid "What to show for directories in the project panel.\n\nDefault: icon"
 msgstr "プロジェクトパネルのディレクトリに表示する内容を設定します。\n\n既定値: icon"
 
 msgctxt "settings schema"
-msgid "What to show when opening a new window.\nValues: empty_tab, launchpad\nDefault: launchpad"
-msgstr "新しいウィンドウを開くときに表示する内容を設定します。\n値: empty_tab, launchpad\n既定値: launchpad"
+msgid "What to show when opening a new window.\nValues: empty_tab, launchpad, readme\nDefault: launchpad"
+msgstr "新しいウィンドウを開くときに表示する内容を設定します。\n値: empty_tab, launchpad, readme\n既定値: launchpad"
 
 msgctxt "settings schema"
 msgid "What working directory to use when launching the terminal\n\nDefault: current_project_directory"
@@ -3806,6 +3874,10 @@ msgstr "有効にすると、Vim のノーマルモードで編集予測が表�
 msgctxt "settings schema"
 msgid "When enabled, the `:substitute` command replaces all matches in a line\nby default. The 'g' flag then toggles this behavior.,"
 msgstr "有効にすると、`:substitute` コマンドは行内のすべての一致を置換します。これが既定の動作となり、'g' フラグで動作を切り替えます。"
+
+msgctxt "settings schema"
+msgid "When false, files are not shown while cycling through the tab switcher.\nOnly the confirmed file (when the modifier key is released) is shown and\nrecorded in the MRU history.\n\nDefault: true"
+msgstr "false の場合、タブ切り替えで順に移動している間はファイルを表示しません。確定したファイル (修飾キーを離したとき) だけを表示し、最近使用した順の履歴に記録します。\n\n既定値: true"
 
 msgctxt "settings schema"
 msgid "When false, forcefully disables the horizontal scrollbar. Otherwise, obey other settings.\n\nDefault: true"
@@ -3838,6 +3910,10 @@ msgstr "編集されたバッファーを自動保存するタイミングを設
 msgctxt "settings schema"
 msgid "When to index the worktree's C and C++ files.\n\nDefault: auto"
 msgstr "ワークツリーの C と C++ のファイルを索引する条件。\n\n既定値: auto"
+
+msgctxt "settings schema"
+msgid "When to look for newer versions of the external agents installed from\nthe ACP registry. An agent always starts the version that is installed;\na newer one is only installed after you agree to it.\n\nDefault: on_startup"
+msgstr "ACP レジストリからインストールした外部エージェントの新しいバージョンを確認するタイミングです。エージェントは常にインストール済みのバージョンで起動し、新しいバージョンは同意した後にだけインストールされます。\n\n既定値: on_startup"
 
 msgctxt "settings schema"
 msgid "When to play a sound when the agent has either completed its response, or needs user input.\n\nDefault: never"
@@ -4096,8 +4172,8 @@ msgid "Whether or not to keep the tab bar buttons on panes that are not active.\
 msgstr "アクティブでないペインにもタブバーのボタンを残すかどうか。無効にすると、フォーカスのあるペインだけにボタンが表示されるので、分割したほかのペインには新規 / 分割 / ズームのボタンがありません。\n\n既定値: true"
 
 msgctxt "settings schema"
-msgid "Whether or not to perform a buffer format before saving.\n\nDefault: on"
-msgstr "保存前にバッファーのフォーマットを実行するかどうかを設定します。\n\n既定値: on"
+msgid "Whether or not to perform a buffer format before saving.\n\nDefault: off"
+msgstr "保存前にバッファーのフォーマットを実行するかどうかを設定します。\n\n既定値: off"
 
 msgctxt "settings schema"
 msgid "Whether or not to prompt the user to confirm before closing the application.\n\nDefault: false"
@@ -4214,6 +4290,10 @@ msgstr "前回ドックを閉じていても、起動時にブラウザーパネ
 msgctxt "settings schema"
 msgid "Whether the built-in browser goes through the egress allowlist proxy.\n\nThe browser is human-driven, so like the terminal it is outside egress\ncontrol by default.\n\nDefault: false"
 msgstr "組み込みのブラウザーが通信の許可リストのプロキシを通るかどうか。\n\nブラウザーは人が操作するものなので、ターミナルと同じく既定では通信の統制の対象外です。\n\n既定値: false"
+
+msgctxt "settings schema"
+msgid "Whether the commit message editor is shown in the Git panel by default.\n\nDefault: expanded"
+msgstr "Git パネルにコミットメッセージのエディターを既定で表示するかどうかを設定します。\n\n既定値: expanded"
 
 msgctxt "settings schema"
 msgid "Whether the context server is enabled."
@@ -4370,6 +4450,10 @@ msgstr "無題のバッファーの言語をその内容から自動検出する
 msgctxt "settings schema"
 msgid "Whether to automatically discover models served by the llama.cpp server.\nDefaults to true."
 msgstr "llama.cpp サーバーが提供するモデルを自動検出するかどうかを設定します。既定は true です。"
+
+msgctxt "settings schema"
+msgid "Whether to automatically fetch in the background.\n\nDefault: false"
+msgstr "バックグラウンドで自動的にフェッチするかどうかを設定します。\n\n既定値: false"
 
 msgctxt "settings schema"
 msgid "Whether to automatically generate a title for Zed Agent threads using the\nsummary model. When disabled, titles are only created when manually\nrequested (e.g. via the thread's \"Regenerate Thread Title\" action).\n\nDefault: true"
@@ -4684,6 +4768,10 @@ msgid "Whether to reduce non-essential motion in the UI, such as loading\nspinne
 msgstr "読み込みスピナーや点滅するラベルなど、UI の不要なモーションを静止状態で描画して軽減するかどうかを設定します。\n\n既定値: off"
 
 msgctxt "settings schema"
+msgid "Whether to render windows using the Display P3 color space (macOS only).\n\nDefault: false"
+msgstr "ウィンドウを Display P3 色空間で描画するかどうかを設定します (macOS のみ)。\n\n既定値: false"
+
+msgctxt "settings schema"
 msgid "Whether to resize all the panels in a dock when resizing the dock.\n\nDefault: [\"left\"]"
 msgstr "ドックをリサイズするときに、ドック内のすべてのパネルをリサイズするかどうかを設定します。\n\n既定値: [\"left\"]"
 
@@ -4924,6 +5012,10 @@ msgid "Whether to show the debug button in the status bar.\n\nDefault: true"
 msgstr "ステータスバーにデバッグボタンを表示するかどうかを設定します。\n\n既定値: true"
 
 msgctxt "settings schema"
+msgid "Whether to show the edit prediction button in the status bar.\n\nDefault: true"
+msgstr "ステータスバーに編集予測のボタンを表示するかどうかを設定します。\n\n既定値: true"
+
+msgctxt "settings schema"
 msgid "Whether to show the file icon for a tab.\n\nDefault: false"
 msgstr "タブにファイルアイコンを表示するかどうかを設定します。\n\n既定値: false"
 
@@ -5042,6 +5134,10 @@ msgstr "前の行もコメントの場合に、新しい行をコメントで開
 msgctxt "settings schema"
 msgid "Whether to stick parent directories at top of the project panel.\n\nDefault: true"
 msgstr "プロジェクトパネルの上部に親ディレクトリを固定するかどうかを設定します。\n\n既定値: true"
+
+msgctxt "settings schema"
+msgid "Whether to suggest installing extensions based on the files you open.\n\nDefault: true"
+msgstr "開いたファイルに応じて拡張機能のインストールを提案するかどうかを設定します。\n\n既定値: true"
 
 msgctxt "settings schema"
 msgid "Whether to tell a connected Claude Code CLI which file is open when\nnothing is selected (the CLI shows it as \"In <file>\" and attaches the\nfile to the next message). When off, only a selection of one or more\nlines is sent.\n\nDefault: true"
