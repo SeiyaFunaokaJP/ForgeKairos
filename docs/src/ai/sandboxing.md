@@ -476,9 +476,11 @@ Sandboxed terminal commands:
 - can't change credentials and shell startup files in your profile (such as PowerShell profiles), agent configuration
   in the project (such as `.claude` and `.mcp.json`), or Zed's own settings, even when you approve broader write access
 - can't use the clipboard
-- reach the network only through Zed's HTTP/HTTPS proxy. The proxy allows only the approved hosts (or any host, when
-  you approve unrestricted network access), and of those only what your editor-wide network allowlist also permits
-- can't make other connections, including to other ports on the local computer
+- reach the network only through Zed's HTTP/HTTPS proxy. The proxy allows only the approved hosts (or any public host,
+  when you approve unrestricted network access), and of those only what your editor-wide network allowlist also permits
+- can't reach services on this computer or on your local network, directly or through the proxy, even with unrestricted
+  network access
+- can't make any other connections
 - are stopped, along with every process they started, when the command finishes
 
 ##### Limits {#windows-native-limits}
@@ -489,6 +491,8 @@ Sandboxed terminal commands:
 - Removable drives and network drives can't be read.
 - Only folders on a local drive (such as `C:\...`) can be approved for writing. For folders in WSL or on a network
   location, use WSL.
+- Your temporary folder (`%TEMP%`), folders that contain it, and the folder Zed uses to start sandboxed commands can't
+  be approved for writing.
 - Because `AppData` is hidden, programs installed for one user under `AppData\Local\Programs` (such as a per-user
   Python or nvm-windows) can't run. Install them for all users, or use WSL.
 - Tools that ignore both the proxy environment variables and the Windows proxy setting can't reach the network, even

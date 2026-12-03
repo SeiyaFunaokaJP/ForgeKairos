@@ -613,8 +613,9 @@ pub(crate) fn git_config_directory_from_environment() -> Option<PathBuf> {
 /// defaults: this fork's own directories below a moved base directory
 /// ([`app_state_directories_from_environment`]), git's XDG configuration
 /// directory, and on Windows the `PATH` shim directories of a moved
-/// `%APPDATA%` / `%LOCALAPPDATA%`. Taking these from the environment is safe:
-/// it can only add protection.
+/// `%APPDATA%` / `%LOCALAPPDATA%`, and the PowerShell profile folders of a
+/// Documents folder Windows keeps elsewhere. Taking these from the environment
+/// is safe: it can only add protection.
 pub(crate) fn protected_directories_from_environment() -> Vec<PathBuf> {
     let mut directories = app_state_directories_from_environment();
     if let Some(git) = git_config_directory_from_environment() {
@@ -631,8 +632,52 @@ pub(crate) fn protected_directories_from_environment() -> Vec<PathBuf> {
                 local.join("Microsoft").join("WindowsApps"),
             );
         }
+        for directory in powershell_profile_directories(documents_folder().as_deref()) {
+            push_unique(&mut directories, directory);
+        }
     }
     directories
+}
+
+/// M3: PowerShell reads `$PROFILE` and the user's modules from the Documents
+/// folder Windows names, which OneDrive's folder backup (or a policy) moves out
+/// of the home. The home-relative entries cover the default place; these cover
+/// the moved one. Nothing when the folder is unknown.
+#[cfg(target_os = "windows")]
+pub(crate) fn powershell_profile_directories(documents: Option<&Path>) -> Vec<PathBuf> {
+    documents
+        .map(|documents| {
+            vec![
+                documents.join("PowerShell"),
+                documents.join("WindowsPowerShell"),
+            ]
+        })
+        .unwrap_or_default()
+}
+
+/// The account's Documents folder as Windows names it.
+#[cfg(target_os = "windows")]
+fn documents_folder() -> Option<PathBuf> {
+    known_folder(&windows::Win32::UI::Shell::FOLDERID_Documents)
+}
+
+/// The account's local application data folder as Windows names it (not from
+/// `%LOCALAPPDATA%`, which a command could set for a launcher it starts).
+#[cfg(target_os = "windows")]
+pub(crate) fn local_app_data_folder() -> Option<PathBuf> {
+    known_folder(&windows::Win32::UI::Shell::FOLDERID_LocalAppData)
+}
+
+#[cfg(target_os = "windows")]
+fn known_folder(id: &windows_core::GUID) -> Option<PathBuf> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+
+    let path = unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None) }.ok()?;
+    let text = unsafe { path.to_string() };
+    unsafe { CoTaskMemFree(Some(path.0.cast_const().cast())) };
+    let path = PathBuf::from(text.ok()?);
+    path.is_absolute().then_some(path)
 }
 
 /// [`protected_directories_from_environment`] plus the directories this process
@@ -2631,6 +2676,38 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// M3: a Documents folder Windows keeps outside the home (OneDrive's folder
+    /// backup) has its PowerShell profile folders protected as well, beside the
+    /// home-relative ones.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn the_powershell_profiles_of_a_moved_documents_folder_are_protected() {
+        let home = Path::new(r"C:\Users\me");
+        let documents = Path::new(r"D:\OneDrive\Documents");
+        let moved = powershell_profile_directories(Some(documents));
+        assert_eq!(
+            moved,
+            [
+                documents.join("PowerShell"),
+                documents.join("WindowsPowerShell")
+            ]
+        );
+        let protected = local_builtin_protected_paths(home, &moved);
+        for path in [
+            home.join(r"Documents\PowerShell"),
+            home.join(r"Documents\WindowsPowerShell"),
+            documents.join("PowerShell"),
+            documents.join("WindowsPowerShell"),
+        ] {
+            assert!(
+                protected.contains(&path),
+                "{} is not protected",
+                path.display()
+            );
+        }
+        assert!(powershell_profile_directories(None).is_empty());
     }
 
     #[test]

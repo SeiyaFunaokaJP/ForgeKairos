@@ -1838,9 +1838,9 @@ pub const WINDOWS_NATIVE_SANDBOX_FAILURE_MARKER: &str = "zed-windows-sandbox: ";
 
 /// The variables of the host environment a command in the Windows-native
 /// sandbox still receives. Every other variable of the editor's own
-/// environment is withheld. The proxy variables are listed only so that a
-/// corporate upstream proxy can be chained before the sandbox's own proxy
-/// replaces them.
+/// environment is withheld. The proxy variables are not among them: the
+/// sandbox reads a corporate upstream proxy from the editor's environment
+/// itself, and a command sees only its own proxy (M1).
 pub const WINDOWS_HOST_ENVIRONMENT_INSIDE_SANDBOX: &[&str] = &[
     "SystemRoot",
     "windir",
@@ -1871,11 +1871,12 @@ pub const WINDOWS_HOST_ENVIRONMENT_INSIDE_SANDBOX: &[&str] = &[
     "ALLUSERSPROFILE",
     "APPDATA",
     "PSModulePath",
-    "HTTPS_PROXY",
-    "HTTP_PROXY",
-    "ALL_PROXY",
-    "NO_PROXY",
 ];
+
+/// M1: the proxy variables, which a command in the Windows-native sandbox gets
+/// only from the sandbox, and only when its network goes through the proxy.
+#[cfg(target_os = "windows")]
+const PROXY_VARIABLES: &[&str] = &["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY"];
 
 #[cfg(target_os = "windows")]
 impl Sandbox {
@@ -1948,6 +1949,7 @@ impl Sandbox {
                 .to_string(),
             ));
         };
+        windows_native::sweep_stale_environment_files();
 
         let (fs, native_fs) = match policy.fs {
             SandboxFsPolicy::Unrestricted {
@@ -2008,10 +2010,14 @@ impl Sandbox {
             }
         };
 
+        // M2: as on macOS and Linux, under a published ceiling an unrestricted
+        // grant is proxied, so that the ceiling still decides. The proxy runs on
+        // this computer, so such a grant reaches public addresses only, as in
+        // the WSL sandbox.
+        let public_addresses_only =
+            matches!(policy.network, SandboxNetPolicy::Unrestricted) && network_ceiling_published();
         let network = match policy.network {
-            // As on macOS and Linux: under a published ceiling an unrestricted
-            // grant is proxied, so that the ceiling still decides.
-            SandboxNetPolicy::Unrestricted if network_ceiling_published() => NetSetup::Restricted {
+            SandboxNetPolicy::Unrestricted if public_addresses_only => NetSetup::Restricted {
                 allowlist: Allowlist::any(),
             },
             SandboxNetPolicy::Unrestricted => NetSetup::Unrestricted,
@@ -2039,6 +2045,7 @@ impl Sandbox {
             sandbox_session_id: None,
             backend: WindowsBackendState::Native(Box::new(NativeState {
                 fs: native_fs,
+                public_addresses_only,
                 environment_files: Vec::new(),
             })),
         })
@@ -2086,6 +2093,8 @@ enum WindowsBackendState {
 #[cfg(target_os = "windows")]
 struct NativeState {
     fs: windows_native::PsecFsInput,
+    /// See [`windows_native::PublicAddressesOnly`].
+    public_addresses_only: bool,
     /// The environment of each wrapped command, until its launcher has read it
     /// (and deleted it). Whatever is left is deleted with these.
     environment_files: Vec<windows_native::EnvironmentFile>,
@@ -2576,18 +2585,40 @@ impl Sandbox {
         &mut self,
         env: &mut HashMap<String, String>,
     ) -> Result<Option<(u16, Option<PathBuf>)>, SandboxError> {
-        let NetSetup::Restricted { allowlist, .. } = &self.network else {
+        if !matches!(self.network, NetSetup::Restricted { .. }) {
             return Ok(None);
-        };
+        }
 
         if self.proxy.is_none() {
-            let upstream = upstream_proxy_from_env(env);
+            self.spawn_proxy(upstream_proxy_from_env(env), None)?;
+        }
+
+        let proxy = self
+            .proxy
+            .as_ref()
+            .expect("proxy was just ensured to be present");
+        let port = proxy.port();
+        apply_proxy_env(env, port);
+        Ok(Some((port, proxy.socket_path().map(PathBuf::from))))
+    }
+
+    /// Start the restricted-network proxy, chained through `upstream`, with
+    /// `policy` in place of the allowlist's own decision when one is given.
+    fn spawn_proxy(
+        &mut self,
+        upstream: Option<UpstreamProxy>,
+        policy: Option<Arc<dyn DestinationPolicy>>,
+    ) -> Result<(), SandboxError> {
+        let NetSetup::Restricted { allowlist, .. } = &self.network else {
+            return Ok(());
+        };
+        {
             let (events_tx, events_rx) = futures::channel::mpsc::unbounded();
             let config = ProxyConfig {
                 allowlist: allowlist.clone(),
                 upstream,
                 events: events_tx,
-                policy: None,
+                policy,
                 // The command's own allowlist is the inner box; the editor-wide
                 // egress allowlist, when the app published one, is the ceiling
                 // around it. For an unrestricted grant the inner box is
@@ -2606,14 +2637,7 @@ impl Sandbox {
             spawn_proxy_event_logger(events_rx, self.network_events.clone());
             self.proxy = Some(handle);
         }
-
-        let proxy = self
-            .proxy
-            .as_ref()
-            .expect("proxy was just ensured to be present");
-        let port = proxy.port();
-        apply_proxy_env(env, port);
-        Ok(Some((port, proxy.socket_path().map(PathBuf::from))))
+        Ok(())
     }
 
     /// Return the protected paths for the enforcement layer. Even with broad
@@ -2946,7 +2970,25 @@ impl Sandbox {
         }
         windows_native::check_available()?;
 
+        // M1: the command's proxy variables come from the sandbox alone, in
+        // every mode; a corporate proxy to chain through is read from the
+        // editor's own environment, never from the command's.
         let mut env = command.env.clone();
+        env.retain(|name, _| {
+            !PROXY_VARIABLES
+                .iter()
+                .any(|proxy_variable| proxy_variable.eq_ignore_ascii_case(name))
+        });
+        if matches!(self.network, NetSetup::Restricted { .. }) && self.proxy.is_none() {
+            let public_addresses_only = matches!(
+                &self.backend,
+                WindowsBackendState::Native(native) if native.public_addresses_only
+            );
+            let policy = public_addresses_only.then(|| {
+                Arc::new(windows_native::PublicAddressesOnly) as Arc<dyn DestinationPolicy>
+            });
+            self.spawn_proxy(upstream_proxy_from_env(&host_proxy_environment()), policy)?;
+        }
         let proxy = self.ensure_restricted_proxy(&mut env)?;
         let network = match &self.network {
             NetSetup::Unrestricted => windows_psec::NetworkAccess::All,
@@ -2961,10 +3003,13 @@ impl Sandbox {
                 "this sandbox was not created for the Windows-native backend".to_string(),
             ));
         };
-        let spec = windows_psec::build_spec(&native.fs, network).map_err(map_anyhow_error)?;
+        let paths = windows_psec::policy_paths(&native.fs);
+        windows_native::ensure_launch_folder_is_hidden(&paths.read_write, &paths.denied)?;
+        log::debug!("[sandbox] PSEC policy: {paths:?}, network {network:?}");
+        let spec = windows_psec::encode_spec(&paths, network).map_err(map_anyhow_error)?;
         let environment_file = windows_native::EnvironmentFile::write(&spec, &env)?;
         let (program, args) = windows_psec::wrap_invocation(
-            environment_file.token()?,
+            environment_file.token(),
             command.program.clone(),
             command.args.clone(),
         )
@@ -4484,6 +4529,16 @@ fn linux_probe_network(network: &SandboxNetPolicy) -> linux_bubblewrap::NetworkA
         // The probe only needs the network namespace flag, not a real port.
         SandboxNetPolicy::Restricted { .. } => linux_bubblewrap::NetworkAccess::LocalhostPort(0),
     }
+}
+
+/// M1: the proxy variables of the editor's own environment, for chaining the
+/// Windows-native sandbox's proxy through a corporate one.
+#[cfg(target_os = "windows")]
+fn host_proxy_environment() -> HashMap<String, String> {
+    PROXY_VARIABLES
+        .iter()
+        .filter_map(|name| Some((name.to_string(), std::env::var(name).ok()?)))
+        .collect()
 }
 
 fn upstream_proxy_from_env(env: &HashMap<String, String>) -> Option<UpstreamProxy> {

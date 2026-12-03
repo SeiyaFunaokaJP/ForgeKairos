@@ -3620,7 +3620,6 @@ mod windows_native_sandbox_tests {
         assert_eq!(
             names,
             [
-                "HTTPS_PROXY",
                 "PAGER",
                 "Path",
                 "RUST_LOG",
@@ -3630,9 +3629,13 @@ mod windows_native_sandbox_tests {
             ]
         );
         assert_eq!(environment["Path"], r"C:\project\bin");
-        assert_eq!(
-            environment["HTTPS_PROXY"], "http://corporate:3128",
-            "the sandbox's own proxy is not overridden by `terminal.env`"
+        // M1: neither the editor's proxy (it may carry credentials) nor one
+        // from `terminal.env` reaches the command; the sandbox sets its own.
+        assert!(
+            !environment
+                .keys()
+                .any(|name| name.to_ascii_uppercase().ends_with("_PROXY")),
+            "{environment:?}"
         );
         for secret in [
             "OPENAI_API_KEY",

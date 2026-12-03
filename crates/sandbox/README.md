@@ -358,11 +358,13 @@ launcher. The launcher is the CLI started with `--windows-sandbox-launcher`
 (`run_windows_sandbox_launcher_if_invoked`, the first line of the CLI's `main`),
 because it must be a console program the PTY can start.
 
-- Writes: the writable roots, re-canonicalised with `dunce` and compared without
-  regard to case with what was approved (`/mnt/<drive>/…` for a grant approved
-  for WSL). A root that now leads elsewhere is refused; one in WSL, on a network
-  share or on a removable drive is refused. The launcher pins each read-write
-  path before PSEC resolves it, as upstream does.
+- Writes: the writable roots, re-canonicalised with `dunce` and compared with
+  what was approved (`/mnt/<drive>/…` for a grant approved for WSL): the drive
+  letter without regard to case, every name below it exactly. A root that now
+  leads elsewhere is refused; one in WSL, on a network share or on a removable
+  drive is refused. Overlap checks between Windows paths compare without regard
+  to case, as NTFS does. The launcher pins each read-write path before PSEC
+  resolves it, as upstream does, and fails the launch when one can't be pinned.
 - Reads: allowed on every fixed drive, except `builtin_read_hidden_paths`
   (`fs_deny`, all of `AppData` included), which needs `supports_fs_deny()`. A
   protected or read-write entry inside a hidden one is dropped, so it never
@@ -371,18 +373,31 @@ because it must be a console program the PTY can start.
   not exist (a read-only entry for a missing path is still creatable), so a root
   that would hold one is carved, as Bubblewrap's is: the root stays read-only
   and each existing entry in it is granted, descending toward the missing
-  entries. Junctions and symbolic links are not granted, and neither is a file
+  entries. Reparse points (junctions, symbolic links and the rest) and entries
+  that can't be inspected are not granted, and neither is a file
   another program holds open without read sharing (PSEC refuses a policy naming
   one, such as `NTUSER.DAT` in a carved home).
 - Environment: the command's whole environment, and the policy, travel in a
-  one-shot file in the account's temporary folder (inside the hidden
-  `AppData`). The launcher reads and deletes it and gives the command nothing of
-  its own environment; the `Sandbox` deletes whatever no launcher read. The
-  policy is in the file because a carved root can make it longer than a command
-  line may be. PSEC needs `LOCALAPPDATA` in the block and replaces it (with
-  `TEMP` and `TMP`) by the sandbox's own folder.
+  one-shot file in `<local application data>\<app>\sandbox-launch`, a folder
+  both sides find through the known-folder API (never from the environment).
+  Every native policy hides that folder, the wrap refuses to launch unless it is
+  hidden and no read-write entry reaches it, and no write grant may reach it or
+  hold `%TEMP%`. The launcher is given the file's name and the SHA-256 of its
+  contents, opens it without following reparse points or sharing writes,
+  checks the hash and deletes it on close; it gives the command nothing of its
+  own environment. The `Sandbox` deletes whatever no launcher read, and the
+  first native sandbox of a process sweeps files older than ten minutes. The
+  policy is in the file because a carved root can make it longer than a
+  command line may be. PSEC needs `LOCALAPPDATA` in the block and replaces it
+  (with `TEMP` and `TMP`) by the sandbox's own folder. The proxy variables come
+  from the sandbox only: they are removed from the command's environment in
+  every mode, set to the sandbox's proxy in proxy mode, and a corporate proxy
+  to chain through is read from the editor's own environment.
 - Network: blocked, or only the in-process proxy (`outer_policy` is the
-  editor-wide ceiling), which PSEC also sets as the command's WinHTTP proxy. An
+  editor-wide ceiling), which PSEC also sets as the command's WinHTTP proxy.
+  The proxy runs on this computer, so an "any host" grant under the ceiling is
+  limited to public addresses (`windows_native::PublicAddressesOnly`, as in
+  WSL); named hosts keep the allowlist's own refusal of local addresses. An
   unrestricted grant with no ceiling published gets the raw network.
 - Failures of the launcher print `zed-windows-sandbox: <code>: <detail>` and
   exit with 126. The codes are `unsupported-windows`, `launcher-args`,

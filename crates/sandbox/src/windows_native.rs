@@ -6,10 +6,10 @@
 use std::collections::HashMap;
 use std::io::Write as _;
 use std::path::{Component, Path, PathBuf, Prefix};
+use std::time::Duration;
 
 use anyhow::{Context as _, ensure};
-use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use sha2::{Digest as _, Sha256};
 
 use crate::{
     HostFilesystemLocation, SANDBOXED_AGENT_PROJECTS_HOME_RELATIVE, SandboxError, protected_paths,
@@ -99,12 +99,29 @@ pub(crate) fn drive_path_from_wsl_mount(path: &Path) -> Option<PathBuf> {
     }
     let mut drive_path = PathBuf::from(format!("{}:\\", char::from(letter.to_ascii_uppercase())));
     for component in rest.split('/').filter(|component| !component.is_empty()) {
-        if component == "." || component == ".." {
+        // A Linux name may hold `\` or `:`, which a Windows path would read
+        // as more components or as a stream name.
+        if component == "." || component == ".." || component.contains(['\\', ':']) {
             return None;
         }
         drive_path.push(component);
     }
     Some(drive_path)
+}
+
+/// Whether `canonical` (where a grant leads now) is the folder that was
+/// approved as `approved`. The drive letter is compared without regard to case
+/// and every name below it exactly: an approved canonical is what a resolver
+/// read back from the filesystem, so a name that now differs in case is not
+/// the folder that was approved.
+fn is_the_approved_folder(canonical: &Path, approved: &Path) -> bool {
+    let mut canonical_components = canonical.components();
+    let mut approved_components = approved.components();
+    match (canonical_components.next(), approved_components.next()) {
+        (Some(left), Some(right)) if component_key(left) == component_key(right) => {}
+        _ => return false,
+    }
+    canonical_components.eq(approved_components)
 }
 
 fn not_on_a_local_drive(path: &Path) -> SandboxError {
@@ -160,7 +177,7 @@ pub(crate) fn native_writable_location(
     } else {
         return Err(not_on_a_local_drive(stored));
     };
-    if !paths_equal(&canonical, &approved) {
+    if !is_the_approved_folder(&canonical, &approved) {
         return Err(redirected(requested, &canonical));
     }
     HostFilesystemLocation::reopen(requested, &canonical)
@@ -273,8 +290,10 @@ pub(crate) fn native_fs_input(
 
     let home = dunce::canonicalize(home).unwrap_or_else(|_| home.to_path_buf());
     refuse_roots_in_agent_projects(&writable, &home)?;
+    let launch_folder = prepare_launch_folder()?;
+    refuse_editor_folders(&writable, &launch_folder, &temporary_folder())?;
     let roots: &[PathBuf] = if allow_fs_write { &[] } else { &writable };
-    let mut denied = Vec::new();
+    let mut denied = vec![launch_folder];
     for entry in protected_paths::builtin_read_hidden_paths(&home, roots) {
         if std::fs::symlink_metadata(&entry).is_err() {
             continue;
@@ -342,7 +361,14 @@ fn carve_directory(
     };
     for entry in entries.filter_map(std::result::Result::ok) {
         let child = entry.path();
-        if entry.file_type().is_ok_and(|kind| kind.is_symlink()) {
+        // Any reparse point, not only a link or a junction: granting one could
+        // grant whatever it leads to. One that can't be looked at is left out.
+        let is_plain = entry.metadata().is_ok_and(|metadata| {
+            use std::os::windows::fs::MetadataExt as _;
+            const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+            metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0
+        });
+        if !is_plain {
             continue;
         }
         if kept.iter().any(|kept| paths_equal(&child, kept))
@@ -359,11 +385,12 @@ fn carve_directory(
             carve_directory(&child, carve_targets, kept, read_write);
             continue;
         }
-        // Naming it would make PSEC refuse the whole policy; no command could
-        // write it anyway.
-        if windows_psec::is_held_without_read_sharing(&child) {
+        // The launcher would refuse to start with it (L1), and PSEC refuses a
+        // policy naming a file held without sharing; no command could write
+        // it anyway.
+        if !windows_psec::can_be_pinned(&child) {
             log::info!(
-                "[sandbox] granting no write on {} (another program holds it open)",
+                "[sandbox] granting no write on {} (it can't be opened here)",
                 child.display()
             );
             continue;
@@ -434,19 +461,152 @@ pub(crate) fn check_available() -> Result<(), SandboxError> {
 /// The start of an environment file's name; the rest is 128 random bits in hex.
 const ENVIRONMENT_FILE_PREFIX: &str = "sandbox-environment-";
 
+/// The folder, inside this application's own folder in `AppData\Local`, that
+/// the environment files are handed over in.
+const LAUNCH_FOLDER_NAME: &str = "sandbox-launch";
+
+/// Environment files older than this are left over from an editor that went
+/// away before its launcher read them; no launch waits that long.
+const STALE_ENVIRONMENT_FILE_AGE: Duration = Duration::from_secs(10 * 60);
+
+/// H1: where the editor hands each command's environment and policy to the
+/// launcher. Both find it the same way, from the account's local application
+/// data folder as Windows names it, never from the environment, so a command
+/// cannot point the launcher at a file of its own. Every Windows-native policy
+/// hides this folder, and no write grant may reach it.
+pub(crate) fn launch_folder() -> anyhow::Result<PathBuf> {
+    let local_app_data = protected_paths::local_app_data_folder()
+        .context("the local application data folder is unknown")?;
+    Ok(dunce::simplified(&local_app_data)
+        .join(crate::APP_DIRECTORY_NAME)
+        .join(LAUNCH_FOLDER_NAME))
+}
+
+/// [`launch_folder`], created if it isn't there yet, as the path it really
+/// lies at.
+fn prepare_launch_folder() -> Result<PathBuf, SandboxError> {
+    let folder = launch_folder().map_err(|error| SandboxError::Other(format!("{error:#}")))?;
+    std::fs::create_dir_all(&folder).map_err(|error| {
+        SandboxError::Io(format!(
+            "failed to create the sandbox launch folder `{}`: {error}",
+            folder.display()
+        ))
+    })?;
+    dunce::canonicalize(&folder).map_err(|error| {
+        SandboxError::Io(format!(
+            "failed to resolve the sandbox launch folder `{}`: {error}",
+            folder.display()
+        ))
+    })
+}
+
+/// The editor's temporary folder, as the path it really lies at.
+fn temporary_folder() -> PathBuf {
+    let temporary = std::env::temp_dir();
+    dunce::canonicalize(&temporary).unwrap_or(temporary)
+}
+
+/// H1: no write grant may reach the launch folder (equal to it, holding it or
+/// inside it), nor hold the editor's temporary folder, where other files of
+/// the editor's are.
+fn refuse_editor_folders(
+    writable: &[PathBuf],
+    launch_folder: &Path,
+    temporary_folder: &Path,
+) -> Result<(), SandboxError> {
+    for root in writable {
+        if path_is_within(root, launch_folder)
+            || path_is_within(launch_folder, root)
+            || path_is_within(temporary_folder, root)
+        {
+            let path = root.display();
+            return Err(SandboxError::InvalidRequest(i18n::t!(
+                "The Windows sandbox can't allow writes to `{path}`, because it holds files the \
+                 editor uses to start sandboxed commands."
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// H1: refuse to launch unless the launch folder is hidden by `denied` and no
+/// entry of `read_write` reaches it. In PSEC the most specific entry wins, so a
+/// read-write entry holding the folder is harmless only below a denied entry
+/// that is more specific than it.
+pub(crate) fn ensure_launch_folder_is_hidden(
+    read_write: &[PathBuf],
+    denied: &[PathBuf],
+) -> Result<(), SandboxError> {
+    let folder = prepare_launch_folder()?;
+    let depth_of_covering = |entries: &[PathBuf]| {
+        entries
+            .iter()
+            .filter(|entry| path_is_within(&folder, entry))
+            .map(|entry| entry.components().count())
+            .max()
+    };
+    let hidden = depth_of_covering(denied);
+    let writable = depth_of_covering(read_write);
+    let writable_inside = read_write
+        .iter()
+        .any(|entry| path_is_within(entry, &folder));
+    match hidden {
+        Some(hidden) if !writable_inside && writable.is_none_or(|writable| writable < hidden) => {
+            Ok(())
+        }
+        _ => Err(SandboxError::Other(format!(
+            "the sandbox launch folder `{}` would not be hidden from the command",
+            folder.display()
+        ))),
+    }
+}
+
+/// L5: delete the environment files a launcher never read, once per editor
+/// process, when its first Windows-native sandbox is made. Only files old
+/// enough that no launch can still be waiting for them.
+pub(crate) fn sweep_stale_environment_files() {
+    static SWEPT: std::sync::Once = std::sync::Once::new();
+    SWEPT.call_once(|| {
+        let Ok(folder) = launch_folder() else {
+            return;
+        };
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            return;
+        };
+        for entry in entries.filter_map(std::result::Result::ok) {
+            let name = entry.file_name();
+            if !name.to_str().is_some_and(is_environment_file_name) {
+                continue;
+            }
+            let stale = entry
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .ok()
+                .and_then(|modified| modified.elapsed().ok())
+                .is_some_and(|age| age > STALE_ENVIRONMENT_FILE_AGE);
+            if stale && let Err(error) = std::fs::remove_file(entry.path()) {
+                log::warn!(
+                    "[sandbox] failed to delete the stale environment file {}: {error}",
+                    entry.path().display()
+                );
+            }
+        }
+    });
+}
+
 /// R5: a command's whole environment, and the policy it runs under, written
 /// for the launcher to read once. The launcher builds the command's environment
 /// from it alone and deletes it; whatever the launcher never read is deleted
 /// when this is dropped.
 ///
 /// The contents are the policy's length (4 bytes, little-endian), the policy,
-/// and `NAME=VALUE\0` for each variable.
-///
-/// It lies in this account's temporary folder, inside `AppData`, which no
-/// command in the Windows-native sandbox can read.
+/// and `NAME=VALUE\0` for each variable. The launcher is given the file's
+/// name and the SHA-256 of its contents ([`Self::token`]), and finds the
+/// folder itself ([`launch_folder`]).
 #[derive(Debug)]
 pub(crate) struct EnvironmentFile {
     path: PathBuf,
+    token: String,
 }
 
 impl EnvironmentFile {
@@ -460,7 +620,7 @@ impl EnvironmentFile {
         contents.extend_from_slice(policy);
         contents.extend(encode_environment(variables));
         let name = format!("{ENVIRONMENT_FILE_PREFIX}{:032x}", rand::random::<u128>());
-        let path = std::env::temp_dir().join(name);
+        let path = prepare_launch_folder()?.join(&name);
         let mut file = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -471,7 +631,10 @@ impl EnvironmentFile {
                     path.display()
                 ))
             })?;
-        let environment_file = Self { path };
+        let environment_file = Self {
+            path,
+            token: format!("{name}.{}", sha256_hex(&contents)),
+        };
         file.write_all(&contents).map_err(|error| {
             SandboxError::Io(format!(
                 "failed to write the sandbox environment file `{}`: {error}",
@@ -486,15 +649,10 @@ impl EnvironmentFile {
         &self.path
     }
 
-    /// The launcher argument that names this file.
-    pub(crate) fn token(&self) -> Result<String, SandboxError> {
-        let path = self.path.to_str().ok_or_else(|| {
-            SandboxError::Io(format!(
-                "the temporary folder `{}` is not valid Unicode",
-                self.path.display()
-            ))
-        })?;
-        Ok(URL_SAFE_NO_PAD.encode(path))
+    /// The launcher argument that names this file: `<name>.<SHA-256 of the
+    /// contents>`.
+    pub(crate) fn token(&self) -> String {
+        self.token.clone()
     }
 }
 
@@ -509,6 +667,13 @@ impl Drop for EnvironmentFile {
             ),
         }
     }
+}
+
+fn sha256_hex(contents: &[u8]) -> String {
+    Sha256::digest(contents)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 fn is_environment_file_name(name: &str) -> bool {
@@ -560,30 +725,71 @@ fn parse_environment(contents: &[u8]) -> anyhow::Result<Vec<(String, String)>> {
     Ok(variables)
 }
 
-/// The launcher's half of [`EnvironmentFile`]: read the file `token` names and
-/// delete it, whether or not it could be read. Returns the policy (empty when
+/// The launcher's half of [`EnvironmentFile`]: read the file `token` names in
+/// the launch folder and delete it, whether or not it could be read, and check
+/// that it is exactly what the editor wrote. Returns the policy (empty when
 /// the file carries none) and the variables.
 pub(crate) fn take_environment_file(
     token: &str,
 ) -> anyhow::Result<(Vec<u8>, Vec<(String, String)>)> {
-    let path = URL_SAFE_NO_PAD
-        .decode(token)
+    let (name, digest) = token
+        .split_once('.')
         .context("malformed environment token")?;
-    let path = PathBuf::from(String::from_utf8(path).context("malformed environment token")?);
     ensure!(
-        path.is_absolute()
-            && path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(is_environment_file_name),
-        "`{}` is not a sandbox environment file",
+        is_environment_file_name(name)
+            && digest.len() == 64
+            && digest.bytes().all(|byte| byte.is_ascii_hexdigit()),
+        "malformed environment token"
+    );
+    let path = launch_folder()?.join(name);
+    let contents = windows_psec::read_and_delete_launch_file(&path)?;
+    ensure!(
+        sha256_hex(&contents).eq_ignore_ascii_case(digest),
+        "the environment file `{}` is not the one the editor wrote",
         path.display()
     );
-    let contents = std::fs::read(&path);
-    let removed = std::fs::remove_file(&path);
-    let contents = contents.with_context(|| format!("failed to read `{}`", path.display()))?;
-    removed.with_context(|| format!("failed to delete `{}`", path.display()))?;
     parse_contents(&contents)
+}
+
+/// M2: the decision of the proxy for an "any host" grant under the
+/// editor-wide ceiling. The proxy runs on this computer, so `127.0.0.1` there
+/// is this computer's own loopback, with whatever listens on it; as in the WSL
+/// sandbox, such a grant reaches public addresses only. Loopback, link-local
+/// and private ranges are refused by the proxy's rebinding filter, whether
+/// named directly or through a name that resolves to them; the addresses this
+/// computer holds are refused too, whatever their range.
+pub(crate) struct PublicAddressesOnly;
+
+impl http_proxy::DestinationPolicy for PublicAddressesOnly {
+    fn evaluate(&self, _host: &str, _port: u16) -> http_proxy::PolicyDecision {
+        http_proxy::PolicyDecision::Allow {
+            permit_local_addresses: false,
+        }
+    }
+
+    fn forbids_address(&self, address: std::net::IpAddr) -> bool {
+        is_an_address_of_this_computer(address)
+    }
+}
+
+/// Whether this computer holds `address`: binding a socket to it succeeds only
+/// then. An IPv6 address standing for an IPv4 one is checked as IPv4. Any
+/// other failure refuses the address: not knowing is not a reason to connect.
+fn is_an_address_of_this_computer(address: std::net::IpAddr) -> bool {
+    let address = match address {
+        std::net::IpAddr::V6(v6) => {
+            http_proxy::embedded_ipv4(v6).map_or(address, std::net::IpAddr::V4)
+        }
+        std::net::IpAddr::V4(_) => address,
+    };
+    match std::net::UdpSocket::bind((address, 0)) {
+        Ok(_) => true,
+        Err(error) if error.kind() == std::io::ErrorKind::AddrNotAvailable => false,
+        Err(error) => {
+            log::warn!("[sandbox] refusing {address}: cannot tell whether it is local ({error})");
+            true
+        }
+    }
 }
 
 #[cfg(test)]
@@ -667,15 +873,22 @@ mod tests {
         let canonical = dunce::canonicalize(directory.path()).unwrap();
         let text = canonical.to_str().unwrap();
         let (drive, rest) = text.split_once(":\\").unwrap();
-        // WSL keeps the case it was given, and names the drive in lower case.
+        // WSL names the drive in lower case; the names below it must match
+        // exactly (L2).
         let wsl_canonical = format!(
             "/mnt/{}/{}",
             drive.to_ascii_lowercase(),
-            rest.replace('\\', "/").to_lowercase()
+            rest.replace('\\', "/")
         );
         let location = HostFilesystemLocation::reopen(text, &wsl_canonical).unwrap();
         let native = native_writable_location(&location).expect("still the approved folder");
         assert_eq!(native.windows_canonical_path(), canonical);
+        let other_case =
+            HostFilesystemLocation::reopen(text, wsl_canonical.to_uppercase()).unwrap();
+        assert!(matches!(
+            native_writable_location(&other_case),
+            Err(SandboxError::InvalidRequest(_))
+        ));
 
         let elsewhere = HostFilesystemLocation::reopen(text, "/mnt/c/Windows").unwrap();
         assert!(matches!(
@@ -838,7 +1051,7 @@ mod tests {
         assert!(is_environment_file_name(
             path.file_name().unwrap().to_str().unwrap()
         ));
-        let (policy, variables) = take_environment_file(&file.token().unwrap()).unwrap();
+        let (policy, variables) = take_environment_file(&file.token()).unwrap();
         assert_eq!(policy, b"policy");
         assert_eq!(
             variables,
@@ -856,12 +1069,143 @@ mod tests {
         assert!(!path.exists(), "an unread file is deleted on drop");
     }
 
+    /// H1: the launcher takes only a file of the launch folder, named as the
+    /// editor names them, and only with the contents the editor wrote.
     #[test]
-    fn only_an_environment_file_is_taken() {
+    fn only_an_untouched_environment_file_in_the_launch_folder_is_taken() {
         let other = tempfile::NamedTempFile::new().unwrap();
-        let token = URL_SAFE_NO_PAD.encode(other.path().to_str().unwrap());
-        assert!(take_environment_file(&token).is_err());
+        let other_name = other.path().file_name().unwrap().to_str().unwrap();
+        assert!(take_environment_file(&format!("{other_name}.{}", "0".repeat(64))).is_err());
         assert!(other.path().exists(), "another file is left alone");
         assert!(!is_environment_file_name("sandbox-environment-xyz"));
+        assert!(take_environment_file("..\\sandbox-environment-0.0").is_err());
+
+        let file = EnvironmentFile::write(b"policy", &HashMap::new()).unwrap();
+        assert!(file.path().starts_with(launch_folder().unwrap()));
+        std::fs::write(file.path(), b"\x06\0\0\0wider!PATH=C:\\x\0").unwrap();
+        let error = take_environment_file(&file.token()).unwrap_err();
+        assert!(
+            format!("{error:#}").contains("not the one the editor wrote"),
+            "{error:#}"
+        );
+        assert!(
+            !file.path().exists(),
+            "a changed file is deleted all the same"
+        );
+    }
+
+    /// H1: a write grant may not reach the launch folder or hold the editor's
+    /// temporary folder.
+    #[test]
+    fn grants_over_the_launch_folder_or_the_temporary_folder_are_refused() {
+        let launch = prepare_launch_folder().unwrap();
+        let temporary = temporary_folder();
+        let refused = |root: &Path| {
+            matches!(
+                refuse_editor_folders(&[root.to_path_buf()], &launch, &temporary),
+                Err(SandboxError::InvalidRequest(_))
+            )
+        };
+        assert!(refused(&launch));
+        assert!(refused(launch.parent().unwrap()));
+        assert!(refused(&launch.join("inside")));
+        assert!(refused(&temporary));
+        assert!(refused(temporary.parent().unwrap()));
+        let project = tempfile::tempdir().unwrap();
+        let project = dunce::canonicalize(project.path()).unwrap();
+        assert!(
+            !refused(&project),
+            "a project inside the temporary folder is fine"
+        );
+
+        let shouted = PathBuf::from(launch.to_string_lossy().to_uppercase());
+        assert!(refused(&shouted));
+        let result = native_fs_input(
+            false,
+            &[capture(launch.parent().unwrap())],
+            &[],
+            &[],
+            &project.join("home"),
+        );
+        assert!(
+            matches!(result, Err(SandboxError::InvalidRequest(_))),
+            "{result:?}"
+        );
+    }
+
+    /// H1: a policy whose read-write entries reach the launch folder, or that
+    /// does not hide it, is not launched.
+    #[test]
+    fn the_launch_folder_must_be_hidden_by_the_policy() {
+        let launch = prepare_launch_folder().unwrap();
+        let app = launch.parent().unwrap().to_path_buf();
+        let local = app.parent().unwrap().to_path_buf();
+        assert!(ensure_launch_folder_is_hidden(&[], std::slice::from_ref(&launch)).is_ok());
+        assert!(
+            ensure_launch_folder_is_hidden(
+                std::slice::from_ref(&local),
+                std::slice::from_ref(&app)
+            )
+            .is_ok()
+        );
+        assert!(ensure_launch_folder_is_hidden(&[], &[]).is_err());
+        assert!(
+            ensure_launch_folder_is_hidden(
+                std::slice::from_ref(&launch),
+                std::slice::from_ref(&launch)
+            )
+            .is_err()
+        );
+        assert!(
+            ensure_launch_folder_is_hidden(&[launch.join("x")], std::slice::from_ref(&app))
+                .is_err()
+        );
+        assert!(
+            ensure_launch_folder_is_hidden(
+                std::slice::from_ref(&launch),
+                std::slice::from_ref(&app)
+            )
+            .is_err()
+        );
+    }
+
+    /// L2: a WSL path whose names would read differently on Windows is not
+    /// mapped, and names below the drive letter must match exactly.
+    #[test]
+    fn wsl_approved_grants_match_exactly_below_the_drive_letter() {
+        assert_eq!(drive_path_from_wsl_mount(Path::new("/mnt/c/a\\b")), None);
+        assert_eq!(drive_path_from_wsl_mount(Path::new("/mnt/c/a:b")), None);
+        assert!(is_the_approved_folder(
+            Path::new(r"C:\Users\me"),
+            Path::new(r"c:\Users\me")
+        ));
+        assert!(!is_the_approved_folder(
+            Path::new(r"C:\Users\me"),
+            Path::new(r"C:\users\me")
+        ));
+        assert!(!is_the_approved_folder(
+            Path::new(r"C:\Users\me\x"),
+            Path::new(r"C:\Users\me")
+        ));
+    }
+
+    /// M2: the addresses this computer holds are refused, others are not.
+    #[test]
+    fn the_addresses_of_this_computer_are_refused() {
+        assert!(is_an_address_of_this_computer("127.0.0.1".parse().unwrap()));
+        assert!(is_an_address_of_this_computer(
+            "::ffff:127.0.0.1".parse().unwrap()
+        ));
+        assert!(!is_an_address_of_this_computer(
+            "192.0.2.1".parse().unwrap()
+        ));
+        let decision =
+            http_proxy::DestinationPolicy::evaluate(&PublicAddressesOnly, "127.0.0.1", 80);
+        assert!(matches!(
+            decision,
+            http_proxy::PolicyDecision::Allow {
+                permit_local_addresses: false
+            }
+        ));
     }
 }

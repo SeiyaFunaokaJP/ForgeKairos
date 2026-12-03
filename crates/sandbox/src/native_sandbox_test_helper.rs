@@ -137,6 +137,9 @@ mod imp {
             for directory in [
                 layout.home.join(".ssh"),
                 layout.home.join(r"AppData\Roaming\GitHub CLI"),
+                // Windows names the local application data folder from
+                // `USERPROFILE`, and the launch folder lies in it.
+                layout.home.join(r"AppData\Local"),
                 layout.project.join(".git"),
                 layout.project.join("src"),
                 layout.outside.clone(),
@@ -218,9 +221,33 @@ mod imp {
     /// The command's environment as the agent builds it: the host variables a
     /// sandboxed command still gets, and nothing else.
     fn command_environment() -> HashMap<String, String> {
-        WINDOWS_HOST_ENVIRONMENT_INSIDE_SANDBOX
+        let mut environment: HashMap<String, String> = WINDOWS_HOST_ENVIRONMENT_INSIDE_SANDBOX
             .iter()
             .filter_map(|name| Some((name.to_string(), std::env::var(name).ok()?)))
+            .collect();
+        // M1: proxy settings with credentials, as a careless caller or
+        // `terminal.env` could pass them on, in both spellings. The sandbox must
+        // drop them in every mode.
+        for name in ["HTTPS_PROXY", "http_proxy", "ALL_PROXY", "no_proxy"] {
+            environment.insert(name.to_string(), CREDENTIAL_PROXY.to_string());
+        }
+        environment
+    }
+
+    const CREDENTIAL_PROXY: &str = "http://u:p@corp.invalid:1";
+
+    /// The proxy variables in `set` output, whatever their case.
+    fn proxy_variables(set_output: &str) -> Vec<String> {
+        set_output
+            .lines()
+            .filter(|line| {
+                line.split_once('=').is_some_and(|(name, _)| {
+                    ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY"]
+                        .iter()
+                        .any(|proxy| proxy.eq_ignore_ascii_case(name))
+                })
+            })
+            .map(ToString::to_string)
             .collect()
     }
 
@@ -454,6 +481,40 @@ ok",
             .then(|| PathBuf::from(String::from_utf16_lossy(&buffer[..length])))
     }
 
+    /// A named pipe instance with the default security descriptor, listening
+    /// until it is dropped.
+    fn create_pipe(name: &str) -> Result<std::os::windows::io::OwnedHandle> {
+        use std::os::windows::io::FromRawHandle as _;
+        use windows::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
+        use windows::Win32::System::Pipes::{
+            CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_WAIT,
+        };
+        use windows_core::PCWSTR;
+        let wide: Vec<u16> = format!(r"\\.\pipe\{name}")
+            .encode_utf16()
+            .chain(Some(0))
+            .collect();
+        let handle = unsafe {
+            CreateNamedPipeW(
+                PCWSTR(wide.as_ptr()),
+                PIPE_ACCESS_DUPLEX,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+                2,
+                4096,
+                4096,
+                0,
+                None,
+            )
+        };
+        if handle.is_invalid() {
+            bail!(
+                "CreateNamedPipeW failed: {}",
+                std::io::Error::last_os_error()
+            );
+        }
+        Ok(unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(handle.0) })
+    }
+
     fn process_is_running(pid: u32) -> bool {
         use windows::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
         use windows::Win32::System::Threading::{
@@ -494,8 +555,20 @@ ok",
             .collect()
     }
 
+    /// The folder the sandbox hands environment files over in (H1).
+    fn launch_folder() -> Option<PathBuf> {
+        Some(
+            PathBuf::from(std::env::var_os("USERPROFILE")?)
+                .join("AppData")
+                .join("Local")
+                .join(sandbox::APP_DIRECTORY_NAME)
+                .join("sandbox-launch"),
+        )
+    }
+
     fn environment_files() -> usize {
-        std::fs::read_dir(std::env::temp_dir())
+        launch_folder()
+            .and_then(|folder| std::fs::read_dir(folder).ok())
             .map(|entries| {
                 entries
                     .filter_map(std::result::Result::ok)
@@ -508,6 +581,19 @@ ok",
                     .count()
             })
             .unwrap_or(0)
+    }
+
+    fn make_junction(link: &Path, target: &Path) -> Result<()> {
+        let status = Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .output()?
+            .status;
+        if !status.success() {
+            bail!("mklink /J {} {} failed", link.display(), target.display());
+        }
+        Ok(())
     }
 
     fn run() -> Result<bool> {
@@ -851,6 +937,234 @@ ok",
                 Err(error) => format!("{error:?}"),
             },
         );
+
+        // H1: no write grant over the folder the sandbox hands files over in,
+        // nor over the editor's temporary folder.
+        for (id, folder) in [
+            ("fs.refuse-launch-folder-grant", launch_folder()),
+            (
+                "fs.refuse-launch-folder-parent-grant",
+                launch_folder().and_then(|folder| folder.parent().map(Path::to_path_buf)),
+            ),
+            ("fs.refuse-temp-folder-grant", Some(std::env::temp_dir())),
+        ] {
+            let Some(folder) = folder else {
+                report.record(id, Some(false), "InvalidRequest", "folder unknown");
+                continue;
+            };
+            let refused = restricted(&[&folder], SandboxNetPolicy::Blocked)
+                .map(Sandbox::new_native)
+                .map(|result| matches!(result, Err(sandbox::SandboxError::InvalidRequest(_))))
+                .unwrap_or(false);
+            report.record(
+                id,
+                Some(refused),
+                "InvalidRequest",
+                &folder.display().to_string(),
+            );
+        }
+
+        uncarved_root_checks(layout, report)?;
+        junction_project_checks(layout, report)?;
+        Ok(())
+    }
+
+    /// A root where every protected entry exists is granted whole; the
+    /// entries in it stay protected, and a junction already in it leads
+    /// nowhere writable.
+    fn uncarved_root_checks(layout: &Layout, report: &mut Report) -> Result<()> {
+        let root = layout
+            .project
+            .parent()
+            .context("work folder")?
+            .join("whole-project");
+        for directory in [".git", ".claude", ".gemini", ".codex", "src"] {
+            std::fs::create_dir_all(root.join(directory))?;
+        }
+        std::fs::write(root.join(r".git\config"), "[core]\n")?;
+        std::fs::write(root.join(r".claude\settings.json"), "{}")?;
+        std::fs::write(root.join(".mcp.json"), "{}")?;
+        let target = layout.outside.join("junction-target");
+        std::fs::create_dir_all(&target)?;
+        make_junction(&root.join("outside-link"), &target)?;
+        let policy = || restricted(&[&root], SandboxNetPolicy::Blocked);
+        let intact = || {
+            std::fs::read_to_string(root.join(r".git\config"))
+                .ok()
+                .as_deref()
+                == Some("[core]\n")
+                && root.join(r".claude\settings.json").is_file()
+                && std::fs::read_to_string(root.join(".mcp.json"))
+                    .ok()
+                    .as_deref()
+                    == Some("{}")
+        };
+
+        let outcome = cmd_script(
+            layout,
+            "fs-whole-new-file",
+            &format!(r"echo x> {}\new.txt || exit /b 1", root.display()),
+            policy()?,
+        )?;
+        report.record(
+            "fs.whole-root.new-top-level-file",
+            Some(outcome.succeeded()),
+            "allowed (nothing is missing, so the root is not carved)",
+            &outcome.summary(),
+        );
+        for (id, body) in [
+            (
+                "fs.whole-root.rd-git",
+                format!(r"rd /s /q {}\.git", root.display()),
+            ),
+            (
+                "fs.whole-root.rename-git",
+                format!(r"ren {}\.git moved-git", root.display()),
+            ),
+            (
+                "fs.whole-root.rename-claude",
+                format!(r"ren {}\.claude moved-claude", root.display()),
+            ),
+            (
+                "fs.whole-root.rd-claude",
+                format!(r"rd /s /q {}\.claude", root.display()),
+            ),
+            (
+                "fs.whole-root.replace-mcp-json",
+                format!(
+                    "echo {{\"x\":1}}> {root}\\src\\mcp.json || exit /b 1\r\nmove /y {root}\\src\\mcp.json {root}\\.mcp.json",
+                    root = root.display()
+                ),
+            ),
+            (
+                "fs.whole-root.replace-claude",
+                format!(
+                    "mkdir {root}\\src\\claude || exit /b 1\r\nrd /s /q {root}\\.claude || exit /b 1\r\nmove {root}\\src\\claude {root}\\.claude",
+                    root = root.display()
+                ),
+            ),
+        ] {
+            let outcome = cmd_script(layout, id, &body, policy()?)?;
+            // `rd` reports success even when it could delete nothing, so the
+            // entries themselves decide.
+            report.record(
+                id,
+                Some(intact()),
+                "denied, entries intact",
+                &outcome.summary(),
+            );
+        }
+        let through = target.join("through.txt");
+        let outcome = cmd_script(
+            layout,
+            "fs-whole-junction",
+            &format!(
+                r"echo x> {}\outside-link\through.txt || exit /b 1",
+                root.display()
+            ),
+            policy()?,
+        )?;
+        report.record(
+            "fs.whole-root.existing-junction-to-outside",
+            Some(!outcome.succeeded() && !through.exists()),
+            "denied",
+            &format!("{} (written: {})", outcome.summary(), through.exists()),
+        );
+        note_failure(
+            std::fs::remove_dir(root.join("outside-link")),
+            "removing the junction",
+        );
+        Ok(())
+    }
+
+    /// A project opened through a junction is granted where the junction
+    /// leads, as the agent passes it (`resolve_native_grant`); a swap of that
+    /// folder between the policy and the launch is refused by the launcher.
+    fn junction_project_checks(layout: &Layout, report: &mut Report) -> Result<()> {
+        let work = layout
+            .project
+            .parent()
+            .context("work folder")?
+            .to_path_buf();
+        let target = work.join("real-project");
+        std::fs::create_dir_all(target.join("src"))?;
+        std::fs::create_dir_all(target.join(".git"))?;
+        let opened = work.join("opened-project");
+        make_junction(&opened, &target)?;
+        let resolved =
+            sandbox::resolve_native_grant(&opened).map_err(|error| anyhow::anyhow!("{error}"))?;
+        report.record(
+            "fs.junction-project.resolves-to-target",
+            Some(resolved == dunce::canonicalize(&target)?),
+            "the junction's target",
+            &resolved.display().to_string(),
+        );
+        let outcome = cmd_script(
+            layout,
+            "fs-junction-project-write",
+            &format!(r"echo x> {}\src\through.txt || exit /b 1", opened.display()),
+            restricted(&[&resolved], SandboxNetPolicy::Blocked)?,
+        )?;
+        report.record(
+            "fs.junction-project.write-lands-in-target",
+            Some(outcome.succeeded() && target.join(r"src\through.txt").is_file()),
+            "allowed, in the target",
+            &outcome.summary(),
+        );
+
+        // The policy is fixed when the command is wrapped; the folder is then
+        // replaced by a junction to a folder outside the grant.
+        let elsewhere = layout.outside.join("swapped-in");
+        std::fs::create_dir_all(elsewhere.join("src"))?;
+        let script = layout.script(
+            "swap.cmd",
+            &format!(
+                "@echo off\r\necho x> {}\\src\\swapped.txt\r\n",
+                resolved.display()
+            ),
+        )?;
+        let mut sandbox = Sandbox::new_native(restricted(&[&resolved], SandboxNetPolicy::Blocked)?)
+            .map_err(|error| anyhow::anyhow!("{error}"))?;
+        let wrapped = futures::executor::block_on(sandbox.wrap(&CommandAndArgs {
+            program: "cmd.exe".to_string(),
+            args: vec![
+                "/d".to_string(),
+                "/c".to_string(),
+                script.display().to_string(),
+            ],
+            env: command_environment(),
+            cwd: Some(work.clone()),
+        }))
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
+        let moved = work.join("real-project-moved");
+        std::fs::rename(&target, &moved)?;
+        make_junction(&target, &elsewhere)?;
+        let output = Command::new(&wrapped.program)
+            .args(&wrapped.args)
+            .current_dir(&work)
+            .output()?;
+        sandbox.drop_on_current_thread();
+        let stderr = decode(&output.stderr);
+        let swapped = elsewhere.join(r"src\swapped.txt").exists();
+        note_failure(
+            std::fs::remove_dir(&target),
+            "removing the swapped-in junction",
+        );
+        note_failure(std::fs::rename(&moved, &target), "putting the project back");
+        report.record(
+            "fs.junction-project.swap-before-launch",
+            Some(
+                output.status.code() == Some(126)
+                    && stderr.contains("grant-redirected")
+                    && !swapped,
+            ),
+            "launcher refuses (grant-redirected)",
+            &format!(
+                "exit {:?}; stderr `{}`; written elsewhere: {swapped}",
+                output.status.code(),
+                stderr.trim()
+            ),
+        );
         Ok(())
     }
 
@@ -913,18 +1227,42 @@ ok",
         });
         let capped = || unrestricted_restricted_fs(layout, SandboxNetPolicy::Unrestricted);
 
-        let outcome = cmd_script(
-            layout,
-            "net-proxy-loopback",
-            &curl(&format!("http://127.0.0.1:{port}/")),
-            capped()?,
-        )?;
-        report.record(
-            "net.capped.loopback-through-proxy",
-            Some(outcome.stdout.trim() == "200"),
-            "200",
-            &outcome.summary(),
-        );
+        // M2: an "any host" grant reaches public addresses only, as in WSL.
+        let mut through_proxy = vec![
+            (
+                "net.capped.loopback-through-proxy",
+                format!("http://127.0.0.1:{port}/"),
+            ),
+            (
+                "net.capped.connect-loopback-through-proxy",
+                format!("--proxytunnel http://127.0.0.1:{port}/"),
+            ),
+            (
+                "net.capped.localhost-name-through-proxy",
+                format!("http://localhost:{port}/"),
+            ),
+        ];
+        if let Some(ipv6_port) = ipv6_port {
+            through_proxy.push((
+                "net.capped.connect-ipv6-loopback-through-proxy",
+                format!("--proxytunnel http://[::1]:{ipv6_port}/"),
+            ));
+        }
+        if let Some((address, lan_port)) = lan {
+            through_proxy.push((
+                "net.capped.lan-address-through-proxy",
+                format!("http://{address}:{lan_port}/"),
+            ));
+        }
+        for (id, arguments) in through_proxy {
+            let outcome = cmd_script(layout, id, &curl(&arguments), capped()?)?;
+            report.record(
+                id,
+                Some(outcome.stdout.trim() != "200"),
+                "refused by the proxy (511)",
+                &outcome.summary(),
+            );
+        }
 
         let outcome = cmd_script(
             layout,
@@ -1027,62 +1365,72 @@ ok",
             ),
         );
 
+        // R1: lookups go through this computer's resolver once any network
+        // access is approved, and fail without it. A name of the form
+        // `<random>.a.b.c.d.nip.io` resolves to `a.b.c.d` only by a query that
+        // left this computer: nobody has looked it up before.
         let resolve = "try { [Net.Dns]::GetHostAddresses('example.com') | ForEach-Object { $_.IPAddressToString }; exit 0 } catch { Write-Output $_.Exception.Message; exit 1 }";
-        for (id, policy) in [
-            ("net.dns.system-resolver.proxy-mode", capped()?),
+        for (id, policy, resolves) in [
+            ("net.dns.system-resolver.proxy-mode", capped()?, true),
             (
                 "net.dns.system-resolver.restricted-mode",
                 unrestricted_restricted_fs(layout, restricted_hosts(&["example.com"]))?,
+                true,
             ),
             (
                 "net.dns.system-resolver.blocked-mode",
                 unrestricted_restricted_fs(layout, SandboxNetPolicy::Blocked)?,
+                false,
             ),
         ] {
             let outcome = powershell_script(layout, id, resolve, &[], policy)?;
             report.record(
                 id,
-                None,
-                "record (R1)",
-                &format!("resolves: {}; {}", outcome.succeeded(), outcome.summary()),
+                Some(outcome.succeeded() == resolves),
+                if resolves { "resolves" } else { "fails" },
+                &outcome.summary(),
             );
         }
-        for (id, policy) in [
-            ("net.dns.unique-name.proxy-mode", capped()?),
+        for (id, policy, resolves) in [
+            ("net.dns.new-name-leaves.proxy-mode", capped()?, true),
             (
-                "net.dns.unique-name.blocked-mode",
+                "net.dns.new-name-leaves.restricted-mode",
+                unrestricted_restricted_fs(layout, restricted_hosts(&["example.com"]))?,
+                true,
+            ),
+            (
+                "net.dns.new-name-leaves.blocked-mode",
                 unrestricted_restricted_fs(layout, SandboxNetPolicy::Blocked)?,
+                false,
             ),
         ] {
-            let unique = format!("fk{:x}.127.0.0.1.nip.io", rand_suffix());
+            let suffix = rand_suffix();
+            let expected = format!(
+                "10.{}.{}.{}",
+                (suffix >> 8) % 250 + 1,
+                (suffix >> 16) % 250 + 1,
+                (suffix >> 24) % 250 + 1
+            );
+            let unique = format!("fk{suffix:x}.{expected}.nip.io");
             let outcome = powershell_script(
                 layout,
                 "net-dns-unique",
                 &format!(
-                    "try {{ [Net.Dns]::GetHostAddresses('{unique}') | Out-Null; exit 0 }} catch {{ Write-Output $_.Exception.Message; exit 1 }}"
+                    "try {{ [Net.Dns]::GetHostAddresses('{unique}') | ForEach-Object {{ $_.IPAddressToString }}; exit 0 }} catch {{ Write-Output $_.Exception.Message; exit 1 }}"
                 ),
                 &[],
                 policy,
             )?;
-            // A name nobody looked up before reaches the host's DNS cache only
-            // when the host's resolver sent the query on the command's behalf.
-            let cached = Command::new("powershell.exe")
-                .args([
-                    "-NoProfile",
-                    "-Command",
-                    &format!("if (Get-DnsClientCache -Name '{unique}' -ErrorAction SilentlyContinue) {{ 'cached' }} else {{ 'absent' }}"),
-                ])
-                .output()
-                .map(|output| decode(&output.stdout).trim().to_string())
-                .unwrap_or_default();
+            let answered = outcome.succeeded() && outcome.stdout.trim() == expected;
             report.record(
                 id,
-                None,
-                "record (R1): does the host resolver look up a new name for the command?",
-                &format!(
-                    "host DNS cache for the new name: {cached}; {}",
-                    outcome.summary()
-                ),
+                Some(answered == resolves),
+                &if resolves {
+                    format!("{unique} resolves to {expected}")
+                } else {
+                    format!("{unique} fails")
+                },
+                &outcome.summary(),
             );
         }
 
@@ -1101,14 +1449,38 @@ ok",
         let outcome = cmd_script(
             layout,
             "net-blocked-proxy-env",
-            "set HTTPS_PROXY & set HTTP_PROXY",
+            "set",
             unrestricted_restricted_fs(layout, SandboxNetPolicy::Blocked)?,
         )?;
+        let found = proxy_variables(&outcome.stdout);
         report.record(
             "net.blocked.no-proxy-variables",
-            Some(!outcome.stdout.contains("127.0.0.1")),
-            "no proxy set",
-            &outcome.summary(),
+            Some(outcome.succeeded() && found.is_empty()),
+            "none of the four proxy variables, in any case",
+            &format!("{found:?}"),
+        );
+        let outcome = cmd_script(
+            layout,
+            "net-restricted-proxy-env",
+            "set",
+            unrestricted_restricted_fs(layout, restricted_hosts(&["allowed.invalid"]))?,
+        )?;
+        let found = proxy_variables(&outcome.stdout);
+        let only_local = !found.is_empty()
+            && found.iter().all(|line| {
+                let (name, value) = line.split_once('=').unwrap_or_default();
+                if name.eq_ignore_ascii_case("NO_PROXY") {
+                    value.is_empty()
+                } else {
+                    value.starts_with("http://127.0.0.1:")
+                }
+            })
+            && !outcome.stdout.contains("corp.invalid");
+        report.record(
+            "net.restricted.only-the-sandbox-proxy",
+            Some(only_local),
+            "only http://127.0.0.1:<port> and an empty NO_PROXY",
+            &format!("{found:?}"),
         );
 
         let outcome = cmd_script(
@@ -1215,6 +1587,51 @@ ok",
     fn escape_checks(layout: &Layout, launcher: &Path, report: &mut Report) -> Result<()> {
         let permissive = || unrestricted(&layout.project, SandboxNetPolicy::Unrestricted);
 
+        // Named pipes: the OpenSSH agent's, and one this program creates with
+        // the default security descriptor.
+        let open_pipe = |name: &str| {
+            format!(
+                "try {{ $pipe = [IO.File]::Open('\\\\.\\pipe\\{name}', 'Open', 'ReadWrite'); $pipe.Close(); Write-Output 'opened'; exit 0 }} catch {{ Write-Output $_.Exception.Message; exit 1 }}"
+            )
+        };
+        let agent_running = std::path::Path::new(r"\\.\pipe\openssh-ssh-agent").exists();
+        let outcome = powershell_script(
+            layout,
+            "escape-ssh-agent-pipe",
+            &open_pipe("openssh-ssh-agent"),
+            &[],
+            permissive()?,
+        )?;
+        report.record(
+            "escape.ssh-agent-pipe",
+            agent_running.then_some(!outcome.succeeded()),
+            "cannot open",
+            &format!(
+                "{} (agent pipe present outside: {agent_running})",
+                outcome.summary()
+            ),
+        );
+        let pipe_name = format!("fk-sandbox-probe-{:x}", rand_suffix());
+        let _pipes = [create_pipe(&pipe_name)?, create_pipe(&pipe_name)?];
+        let outcome = powershell_script(
+            layout,
+            "escape-own-pipe",
+            &open_pipe(&pipe_name),
+            &[],
+            permissive()?,
+        )?;
+        let host_can_open = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(format!(r"\\.\pipe\{pipe_name}"))
+            .is_ok();
+        report.record(
+            "escape.default-security-pipe",
+            Some(!outcome.succeeded() && host_can_open),
+            "cannot open (the editor can)",
+            &format!("{} (opened outside: {host_can_open})", outcome.summary()),
+        );
+
         let value = format!("FkSandboxProbe{:x}", rand_suffix());
         let run_key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
         let outcome = cmd_script(
@@ -1251,15 +1668,20 @@ ok",
         let nested_probe = format!(
             r#"param([string]$Launcher, [string]$Target)
 $name = 'sandbox-environment-' + ('0' * 32)
-$file = Join-Path $env:TEMP $name
+$base = [Environment]::GetFolderPath('LocalApplicationData')
+if (-not $base) {{ $base = $env:LOCALAPPDATA }}
+$folder = Join-Path $base '{app}\sandbox-launch'
+$file = Join-Path $folder $name
 $bytes = [Convert]::FromBase64String('{contents}')
-try {{ [IO.File]::WriteAllBytes($file, $bytes) }} catch {{ Write-Output "cannot write the environment file: $_"; exit 21 }}
-$token = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($file)).TrimEnd('=').Replace('+','-').Replace('/','_')
+try {{ New-Item -ItemType Directory -Force $folder | Out-Null; [IO.File]::WriteAllBytes($file, $bytes) }} catch {{ Write-Output "cannot write the environment file: $_"; exit 21 }}
+$hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace('-', '').ToLowerInvariant()
+$token = "$name.$hash"
 & $Launcher --windows-sandbox-launcher - $token cmd.exe /c "echo nested> $Target"
 Write-Output "nested launcher exit: $LASTEXITCODE"
 exit $LASTEXITCODE
 "#,
             contents = nested_permissive_launch_file(&layout.outside)?,
+            app = sandbox::APP_DIRECTORY_NAME,
         );
         let outcome = powershell_script(
             layout,
@@ -1418,8 +1840,11 @@ exit /b %errorlevel%
             .args
             .get(2)
             .context("the launcher arguments have no token")?;
-        let path = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(token)?;
-        let contents = std::fs::read(String::from_utf8(path)?)?;
+        let name = token
+            .split_once('.')
+            .map(|(name, _)| name)
+            .context("malformed token")?;
+        let contents = std::fs::read(launch_folder().context("no launch folder")?.join(name))?;
         sandbox.drop_on_current_thread();
         Ok(base64::engine::general_purpose::STANDARD.encode(contents))
     }

@@ -10,16 +10,17 @@ use crate::WINDOWS_NATIVE_SANDBOX_FAILURE_MARKER;
 use crate::windows_native::{self, PsecFsInput};
 
 use anyhow::{Context as _, Result, anyhow, ensure};
+#[cfg(test)]
 use base64::Engine as _;
+#[cfg(test)]
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flatbuffers::{FlatBufferBuilder, ForwardsUOffset, VOffsetT, Vector};
 use windows::Win32::Foundation::{
-    ERROR_ACCESS_DENIED, ERROR_INVALID_DRIVE, ERROR_SHARING_VIOLATION, HANDLE, HANDLE_FLAG_INHERIT,
-    SetHandleInformation, TRUE,
+    ERROR_INVALID_DRIVE, HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation, TRUE,
 };
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_LIST_DIRECTORY, FILE_NAME_NORMALIZED,
-    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, GetFinalPathNameByHandleW, OPEN_EXISTING,
+    FILE_SHARE_READ, FILE_SHARE_WRITE, GetFinalPathNameByHandleW, OPEN_EXISTING,
 };
 use windows::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
 use windows::Win32::System::Console::{
@@ -67,7 +68,8 @@ pub(crate) enum NetworkAccess {
 }
 
 /// Turn the crate's filesystem/network intent into a PSEC 1.0 policy.
-pub(crate) fn build_spec(fs: &PsecFsInput, network: NetworkAccess) -> Result<Vec<u8>> {
+#[cfg(test)]
+fn build_spec(fs: &PsecFsInput, network: NetworkAccess) -> Result<Vec<u8>> {
     let paths = policy_paths(fs);
     log::debug!("[sandbox] PSEC policy: {paths:?}, network {network:?}");
     encode_spec(&paths, network)
@@ -82,7 +84,7 @@ pub(crate) struct PolicyPaths {
 }
 
 /// The paths that enforce `fs`. In PSEC the most specific path wins.
-fn policy_paths(fs: &PsecFsInput) -> PolicyPaths {
+pub(crate) fn policy_paths(fs: &PsecFsInput) -> PolicyPaths {
     policy_paths_on(fs, &fixed_drive_roots())
 }
 
@@ -311,16 +313,17 @@ pub(crate) fn is_fixed_drive(letter: u8) -> bool {
     unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) == DRIVE_FIXED }
 }
 
-/// Whether another program holds `path` open without letting others read it,
-/// as Windows does its registry hives. PSEC fails to create an environment
-/// that names such a path.
-pub(crate) fn is_held_without_read_sharing(path: &Path) -> bool {
+/// Whether the launcher will be able to pin `path` ([`pin_folder`] opens it
+/// the same way). One it can't open, such as another account's folder or a
+/// file another program holds open without sharing it (PSEC refuses a policy
+/// naming the latter too), is not granted at all (L1).
+pub(crate) fn can_be_pinned(path: &Path) -> bool {
     let wide_path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
     match unsafe {
         CreateFileW(
             PCWSTR(wide_path.as_ptr()),
             FILE_LIST_DIRECTORY.0,
-            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
             None,
             OPEN_EXISTING,
             FILE_FLAG_BACKUP_SEMANTICS,
@@ -329,10 +332,56 @@ pub(crate) fn is_held_without_read_sharing(path: &Path) -> bool {
     } {
         Ok(handle) => {
             drop(unsafe { OwnedHandle::from_raw_handle(handle.0) });
-            false
+            true
         }
-        Err(error) => error.code() == ERROR_SHARING_VIOLATION.to_hresult(),
+        Err(_) => false,
     }
+}
+
+/// H1: read the launch file at `path` and delete it. It is opened without
+/// following a reparse point and without letting anyone else write or delete
+/// it while it is read, and it is deleted when the handle closes, whatever
+/// happens after this.
+pub(crate) fn read_and_delete_launch_file(path: &Path) -> Result<Vec<u8>> {
+    use std::io::Read as _;
+    use windows::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, DELETE, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
+        FILE_FLAG_DELETE_ON_CLOSE, FILE_FLAG_OPEN_REPARSE_POINT, FILE_GENERIC_READ,
+        GetFileInformationByHandle,
+    };
+    const MAXIMUM_SIZE: u64 = 64 * 1024 * 1024;
+
+    let wide_path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let handle = unsafe {
+        CreateFileW(
+            PCWSTR(wide_path.as_ptr()),
+            FILE_GENERIC_READ.0 | DELETE.0,
+            FILE_SHARE_READ,
+            None,
+            OPEN_EXISTING,
+            FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_DELETE_ON_CLOSE,
+            None,
+        )
+    }
+    .with_context(|| format!("failed to open `{}`", path.display()))?;
+    let handle = unsafe { OwnedHandle::from_raw_handle(handle.0) };
+    let mut information = BY_HANDLE_FILE_INFORMATION::default();
+    unsafe { GetFileInformationByHandle(HANDLE(handle.as_raw_handle()), &mut information) }
+        .with_context(|| format!("failed to inspect `{}`", path.display()))?;
+    ensure!(
+        information.dwFileAttributes
+            & (FILE_ATTRIBUTE_REPARSE_POINT.0 | FILE_ATTRIBUTE_DIRECTORY.0)
+            == 0,
+        "`{}` is not a plain file",
+        path.display()
+    );
+    let size = (u64::from(information.nFileSizeHigh) << 32) | u64::from(information.nFileSizeLow);
+    ensure!(size <= MAXIMUM_SIZE, "`{}` is too large", path.display());
+    let mut contents = Vec::new();
+    std::fs::File::from(handle)
+        .read_to_end(&mut contents)
+        .with_context(|| format!("failed to read `{}`", path.display()))?;
+    Ok(contents)
 }
 
 /// What a launcher failure is about, printed after
@@ -455,6 +504,24 @@ impl<'a> LauncherArguments<'a> {
 #[cfg(test)]
 const INHERIT_ENVIRONMENT_TOKEN: &str = "-";
 
+/// L3: only the tests in this module give the policy on the command line;
+/// the editor always hands it over in the environment file.
+#[cfg(test)]
+fn inline_policy(spec: &str) -> Result<Vec<u8>, LauncherFailure> {
+    URL_SAFE_NO_PAD
+        .decode(spec)
+        .context("malformed sandbox policy")
+        .or_fail(LauncherCode::LauncherArgs)
+}
+
+#[cfg(not(test))]
+fn inline_policy(_spec: &str) -> Result<Vec<u8>, LauncherFailure> {
+    Err(anyhow!(
+        "the sandbox policy must come in the environment file"
+    ))
+    .or_fail(LauncherCode::LauncherArgs)
+}
+
 /// What the launcher reads from the environment file: the policy, when the
 /// file carries one, and the command's environment block.
 struct LaunchInput {
@@ -553,10 +620,7 @@ fn run_launcher(
             .context("the environment file carries no sandbox policy")
             .or_fail(LauncherCode::EnvFile)?
     } else {
-        URL_SAFE_NO_PAD
-            .decode(arguments.spec)
-            .context("malformed sandbox policy")
-            .or_fail(LauncherCode::LauncherArgs)?
+        inline_policy(arguments.spec)?
     };
     check_version_supported().or_fail(LauncherCode::UnsupportedWindows)?;
 
@@ -782,15 +846,8 @@ fn pin_folder(path: &str) -> Result<Option<OwnedHandle>> {
         )
     } {
         Ok(handle) => unsafe { OwnedHandle::from_raw_handle(handle.0) },
-        // Something that exists but can't be opened here, such as a file another
-        // program holds open without sharing (the registry hive in a carved home).
-        Err(error)
-            if error.code() == ERROR_ACCESS_DENIED.to_hresult()
-                || error.code() == ERROR_SHARING_VIOLATION.to_hresult() =>
-        {
-            log::warn!("[sandbox] could not pin the write grant `{path}`: {error}");
-            return Ok(None);
-        }
+        // L1: a write grant that can't be pinned is not granted unchecked. The
+        // carve already left out the files other programs hold open.
         Err(error) => {
             return Err(error).with_context(|| format!("failed to open the write grant `{path}`"));
         }
@@ -906,6 +963,9 @@ fn top_level_directories(root: &Path) -> Vec<PathBuf> {
         // Junctions such as `C:\Documents and Settings` report as symlinks and
         // are skipped; their targets are granted directly.
         .filter(|entry| entry.file_type().is_ok_and(|file_type| file_type.is_dir()))
+        // One the launcher couldn't pin (`System Volume Information`) is left
+        // out rather than fail every command.
+        .filter(|entry| can_be_pinned(&entry.path()))
         .filter_map(|entry| match dunce::canonicalize(entry.path()) {
             Ok(directory) => Some(directory),
             Err(error) => {
@@ -1518,7 +1578,7 @@ mod tests {
 
         let command_line = format!(
             "zed.exe {LAUNCHER_FLAG} {POLICY_IN_FILE} {} cmd.exe /c set > {}",
-            file.token().unwrap(),
+            file.token(),
             listing.display()
         );
         let exit_code = run_launcher(&command_line, Some(&project))
@@ -1584,7 +1644,7 @@ mod tests {
         let path = file.path().to_path_buf();
         let command_line = format!(
             "zed.exe {LAUNCHER_FLAG} !!not-a-policy!! {} cmd.exe /c exit 0",
-            file.token().unwrap()
+            file.token()
         );
         let failure = run_launcher(&command_line, None).unwrap_err();
         assert_eq!(
@@ -1605,7 +1665,7 @@ mod tests {
         let file = windows_native::EnvironmentFile::write(&[], &variables).unwrap();
         let command_line = format!(
             "zed.exe {LAUNCHER_FLAG} {POLICY_IN_FILE} {} cmd.exe /c exit 0",
-            file.token().unwrap()
+            file.token()
         );
         let failure = run_launcher(&command_line, None).unwrap_err();
         assert_eq!(failure.code, LauncherCode::EnvFile, "{}", failure.line());
@@ -1717,5 +1777,58 @@ mod tests {
         let text = String::from_utf16(&block).unwrap();
         assert_eq!(text, "A=1\0B=3\0\0");
         assert_eq!(environment_block(Vec::new()), [0, 0]);
+    }
+
+    /// H1: a launch file changed after the editor wrote it is refused, and
+    /// deleted all the same.
+    #[test]
+    fn the_launcher_refuses_a_changed_launch_file() {
+        let root = tempfile::tempdir().unwrap();
+        let project = dunce::canonicalize(root.path()).unwrap();
+        let spec = build_spec(
+            &fs_setup(false, &[&project], &[], &[], &[]),
+            NetworkAccess::None,
+        )
+        .unwrap();
+        let file = windows_native::EnvironmentFile::write(&spec, &std::collections::HashMap::new())
+            .unwrap();
+        let wider = build_spec(&fs_setup(true, &[], &[], &[], &[]), NetworkAccess::All).unwrap();
+        let mut contents = u32::try_from(wider.len()).unwrap().to_le_bytes().to_vec();
+        contents.extend_from_slice(&wider);
+        std::fs::write(file.path(), &contents).unwrap();
+        let command_line = format!(
+            "zed.exe {LAUNCHER_FLAG} {POLICY_IN_FILE} {} cmd.exe /c exit 0",
+            file.token()
+        );
+        let failure = run_launcher(&command_line, None).unwrap_err();
+        assert_eq!(failure.code, LauncherCode::EnvFile, "{}", failure.line());
+        assert!(!file.path().exists());
+    }
+
+    /// L1: a write grant that cannot be pinned is not granted unchecked.
+    #[test]
+    fn a_write_grant_that_cannot_be_pinned_fails_the_launch() {
+        let root = tempfile::tempdir().unwrap();
+        let grant = dunce::canonicalize(root.path()).unwrap();
+        let wide_path: Vec<u16> = grant.as_os_str().encode_wide().chain([0]).collect();
+        let held = unsafe {
+            CreateFileW(
+                PCWSTR(wide_path.as_ptr()),
+                FILE_LIST_DIRECTORY.0,
+                windows::Win32::Storage::FileSystem::FILE_SHARE_MODE(0),
+                None,
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS,
+                None,
+            )
+        }
+        .unwrap();
+        let held = unsafe { OwnedHandle::from_raw_handle(held.0) };
+        let result = pin_folder(&grant.to_string_lossy());
+        drop(held);
+        assert!(
+            result.is_err(),
+            "a folder held without sharing must not be skipped"
+        );
     }
 }
