@@ -1269,6 +1269,10 @@ msgctxt "WindowDecorations"
 msgid "Server"
 msgstr "コンポジターに任せる"
 
+msgctxt "WindowsSandboxContent"
+msgid "Automatic"
+msgstr "自動"
+
 msgctxt "WordsCompletionMode"
 msgid "Disabled"
 msgstr "無効"

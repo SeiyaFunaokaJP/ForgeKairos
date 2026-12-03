@@ -2311,6 +2311,14 @@ msgid "Rules for rendering LSP semantic tokens."
 msgstr "Regras para renderizar tokens semânticos LSP."
 
 msgctxt "settings schema"
+msgid "Run the built-in agent's terminal commands in WSL."
+msgstr "Executa os comandos de terminal do agente integrado no WSL."
+
+msgctxt "settings schema"
+msgid "Run the built-in agent's terminal commands in the Windows sandbox,\nwhich works without WSL."
+msgstr "Executa os comandos de terminal do agente integrado no sandbox do Windows, que funciona sem o WSL."
+
+msgctxt "settings schema"
 msgid "Save after inactivity period of `milliseconds`."
 msgstr "Salva após período de inatividade de `milliseconds`."
 
@@ -3739,6 +3747,10 @@ msgid "Use system clipboard."
 msgstr "Usa a área de transferência do sistema."
 
 msgctxt "settings schema"
+msgid "Use the Windows sandbox only when WSL isn't installed."
+msgstr "Usa o sandbox do Windows somente quando o WSL não está instalado."
+
+msgctxt "settings schema"
 msgid "Use the current file's directory, falling back to the project directory,\nthen the first project in the workspace."
 msgstr "Usa o diretório do arquivo atual, recorrendo ao diretório do projeto e, depois, ao primeiro projeto do espaço de trabalho."
 
@@ -3981,6 +3993,10 @@ msgstr "Quando true, habilita arrastar e soltar a seleção de texto no buffer.\
 msgctxt "settings schema"
 msgid "When using OpenAiChat protocol, whether thinking tokens are sent as a dedicated `reasoning_content` field or inline in message text."
 msgstr "Ao usar o protocolo OpenAiChat, define se os tokens de raciocínio são enviados como um campo dedicado `reasoning_content` ou embutidos no texto da mensagem."
+
+msgctxt "settings schema"
+msgid "Where the built-in agent's terminal commands run on Windows. `wsl` runs\nthem in WSL, the more complete sandbox. `native` runs them in the\nWindows sandbox, which works without WSL. The Windows sandbox needs\nWindows 11 24H2 or later with the latest updates. The Windows sandbox\ndoesn't block DNS lookups. `auto` uses the Windows sandbox only when\nWSL isn't installed. External agents and Claude Code tabs always run in\nWSL. Only the user settings file is read. Ignored on macOS and Linux.\nDefault: wsl"
+msgstr "Onde os comandos de terminal do agente integrado são executados no Windows. `wsl` os executa no WSL, o sandbox mais completo. `native` os executa no sandbox do Windows, que funciona sem o WSL. O sandbox do Windows requer o Windows 11 24H2 ou posterior com as atualizações mais recentes. O sandbox do Windows não bloqueia consultas DNS. `auto` usa o sandbox do Windows somente quando o WSL não está instalado. Agentes externos e abas do Claude Code sempre são executados no WSL. Somente o arquivo de configurações do usuário é lido. Ignorado no macOS e no Linux.\nPadrão: wsl"
 
 msgctxt "settings schema"
 msgid "Where to dock the AI browser panel. Can be 'left', 'right' or 'bottom'.\n\nDefault: right"

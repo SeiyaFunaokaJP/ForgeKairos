@@ -1570,6 +1570,9 @@ msgstr "Le fichier SKILL.md dépasse la taille maximale de {} Ko"
 msgid "SSH Key"
 msgstr "Clé SSH"
 
+msgid "Sandbox on Windows"
+msgstr "Bac à sable sous Windows"
+
 msgid "Save"
 msgstr "Enregistrer"
 
@@ -1995,6 +1998,9 @@ msgstr "Lorsque cette option est activée, une conversation peut lever sa restri
 
 msgid "When the server runs on the SSH host, type the path on the host directly."
 msgstr "Lorsque le serveur s'exécute sur l'hôte SSH, saisissez directement le chemin sur l'hôte."
+
+msgid "Where the built-in agent's terminal commands run. The Windows sandbox doesn't block DNS lookups."
+msgstr "Où s'exécutent les commandes de terminal de l'agent intégré. Le bac à sable Windows ne bloque pas les requêtes DNS."
 
 msgid "Whether each program that a project's settings tried to start was allowed or denied. Revoking a decision stops the program if it is running, and you'll be asked again the next time it needs to start."
 msgstr "Indique si chaque programme que les paramètres d'un projet ont tenté de démarrer a été autorisé ou refusé. Retirer une décision arrête le programme s'il est en cours d'exécution, et la question vous sera posée à nouveau la prochaine fois qu'il devra démarrer."

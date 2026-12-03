@@ -1570,6 +1570,9 @@ msgstr "O arquivo SKILL.md excede o tamanho máximo de {}KB"
 msgid "SSH Key"
 msgstr "Chave SSH"
 
+msgid "Sandbox on Windows"
+msgstr "Sandbox no Windows"
+
 msgid "Save"
 msgstr "Salvar"
 
@@ -1995,6 +1998,9 @@ msgstr "Quando ativado, uma conversa pode remover sua restrição de rede com o 
 
 msgid "When the server runs on the SSH host, type the path on the host directly."
 msgstr "Quando o servidor for executado no host SSH, digite diretamente o caminho no host."
+
+msgid "Where the built-in agent's terminal commands run. The Windows sandbox doesn't block DNS lookups."
+msgstr "Onde os comandos de terminal do agente integrado são executados. O sandbox do Windows não bloqueia consultas DNS."
 
 msgid "Whether each program that a project's settings tried to start was allowed or denied. Revoking a decision stops the program if it is running, and you'll be asked again the next time it needs to start."
 msgstr "Se cada programa que as configurações de um projeto tentaram iniciar foi permitido ou negado. Revogar uma decisão para o programa, se estiver em execução, e você será consultado novamente na próxima vez que ele precisar iniciar."

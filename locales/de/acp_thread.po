@@ -11,6 +11,9 @@ msgstr ""
 msgid "A folder allowed for writing is your Windows user folder itself or contains it, which the sandbox can't use (it keeps the credentials inside it from being read). Open the project from a folder below it."
 msgstr "Ein zum Schreiben zugelassener Ordner ist Ihr Windows-Benutzerordner selbst oder enthält ihn; diesen kann die Sandbox nicht verwenden (sie verhindert, dass die darin enthaltenen Anmeldedaten gelesen werden). Öffnen Sie das Projekt aus einem Ordner unterhalb davon."
 
+msgid "A folder the command uses is on a Dev Drive that blocks the sandbox. List the drive's allowed filters with `fsutil devdrv query <drive>:`, add `bfs` to them with `fsutil devdrv setFiltersAllowed /volume <drive>: <filters>,bfs`, and restart Windows."
+msgstr "Ein Ordner, den der Befehl verwendet, liegt auf einem Entwicklungslaufwerk, das die Sandbox blockiert. Listen Sie die zulässigen Filter des Laufwerks mit `fsutil devdrv query <drive>:` auf, fügen Sie mit `fsutil devdrv setFiltersAllowed /volume <drive>: <filters>,bfs` den Filter `bfs` hinzu, und starten Sie Windows neu."
+
 msgid "A path allowed for writing was replaced after the approval so that it points somewhere else (through a symbolic link, for example). The command wasn't run, to be safe."
 msgstr "Ein zum Schreiben zugelassener Pfad wurde nach der Genehmigung so ersetzt, dass er auf einen anderen Ort zeigt (zum Beispiel über eine symbolische Verknüpfung). Der Befehl wurde sicherheitshalber nicht ausgeführt."
 
@@ -28,6 +31,9 @@ msgstr "Rückfrage, weil der Aufruf keine Argumente hat"
 
 msgid "Collaboration"
 msgstr "Zusammenarbeit"
+
+msgid "Could not create the Windows sandbox: "
+msgstr "Die Windows-Sandbox konnte nicht erstellt werden: "
 
 msgid "Could not create the sandbox in WSL: "
 msgstr "Die Sandbox konnte in WSL nicht erstellt werden: "
@@ -53,6 +59,9 @@ msgstr "{path} bearbeiten (Projekteinstellungen)"
 msgid "Edit {path} (settings)"
 msgstr "{path} bearbeiten (Einstellungen)"
 
+msgid "Install the latest Windows 11 updates (24H2 or later)."
+msgstr "Installieren Sie die neuesten Updates für Windows 11 (24H2 oder höher)."
+
 msgid "Neither file isolation method (Landlock or mounts) is available."
 msgstr "Keine der beiden Methoden zur Dateiisolierung (Landlock oder Mounts) ist verfügbar."
 
@@ -76,6 +85,12 @@ msgstr "Der Befehl konnte in der Sandbox nicht gestartet werden."
 
 msgid "The command's capabilities couldn't be dropped."
 msgstr "Die Capabilities des Befehls konnten nicht entzogen werden."
+
+msgid "The command's environment variables couldn't be passed to the sandbox."
+msgstr "Die Umgebungsvariablen des Befehls konnten nicht an die Sandbox übergeben werden."
+
+msgid "The command-line tool received invalid arguments (internal error)."
+msgstr "Das Befehlszeilentool hat ungültige Argumente erhalten (interner Fehler)."
 
 msgid "The file write restrictions couldn't be applied."
 msgstr "Die Einschränkungen für Dateischreibzugriffe konnten nicht angewendet werden."
@@ -160,6 +175,9 @@ msgstr "Der Kernel von WSL hat das Erstellen eines PID-Namespace verweigert, dah
 
 msgid "WSL's kernel refused to let the helper reap child processes (PR_SET_CHILD_SUBREAPER), so processes left behind when the command ends can't be cleaned up. The command wasn't run, to be safe."
 msgstr "Der Kernel von WSL hat dem Hilfsprogramm nicht erlaubt, untergeordnete Prozesse einzusammeln (PR_SET_CHILD_SUBREAPER), daher können nach dem Ende des Befehls zurückbleibende Prozesse nicht aufgeräumt werden. Der Befehl wurde sicherheitshalber nicht ausgeführt."
+
+msgid "Windows refused the request. Install the latest Windows updates and try again."
+msgstr "Windows hat die Anforderung abgelehnt. Installieren Sie die neuesten Windows-Updates, und versuchen Sie es erneut."
 
 msgid "`bwrap` is installed but couldn't create a sandbox, likely because unprivileged user namespaces are disabled on this system (Ubuntu 23.10 and later need an AppArmor profile for Bubblewrap)."
 msgstr "`bwrap` ist installiert, konnte aber keine Sandbox erstellen, vermutlich weil nicht privilegierte Benutzer-Namespaces auf diesem System deaktiviert sind (Ubuntu 23.10 und neuer benötigen ein AppArmor-Profil für Bubblewrap)."

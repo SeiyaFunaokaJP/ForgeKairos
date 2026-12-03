@@ -41,6 +41,8 @@ pub(crate) use network_allowlist::{
     NetworkAllowlistState, load_network_allowlist, render_network_allowlist_page,
 };
 pub(crate) use provider_setup_modal::{init as init_provider_setup, open_provider_setup_modal};
+#[cfg(test)]
+pub(crate) use sandbox_settings::WINDOWS_SANDBOX_LABELS;
 pub(crate) use sandbox_settings::render_sandbox_settings_page;
 pub use skill_creator::SkillCreatorOpenMode;
 pub(crate) use skill_creator::{

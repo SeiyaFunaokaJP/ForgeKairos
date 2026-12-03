@@ -286,10 +286,72 @@ pub(crate) fn thread_sandbox_permissions(
     }
 }
 
+/// ADR-F107: which sandbox runs this project's terminal commands on Windows,
+/// for a `choice` from the user's settings file. `Auto` takes the
+/// Windows-native sandbox only where no WSL distribution is registered; a WSL
+/// that is registered but fails stays WSL, so its failure is shown and fixed
+/// rather than silently swapped for another sandbox.
+pub(crate) fn resolve_windows_sandbox_backend(
+    choice: settings::WindowsSandboxContent,
+    wsl_registered: bool,
+) -> sandbox::WindowsSandboxBackend {
+    match choice {
+        settings::WindowsSandboxContent::Wsl => sandbox::WindowsSandboxBackend::Wsl,
+        settings::WindowsSandboxContent::Native => sandbox::WindowsSandboxBackend::Native,
+        settings::WindowsSandboxContent::Auto => {
+            if wsl_registered {
+                sandbox::WindowsSandboxBackend::Wsl
+            } else {
+                sandbox::WindowsSandboxBackend::Native
+            }
+        }
+    }
+}
+
+/// ADR-F107: the sandbox this project's terminal commands run in. Only a local
+/// project on Windows can use the Windows-native one; a remote project's
+/// commands run on its host, and other platforms have their own sandbox. The
+/// system prompt and the terminal tool both ask here, so the model is told
+/// about the sandbox its commands really get.
+pub(crate) fn windows_sandbox_backend(
+    project: &Project,
+    cx: &App,
+) -> sandbox::WindowsSandboxBackend {
+    if !cfg!(target_os = "windows") || !project.is_local() {
+        return sandbox::WindowsSandboxBackend::Wsl;
+    }
+    let choice = project::agent_sandbox::windows_sandbox_choice(cx);
+    // The registry is read only where the answer depends on it.
+    let wsl_registered =
+        choice != settings::WindowsSandboxContent::Auto || sandbox::wsl_distro_registered();
+    resolve_windows_sandbox_backend(choice, wsl_registered)
+}
+
+/// What upstream starts commands with in its Windows-native sandbox: the
+/// system's PowerShell, or Windows PowerShell where that one is a Microsoft
+/// Store app, which the sandbox can't start.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn windows_native_sandbox_shell(system_shell: String, system_root: Option<String>) -> String {
+    if !system_shell.to_ascii_lowercase().contains(r"\windowsapps\") {
+        return system_shell;
+    }
+    let system_root = system_root.unwrap_or_else(|| r"C:\Windows".to_string());
+    format!(r"{system_root}\System32\WindowsPowerShell\v1.0\powershell.exe")
+}
+
 pub(crate) fn terminal_shell(project: &Project, cx: &App) -> String {
+    // ADR-F107: Git Bash (MSYS2) and Store apps don't run in the Windows-native
+    // sandbox, so it gets the shell upstream picks for its own.
+    #[cfg(target_os = "windows")]
+    if windows_sandbox_backend(project, cx) == sandbox::WindowsSandboxBackend::Native {
+        return windows_native_sandbox_shell(
+            util::get_windows_system_shell(),
+            std::env::var("SystemRoot").ok(),
+        );
+    }
     // Upstream picks a shell its native Windows sandbox can start here. This
-    // fork's Windows sandbox runs commands inside WSL instead (ADR-F46), so the
-    // shell stays the one every other terminal command gets.
+    // fork's Windows sandbox runs commands inside WSL by default (ADR-F46), so
+    // the shell stays the one every other terminal command gets.
     project
         .remote_client()
         .and_then(|remote| remote.read(cx).default_system_shell())
@@ -710,6 +772,45 @@ pub(crate) fn insert_host_pattern(set: &mut Vec<HostPattern>, pattern: HostPatte
 mod tests {
     use super::*;
     use std::path::Path;
+
+    /// ADR-F107: `auto` takes the Windows-native sandbox only where WSL is not
+    /// there at all; the explicit choices ignore WSL.
+    #[test]
+    fn the_windows_sandbox_backend_follows_the_choice() {
+        use sandbox::WindowsSandboxBackend::{Native, Wsl};
+        use settings::WindowsSandboxContent;
+        for (choice, wsl_registered, backend) in [
+            (WindowsSandboxContent::Wsl, true, Wsl),
+            (WindowsSandboxContent::Wsl, false, Wsl),
+            (WindowsSandboxContent::Native, true, Native),
+            (WindowsSandboxContent::Native, false, Native),
+            (WindowsSandboxContent::Auto, true, Wsl),
+            (WindowsSandboxContent::Auto, false, Native),
+        ] {
+            assert_eq!(
+                resolve_windows_sandbox_backend(choice, wsl_registered),
+                backend,
+                "{choice:?}, WSL registered: {wsl_registered}"
+            );
+        }
+        assert_eq!(
+            resolve_windows_sandbox_backend(WindowsSandboxContent::default(), false),
+            Wsl
+        );
+    }
+
+    #[test]
+    fn the_windows_native_sandbox_shell_is_never_a_store_app() {
+        let pwsh = r"C:\Program Files\PowerShell\7\pwsh.exe".to_string();
+        assert_eq!(windows_native_sandbox_shell(pwsh.clone(), None), pwsh);
+        assert_eq!(
+            windows_native_sandbox_shell(
+                r"C:\Users\me\AppData\Local\Microsoft\WindowsApps\pwsh.exe".to_string(),
+                Some(r"D:\Windows".to_string()),
+            ),
+            r"D:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+        );
+    }
 
     /// `sandbox::APP_DIRECTORY_NAME` and `paths::APP_NAME` /
     /// `APP_NAME_LOWERCASE` are both read from `branding::CURRENT`, the

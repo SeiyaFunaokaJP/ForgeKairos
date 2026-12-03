@@ -233,6 +233,7 @@ impl TerminalToolTest {
                 network_unrestricted: false,
                 is_linux: cfg!(target_os = "linux"),
                 is_windows: cfg!(target_os = "windows"),
+                windows_native_sandbox: false,
                 restricted_workspace: false,
                 repo_map: None,
                 code_display: false,

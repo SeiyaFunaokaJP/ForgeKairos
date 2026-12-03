@@ -8,6 +8,9 @@ msgstr ""
 msgid "A folder allowed for writing is your Windows user folder itself or contains it, which the sandbox can't use (it keeps the credentials inside it from being read). Open the project from a folder below it."
 msgstr "書込を許可したフォルダーが Windows のユーザーフォルダーそのものか、それを含んでいるため、サンドボックスでは使えません (その中の認証情報を読めないようにしているため)。プロジェクトはその下のフォルダーで開いてください。"
 
+msgid "A folder the command uses is on a Dev Drive that blocks the sandbox. List the drive's allowed filters with `fsutil devdrv query <drive>:`, add `bfs` to them with `fsutil devdrv setFiltersAllowed /volume <drive>: <filters>,bfs`, and restart Windows."
+msgstr "コマンドが使うフォルダーが、サンドボックスをブロックしている開発ドライブ上にあります。`fsutil devdrv query <drive>:` でそのドライブに許可されているフィルターを確認し、`fsutil devdrv setFiltersAllowed /volume <drive>: <filters>,bfs` で `bfs` を追加してから、Windows を再起動してください。"
+
 msgid "A path allowed for writing was replaced after the approval so that it points somewhere else (through a symbolic link, for example). The command wasn't run, to be safe."
 msgstr "書込を許可したパスが、承認後に別の場所 (シンボリックリンクなど) を指すように置き換えられています。安全のため実行しませんでした。"
 
@@ -25,6 +28,9 @@ msgstr "引数が無いため確認します"
 
 msgid "Collaboration"
 msgstr "共同編集"
+
+msgid "Could not create the Windows sandbox: "
+msgstr "Windows サンドボックスを作成できませんでした: "
 
 msgid "Could not create the sandbox in WSL: "
 msgstr "WSL でサンドボックスを作成できませんでした: "
@@ -50,6 +56,9 @@ msgstr "{path} を編集 (プロジェクトの設定)"
 msgid "Edit {path} (settings)"
 msgstr "{path} を編集 (設定)"
 
+msgid "Install the latest Windows 11 updates (24H2 or later)."
+msgstr "Windows 11 の最新の更新プログラム (24H2 以降) をインストールしてください。"
+
 msgid "Neither file isolation method (Landlock or mounts) is available."
 msgstr "ファイル隔離の方式 (Landlock / mount) がどちらも使えません。"
 
@@ -73,6 +82,12 @@ msgstr "サンドボックス内でコマンドを起動できませんでした
 
 msgid "The command's capabilities couldn't be dropped."
 msgstr "コマンドの権限 (capability) を外せませんでした。"
+
+msgid "The command's environment variables couldn't be passed to the sandbox."
+msgstr "コマンドの環境変数をサンドボックスに渡せませんでした。"
+
+msgid "The command-line tool received invalid arguments (internal error)."
+msgstr "コマンドラインツールに渡された引数が不正です (内部エラー)。"
 
 msgid "The file write restrictions couldn't be applied."
 msgstr "ファイル書込制限を適用できませんでした。"
@@ -157,6 +172,9 @@ msgstr "WSL のカーネルが PID 名前空間の作成を拒否したため、
 
 msgid "WSL's kernel refused to let the helper reap child processes (PR_SET_CHILD_SUBREAPER), so processes left behind when the command ends can't be cleaned up. The command wasn't run, to be safe."
 msgstr "WSL のカーネルが子プロセスの回収 (PR_SET_CHILD_SUBREAPER) を拒否したため、コマンドの終了後に残るプロセスを片付けられません。安全のため実行しませんでした。"
+
+msgid "Windows refused the request. Install the latest Windows updates and try again."
+msgstr "Windows が要求を拒否しました。Windows の最新の更新プログラムをインストールしてから再試行してください。"
 
 msgid "`bwrap` is installed but couldn't create a sandbox, likely because unprivileged user namespaces are disabled on this system (Ubuntu 23.10 and later need an AppArmor profile for Bubblewrap)."
 msgstr "`bwrap` はありますが、サンドボックスを作成できませんでした。このシステムでは非特権のユーザー名前空間が無効になっている可能性があります (Ubuntu 23.10 以降は AppArmor のプロファイルが必要です)。"

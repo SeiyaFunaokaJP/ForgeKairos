@@ -2311,6 +2311,14 @@ msgid "Rules for rendering LSP semantic tokens."
 msgstr "Règles de rendu des jetons sémantiques LSP."
 
 msgctxt "settings schema"
+msgid "Run the built-in agent's terminal commands in WSL."
+msgstr "Exécute les commandes de terminal de l'agent intégré dans WSL."
+
+msgctxt "settings schema"
+msgid "Run the built-in agent's terminal commands in the Windows sandbox,\nwhich works without WSL."
+msgstr "Exécute les commandes de terminal de l'agent intégré dans le bac à sable Windows, qui fonctionne sans WSL."
+
+msgctxt "settings schema"
 msgid "Save after inactivity period of `milliseconds`."
 msgstr "Enregistre après une période d'inactivité de `milliseconds`."
 
@@ -3739,6 +3747,10 @@ msgid "Use system clipboard."
 msgstr "Utilise le presse-papiers système."
 
 msgctxt "settings schema"
+msgid "Use the Windows sandbox only when WSL isn't installed."
+msgstr "Utilise le bac à sable Windows uniquement si WSL n'est pas installé."
+
+msgctxt "settings schema"
 msgid "Use the current file's directory, falling back to the project directory,\nthen the first project in the workspace."
 msgstr "Utilise le répertoire du fichier actuel, à défaut le répertoire du projet, puis le premier projet de l'espace de travail."
 
@@ -3981,6 +3993,10 @@ msgstr "Avec true, active le glisser-déposer de la sélection de texte dans le 
 msgctxt "settings schema"
 msgid "When using OpenAiChat protocol, whether thinking tokens are sent as a dedicated `reasoning_content` field or inline in message text."
 msgstr "Lors de l'utilisation du protocole OpenAiChat, indique si les jetons de raisonnement sont envoyés en tant que champ dédié `reasoning_content` ou en ligne dans le texte du message."
+
+msgctxt "settings schema"
+msgid "Where the built-in agent's terminal commands run on Windows. `wsl` runs\nthem in WSL, the more complete sandbox. `native` runs them in the\nWindows sandbox, which works without WSL. The Windows sandbox needs\nWindows 11 24H2 or later with the latest updates. The Windows sandbox\ndoesn't block DNS lookups. `auto` uses the Windows sandbox only when\nWSL isn't installed. External agents and Claude Code tabs always run in\nWSL. Only the user settings file is read. Ignored on macOS and Linux.\nDefault: wsl"
+msgstr "Où s'exécutent sous Windows les commandes de terminal de l'agent intégré. `wsl` les exécute dans WSL, le bac à sable le plus complet. `native` les exécute dans le bac à sable Windows, qui fonctionne sans WSL. Le bac à sable Windows nécessite Windows 11 24H2 ou version ultérieure avec les dernières mises à jour. Le bac à sable Windows ne bloque pas les requêtes DNS. `auto` utilise le bac à sable Windows uniquement si WSL n'est pas installé. Les agents externes et les onglets Claude Code s'exécutent toujours dans WSL. Seul le fichier de paramètres utilisateur est lu. Ignoré sous macOS et Linux.\nValeur par défaut : wsl"
 
 msgctxt "settings schema"
 msgid "Where to dock the AI browser panel. Can be 'left', 'right' or 'bottom'.\n\nDefault: right"

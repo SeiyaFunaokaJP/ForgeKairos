@@ -1025,18 +1025,14 @@ impl SecurityEnvironment {
         let status = unsafe {
             (exports()?.create)(spec.as_ptr().cast(), size, TERMINATE_ON_CLOSE, &mut handle)
         };
+        // Only the launcher's failure line and the log carry this detail; the
+        // editor explains `dev-drive-filter` to the user in their language.
         status.ok().with_context(|| {
             if status == ERROR_INVALID_DRIVE.to_hresult() {
-                i18n::t!(
-                    "CreateProcessSecurityEnvironment failed. If a path is on a Dev Drive, add `bfs` \
-                     to that volume's allowed filters (check existing filters with \
-                     `fsutil devdrv query <drive>:`, pass them together with `bfs` to \
-                     `fsutil devdrv setFiltersAllowed /volume <drive>: ...`, then remount the volume \
-                     or reboot)"
-                )
-                .to_string()
+                "CreateProcessSecurityEnvironment failed: a path is on a Dev Drive that doesn't \
+                 allow the `bfs` filter"
             } else {
-                "CreateProcessSecurityEnvironment failed".to_string()
+                "CreateProcessSecurityEnvironment failed"
             }
         })?;
         Ok(Self(handle))

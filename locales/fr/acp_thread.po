@@ -11,6 +11,9 @@ msgstr ""
 msgid "A folder allowed for writing is your Windows user folder itself or contains it, which the sandbox can't use (it keeps the credentials inside it from being read). Open the project from a folder below it."
 msgstr "Un dossier autorisé en écriture est votre dossier utilisateur Windows lui-même ou le contient, ce que le bac à sable ne peut pas utiliser (il empêche la lecture des identifiants qui s'y trouvent). Ouvrez le projet depuis un dossier situé en dessous."
 
+msgid "A folder the command uses is on a Dev Drive that blocks the sandbox. List the drive's allowed filters with `fsutil devdrv query <drive>:`, add `bfs` to them with `fsutil devdrv setFiltersAllowed /volume <drive>: <filters>,bfs`, and restart Windows."
+msgstr "Un dossier utilisé par la commande se trouve sur un lecteur de développement qui bloque le bac à sable. Affichez les filtres autorisés du lecteur avec `fsutil devdrv query <drive>:`, ajoutez `bfs` avec `fsutil devdrv setFiltersAllowed /volume <drive>: <filters>,bfs`, puis redémarrez Windows."
+
 msgid "A path allowed for writing was replaced after the approval so that it points somewhere else (through a symbolic link, for example). The command wasn't run, to be safe."
 msgstr "Un chemin autorisé en écriture a été remplacé après l'approbation de sorte qu'il pointe ailleurs (par exemple via un lien symbolique). Par sécurité, la commande n'a pas été exécutée."
 
@@ -28,6 +31,9 @@ msgstr "Demande de confirmation, car l'appel n'a pas d'arguments"
 
 msgid "Collaboration"
 msgstr "Collaboration"
+
+msgid "Could not create the Windows sandbox: "
+msgstr "Impossible de créer le bac à sable Windows : "
 
 msgid "Could not create the sandbox in WSL: "
 msgstr "Impossible de créer le bac à sable dans WSL : "
@@ -53,6 +59,9 @@ msgstr "Modifier {path} (paramètres locaux)"
 msgid "Edit {path} (settings)"
 msgstr "Modifier {path} (paramètres)"
 
+msgid "Install the latest Windows 11 updates (24H2 or later)."
+msgstr "Installez les dernières mises à jour de Windows 11 (24H2 ou version ultérieure)."
+
 msgid "Neither file isolation method (Landlock or mounts) is available."
 msgstr "Aucune des méthodes d'isolation des fichiers (Landlock ou montages) n'est disponible."
 
@@ -76,6 +85,12 @@ msgstr "Impossible de démarrer la commande dans le bac à sable."
 
 msgid "The command's capabilities couldn't be dropped."
 msgstr "Impossible de retirer les capacités (capabilities) de la commande."
+
+msgid "The command's environment variables couldn't be passed to the sandbox."
+msgstr "Les variables d'environnement de la commande n'ont pas pu être transmises au bac à sable."
+
+msgid "The command-line tool received invalid arguments (internal error)."
+msgstr "L'outil en ligne de commande a reçu des arguments non valides (erreur interne)."
 
 msgid "The file write restrictions couldn't be applied."
 msgstr "Impossible d'appliquer les restrictions d'écriture de fichiers."
@@ -160,6 +175,9 @@ msgstr "Le noyau de WSL a refusé de créer un espace de noms PID : les processu
 
 msgid "WSL's kernel refused to let the helper reap child processes (PR_SET_CHILD_SUBREAPER), so processes left behind when the command ends can't be cleaned up. The command wasn't run, to be safe."
 msgstr "Le noyau de WSL a refusé de laisser l'assistant récupérer les processus enfants (PR_SET_CHILD_SUBREAPER) : les processus restants à la fin de la commande ne peuvent donc pas être nettoyés. Par sécurité, la commande n'a pas été exécutée."
+
+msgid "Windows refused the request. Install the latest Windows updates and try again."
+msgstr "Windows a refusé la demande. Installez les dernières mises à jour de Windows, puis réessayez."
 
 msgid "`bwrap` is installed but couldn't create a sandbox, likely because unprivileged user namespaces are disabled on this system (Ubuntu 23.10 and later need an AppArmor profile for Bubblewrap)."
 msgstr "`bwrap` est installé mais n'a pas pu créer de bac à sable, probablement parce que les espaces de noms utilisateur non privilégiés sont désactivés sur ce système (Ubuntu 23.10 et versions ultérieures nécessitent un profil AppArmor pour Bubblewrap)."

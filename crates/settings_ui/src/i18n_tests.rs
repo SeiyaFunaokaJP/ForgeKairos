@@ -1413,10 +1413,16 @@ fn every_dropdown_label_on_screen_is_translated(cx: &mut TestAppContext) {
 #[gpui::test]
 fn every_dropdown_entry_translates_a_label_on_screen(cx: &mut TestAppContext) {
     let labels = dropdown_labels_on_screen(cx);
-    let on_screen: HashSet<(&str, &str)> = labels
+    let mut on_screen: HashSet<(&str, &str)> = labels
         .iter()
         .map(|(name, english)| (*name, english.as_str()))
         .collect();
+    // The sandbox page draws its own dropdown, outside the table.
+    on_screen.extend(
+        crate::pages::WINDOWS_SANDBOX_LABELS
+            .iter()
+            .map(|label| ("WindowsSandboxContent", *label)),
+    );
     let mut stale: Vec<String> = settings_po()
         .entries
         .iter()

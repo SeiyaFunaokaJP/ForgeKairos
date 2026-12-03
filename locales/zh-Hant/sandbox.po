@@ -149,11 +149,17 @@ msgstr "請重新下載。"
 msgid "Download the agent again."
 msgstr "請重新下載代理。"
 
+msgid "In a development build, run `cargo build -p cli`."
+msgstr "如果是開發版本，請執行 `cargo build -p cli`。"
+
 msgid "No WSL distro is registered. Add one with `wsl --install -d Ubuntu` or similar (any distro works, but it must run on WSL 2)."
 msgstr "尚未註冊任何 WSL 發行版。請使用 `wsl --install -d Ubuntu` 等命令新增一個（任何發行版皆可，但必須在 WSL 2 上執行）。"
 
 msgid "No default WSL distro is set. List the distros with `wsl --list --verbose` and make a WSL 2 distro the default with `wsl --set-default <name>`."
 msgstr "未設定預設的 WSL 發行版。請使用 `wsl --list --verbose` 列出發行版，並使用 `wsl --set-default <name>` 將 WSL 2 發行版設為預設。"
+
+msgid "No sandbox is available on this computer. Install WSL (`wsl --install`), or install the latest Windows 11 updates to use the Windows sandbox."
+msgstr "這部電腦上沒有可用的沙箱。請安裝 WSL（`wsl --install`），或安裝最新的 Windows 11 更新以使用 Windows 沙箱。"
 
 msgid "Reinstall Zed."
 msgstr "請重新安裝 ForgeKairos。"
@@ -194,6 +200,9 @@ msgstr "WSL 發行版 `{name}` 在 WSL 1 上執行，但沙箱需要 WSL 2。請
 msgid "The WSL sandbox helper returned a canonical path that is not UTF-8 (internal error)"
 msgstr "WSL 沙箱輔助程式傳回了非 UTF-8 的標準路徑（內部錯誤）"
 
+msgid "The Windows sandbox can only allow writes to folders on a local drive, such as `C:\\…`. `{path}` is in WSL or on a network location. To use it, set “Sandbox on Windows” to WSL."
+msgstr "Windows 沙箱只能允許寫入本機磁碟機上的資料夾，例如 `C:\\…`。`{path}` 位於 WSL 或網路位置。若要使用此資料夾，請將「Windows 上的沙箱」設為 WSL。"
+
 msgid "The agent executable was installed in {distro}, but it could not be verified. Try again."
 msgstr "已在 {distro} 中安裝代理執行檔，但無法驗證。請再試一次。"
 
@@ -208,6 +217,12 @@ msgstr "已在 {distro} 中安裝代理執行環境，但無法驗證。請再�
 
 msgid "The bundled sandbox helper `{path}` is damaged ({error}). Reinstall Zed."
 msgstr "隨附的沙箱輔助程式 `{path}` 已損毀（{error}）。請重新安裝 ForgeKairos。"
+
+msgid "The folder `{path}` can't be opened ({error})."
+msgstr "無法開啟資料夾 `{path}`（{error}）。"
+
+msgid "The folder allowed for writing, `{path}`, now points to `{actual}`, not the folder you approved. Approve it again."
+msgstr "允許寫入的資料夾 `{path}` 現在指向 `{actual}`，而不是你核准的資料夾。請重新核准。"
 
 msgid "The home directory could not be determined, so the paths shown read-only cannot be checked. Stopping without building the sandbox."
 msgstr "無法判斷主目錄，因此無法檢查以唯讀方式提供的路徑。未建立沙箱即停止。"
@@ -292,6 +307,15 @@ msgstr "複製到 {distro} 的{file} `{name}` 與原始檔案不一致（已傳�
 
 msgid "The {file} `{path}` is damaged ({error}). {fix}"
 msgstr "{file} `{path}` 已損毀（{error}）。{fix}"
+
+msgid "The {product} command-line tool, which starts sandboxed commands, is missing. Reinstall {product}."
+msgstr "找不到用來啟動沙箱命令的 {product} 命令列工具。請重新安裝 {product}。"
+
+msgid "This version of Windows can't hide credential files from sandboxed commands. Install the latest Windows 11 updates, or set “Sandbox on Windows” to WSL in the sandbox settings."
+msgstr "此版本的 Windows 無法對沙箱中的命令隱藏認證檔案。請安裝最新的 Windows 11 更新，或在沙箱設定中將「Windows 上的沙箱」設為 WSL。"
+
+msgid "This version of Windows can't run the Windows sandbox. Update to Windows 11 24H2 or later with the latest updates, or set “Sandbox on Windows” to WSL in the sandbox settings."
+msgstr "此版本的 Windows 無法執行 Windows 沙箱。請更新至 Windows 11 24H2 或更新版本並安裝最新更新，或在沙箱設定中將「Windows 上的沙箱」設為 WSL。"
 
 msgid "WSL is not installed. On Windows, agent commands run in a sandbox inside WSL 2. Open PowerShell as an administrator, run `wsl --install`, and restart the computer."
 msgstr "未安裝 WSL。在 Windows 上，代理命令會在 WSL 2 內的沙箱中執行。請以系統管理員身分開啟 PowerShell，執行 `wsl --install`，然後重新啟動電腦。"

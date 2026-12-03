@@ -1566,6 +1566,9 @@ msgstr "SKILL.md 文件超过最大大小 {}KB"
 msgid "SSH Key"
 msgstr "SSH 密钥"
 
+msgid "Sandbox on Windows"
+msgstr "Windows 上的沙盒"
+
 msgid "Save"
 msgstr "保存"
 
@@ -1991,6 +1994,9 @@ msgstr "开启后，会话可以通过输入框旁的网络按钮解除网络限
 
 msgid "When the server runs on the SSH host, type the path on the host directly."
 msgstr "服务器在 SSH 主机上运行时，请直接输入主机上的路径。"
+
+msgid "Where the built-in agent's terminal commands run. The Windows sandbox doesn't block DNS lookups."
+msgstr "内置智能体的终端命令在何处运行。Windows 沙盒不会阻止 DNS 查询。"
 
 msgid "Whether each program that a project's settings tried to start was allowed or denied. Revoking a decision stops the program if it is running, and you'll be asked again the next time it needs to start."
 msgstr "项目设置尝试启动的每个程序是被允许还是被拒绝。撤销决定会停止正在运行的程序，下次需要启动时会再次询问你。"

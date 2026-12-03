@@ -149,11 +149,17 @@ msgstr "Téléchargez-le à nouveau."
 msgid "Download the agent again."
 msgstr "Téléchargez à nouveau l'agent."
 
+msgid "In a development build, run `cargo build -p cli`."
+msgstr "Dans une version de développement, exécutez `cargo build -p cli`."
+
 msgid "No WSL distro is registered. Add one with `wsl --install -d Ubuntu` or similar (any distro works, but it must run on WSL 2)."
 msgstr "Aucune distribution WSL n'est enregistrée. Ajoutez-en une avec `wsl --install -d Ubuntu` ou une commande similaire (n'importe quelle distribution convient, mais elle doit s'exécuter sous WSL 2)."
 
 msgid "No default WSL distro is set. List the distros with `wsl --list --verbose` and make a WSL 2 distro the default with `wsl --set-default <name>`."
 msgstr "Aucune distribution WSL par défaut n'est définie. Listez les distributions avec `wsl --list --verbose` et définissez une distribution WSL 2 par défaut avec `wsl --set-default <name>`."
+
+msgid "No sandbox is available on this computer. Install WSL (`wsl --install`), or install the latest Windows 11 updates to use the Windows sandbox."
+msgstr "Aucun bac à sable n'est disponible sur cet ordinateur. Installez WSL (`wsl --install`), ou installez les dernières mises à jour de Windows 11 pour utiliser le bac à sable Windows."
 
 msgid "Reinstall Zed."
 msgstr "Réinstallez ForgeKairos."
@@ -194,6 +200,9 @@ msgstr "La distribution WSL `{name}` s'exécute sous WSL 1, mais le bac à sable
 msgid "The WSL sandbox helper returned a canonical path that is not UTF-8 (internal error)"
 msgstr "L'utilitaire de bac à sable WSL a renvoyé un chemin canonique qui n'est pas en UTF-8 (erreur interne)"
 
+msgid "The Windows sandbox can only allow writes to folders on a local drive, such as `C:\\…`. `{path}` is in WSL or on a network location. To use it, set “Sandbox on Windows” to WSL."
+msgstr "Le bac à sable Windows ne peut autoriser l'écriture que dans des dossiers d'un lecteur local, comme `C:\\…`. `{path}` se trouve dans WSL ou sur un emplacement réseau. Pour utiliser ce dossier, réglez « Bac à sable sous Windows » sur WSL."
+
 msgid "The agent executable was installed in {distro}, but it could not be verified. Try again."
 msgstr "L'exécutable de l'agent a été installé dans {distro}, mais il n'a pas pu être vérifié. Réessayez."
 
@@ -208,6 +217,12 @@ msgstr "L'environnement d'exécution de l'agent a été installé dans {distro},
 
 msgid "The bundled sandbox helper `{path}` is damaged ({error}). Reinstall Zed."
 msgstr "L'utilitaire de bac à sable fourni `{path}` est endommagé ({error}). Réinstallez ForgeKairos."
+
+msgid "The folder `{path}` can't be opened ({error})."
+msgstr "Impossible d'ouvrir le dossier `{path}` ({error})."
+
+msgid "The folder allowed for writing, `{path}`, now points to `{actual}`, not the folder you approved. Approve it again."
+msgstr "Le dossier autorisé en écriture, `{path}`, pointe désormais vers `{actual}`, et non vers le dossier que vous avez approuvé. Approuvez-le de nouveau."
 
 msgid "The home directory could not be determined, so the paths shown read-only cannot be checked. Stopping without building the sandbox."
 msgstr "Le répertoire personnel n'a pas pu être déterminé ; les chemins exposés en lecture seule ne peuvent donc pas être vérifiés. Arrêt sans création du bac à sable."
@@ -292,6 +307,15 @@ msgstr "L'élément {file} `{name}` copié vers {distro} ne correspond pas à l'
 
 msgid "The {file} `{path}` is damaged ({error}). {fix}"
 msgstr "L'élément {file} `{path}` est endommagé ({error}). {fix}"
+
+msgid "The {product} command-line tool, which starts sandboxed commands, is missing. Reinstall {product}."
+msgstr "L'outil en ligne de commande de {product}, qui lance les commandes dans le bac à sable, est introuvable. Réinstallez {product}."
+
+msgid "This version of Windows can't hide credential files from sandboxed commands. Install the latest Windows 11 updates, or set “Sandbox on Windows” to WSL in the sandbox settings."
+msgstr "Cette version de Windows ne peut pas masquer les fichiers d'identifiants aux commandes du bac à sable. Installez les dernières mises à jour de Windows 11, ou réglez « Bac à sable sous Windows » sur WSL dans les paramètres du bac à sable."
+
+msgid "This version of Windows can't run the Windows sandbox. Update to Windows 11 24H2 or later with the latest updates, or set “Sandbox on Windows” to WSL in the sandbox settings."
+msgstr "Cette version de Windows ne peut pas exécuter le bac à sable Windows. Passez à Windows 11 24H2 ou version ultérieure avec les dernières mises à jour, ou réglez « Bac à sable sous Windows » sur WSL dans les paramètres du bac à sable."
 
 msgid "WSL is not installed. On Windows, agent commands run in a sandbox inside WSL 2. Open PowerShell as an administrator, run `wsl --install`, and restart the computer."
 msgstr "WSL n'est pas installé. Sous Windows, les commandes de l'agent s'exécutent dans un bac à sable au sein de WSL 2. Ouvrez PowerShell en tant qu'administrateur, exécutez `wsl --install` et redémarrez l'ordinateur."

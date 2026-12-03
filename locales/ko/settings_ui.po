@@ -1566,6 +1566,9 @@ msgstr "SKILL.md 파일이 최대 크기 {}KB를 초과합니다"
 msgid "SSH Key"
 msgstr "SSH 키"
 
+msgid "Sandbox on Windows"
+msgstr "Windows에서 사용할 샌드박스"
+
 msgid "Save"
 msgstr "저장"
 
@@ -1991,6 +1994,9 @@ msgstr "켜면 스레드가 입력란 옆의 네트워크 버튼으로 네트워
 
 msgid "When the server runs on the SSH host, type the path on the host directly."
 msgstr "서버가 SSH 호스트에서 실행되는 경우 호스트의 경로를 직접 입력하세요."
+
+msgid "Where the built-in agent's terminal commands run. The Windows sandbox doesn't block DNS lookups."
+msgstr "내장 에이전트의 터미널 명령을 실행할 위치입니다. Windows 샌드박스는 DNS 조회를 차단하지 않습니다."
 
 msgid "Whether each program that a project's settings tried to start was allowed or denied. Revoking a decision stops the program if it is running, and you'll be asked again the next time it needs to start."
 msgstr "프로젝트 설정이 시작하려고 한 각 프로그램의 허용 또는 거부 여부입니다. 결정을 철회하면 실행 중인 프로그램이 중지되며, 다음에 시작해야 할 때 다시 묻습니다."

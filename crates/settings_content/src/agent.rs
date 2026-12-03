@@ -1415,12 +1415,13 @@ pub struct SandboxPermissionsContent {
     /// Default: true
     pub warn_ntfs_grants: Option<bool>,
 
-    /// Where the agent's terminal commands run on Windows. `wsl` runs them in
-    /// WSL. `native` runs them in a Windows sandbox, which needs Windows 11
-    /// 24H2 or later with current updates. `auto` uses the Windows sandbox only
-    /// when WSL isn't installed. External agents and Claude Code tabs always
-    /// run in WSL. Only the user settings file is read. Ignored on macOS and
-    /// Linux.
+    /// Where the built-in agent's terminal commands run on Windows. `wsl` runs
+    /// them in WSL, the more complete sandbox. `native` runs them in the
+    /// Windows sandbox, which works without WSL. The Windows sandbox needs
+    /// Windows 11 24H2 or later with the latest updates. The Windows sandbox
+    /// doesn't block DNS lookups. `auto` uses the Windows sandbox only when
+    /// WSL isn't installed. External agents and Claude Code tabs always run in
+    /// WSL. Only the user settings file is read. Ignored on macOS and Linux.
     /// Default: wsl
     pub windows_sandbox: Option<WindowsSandboxContent>,
 }
@@ -1441,10 +1442,11 @@ pub struct SandboxPermissionsContent {
 )]
 #[serde(rename_all = "snake_case")]
 pub enum WindowsSandboxContent {
-    /// Run the agent's terminal commands in WSL.
+    /// Run the built-in agent's terminal commands in WSL.
     #[default]
     Wsl,
-    /// Run the agent's terminal commands in a Windows sandbox.
+    /// Run the built-in agent's terminal commands in the Windows sandbox,
+    /// which works without WSL.
     Native,
     /// Use the Windows sandbox only when WSL isn't installed.
     Auto,

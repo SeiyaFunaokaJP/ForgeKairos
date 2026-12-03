@@ -11,6 +11,9 @@ msgstr ""
 msgid "A folder allowed for writing is your Windows user folder itself or contains it, which the sandbox can't use (it keeps the credentials inside it from being read). Open the project from a folder below it."
 msgstr "允许写入的某个文件夹就是你的 Windows 用户文件夹本身或包含该文件夹，沙盒无法使用它（沙盒会阻止读取其中的凭据）。请从其下级文件夹打开项目。"
 
+msgid "A folder the command uses is on a Dev Drive that blocks the sandbox. List the drive's allowed filters with `fsutil devdrv query <drive>:`, add `bfs` to them with `fsutil devdrv setFiltersAllowed /volume <drive>: <filters>,bfs`, and restart Windows."
+msgstr "命令使用的文件夹位于阻止沙盒的开发驱动器上。请使用 `fsutil devdrv query <drive>:` 列出该驱动器允许的筛选器，使用 `fsutil devdrv setFiltersAllowed /volume <drive>: <filters>,bfs` 添加 `bfs`，然后重启 Windows。"
+
 msgid "A path allowed for writing was replaced after the approval so that it points somewhere else (through a symbolic link, for example). The command wasn't run, to be safe."
 msgstr "允许写入的某个路径在批准后被替换，指向了其他位置（例如通过符号链接）。为安全起见，未运行该命令。"
 
@@ -28,6 +31,9 @@ msgstr "由于该调用没有参数，需要你确认"
 
 msgid "Collaboration"
 msgstr "协作"
+
+msgid "Could not create the Windows sandbox: "
+msgstr "无法创建 Windows 沙盒："
 
 msgid "Could not create the sandbox in WSL: "
 msgstr "无法在 WSL 中创建沙盒："
@@ -53,6 +59,9 @@ msgstr "编辑 {path}（项目设置）"
 msgid "Edit {path} (settings)"
 msgstr "编辑 {path}（设置）"
 
+msgid "Install the latest Windows 11 updates (24H2 or later)."
+msgstr "请安装最新的 Windows 11 更新（24H2 或更高版本）。"
+
 msgid "Neither file isolation method (Landlock or mounts) is available."
 msgstr "两种文件隔离方式（Landlock 或挂载）都不可用。"
 
@@ -76,6 +85,12 @@ msgstr "无法在沙盒内启动该命令。"
 
 msgid "The command's capabilities couldn't be dropped."
 msgstr "无法移除该命令的权能（capability）。"
+
+msgid "The command's environment variables couldn't be passed to the sandbox."
+msgstr "无法将命令的环境变量传递给沙盒。"
+
+msgid "The command-line tool received invalid arguments (internal error)."
+msgstr "命令行工具收到了无效的参数（内部错误）。"
 
 msgid "The file write restrictions couldn't be applied."
 msgstr "无法应用文件写入限制。"
@@ -160,6 +175,9 @@ msgstr "WSL 的内核拒绝创建 PID 命名空间，因此命令结束后遗留
 
 msgid "WSL's kernel refused to let the helper reap child processes (PR_SET_CHILD_SUBREAPER), so processes left behind when the command ends can't be cleaned up. The command wasn't run, to be safe."
 msgstr "WSL 的内核拒绝让辅助程序回收子进程（PR_SET_CHILD_SUBREAPER），因此无法清理命令结束后遗留的进程。为安全起见，未运行该命令。"
+
+msgid "Windows refused the request. Install the latest Windows updates and try again."
+msgstr "Windows 拒绝了该请求。请安装最新的 Windows 更新，然后重试。"
 
 msgid "`bwrap` is installed but couldn't create a sandbox, likely because unprivileged user namespaces are disabled on this system (Ubuntu 23.10 and later need an AppArmor profile for Bubblewrap)."
 msgstr "已安装 `bwrap`，但无法创建沙盒，可能是因为此系统禁用了非特权用户命名空间（Ubuntu 23.10 及更高版本需要为 Bubblewrap 配置 AppArmor 配置文件）。"

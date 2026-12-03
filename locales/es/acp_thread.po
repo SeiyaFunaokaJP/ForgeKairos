@@ -11,6 +11,9 @@ msgstr ""
 msgid "A folder allowed for writing is your Windows user folder itself or contains it, which the sandbox can't use (it keeps the credentials inside it from being read). Open the project from a folder below it."
 msgstr "Una carpeta con permiso de escritura es la propia carpeta de usuario de Windows o la contiene, y el sandbox no puede usarla (impide que se lean las credenciales que hay dentro). Abra el proyecto desde una carpeta que esté por debajo de ella."
 
+msgid "A folder the command uses is on a Dev Drive that blocks the sandbox. List the drive's allowed filters with `fsutil devdrv query <drive>:`, add `bfs` to them with `fsutil devdrv setFiltersAllowed /volume <drive>: <filters>,bfs`, and restart Windows."
+msgstr "Una carpeta que usa el comando está en una unidad de desarrollo que bloquea el sandbox. Muestre los filtros permitidos de la unidad con `fsutil devdrv query <drive>:`, agregue `bfs` con `fsutil devdrv setFiltersAllowed /volume <drive>: <filters>,bfs` y reinicie Windows."
+
 msgid "A path allowed for writing was replaced after the approval so that it points somewhere else (through a symbolic link, for example). The command wasn't run, to be safe."
 msgstr "Una ruta con permiso de escritura se sustituyó después de la aprobación de modo que apunta a otro lugar (por ejemplo, mediante un enlace simbólico). Por seguridad, no se ejecutó el comando."
 
@@ -28,6 +31,9 @@ msgstr "Se le pregunta porque la llamada no tiene argumentos"
 
 msgid "Collaboration"
 msgstr "Colaboración"
+
+msgid "Could not create the Windows sandbox: "
+msgstr "No se pudo crear el sandbox de Windows: "
 
 msgid "Could not create the sandbox in WSL: "
 msgstr "No se pudo crear el sandbox en WSL: "
@@ -53,6 +59,9 @@ msgstr "Editar {path} (configuración del proyecto)"
 msgid "Edit {path} (settings)"
 msgstr "Editar {path} (configuración)"
 
+msgid "Install the latest Windows 11 updates (24H2 or later)."
+msgstr "Instale las últimas actualizaciones de Windows 11 (24H2 o posterior)."
+
 msgid "Neither file isolation method (Landlock or mounts) is available."
 msgstr "No está disponible ninguno de los métodos de aislamiento de archivos (Landlock o montajes)."
 
@@ -76,6 +85,12 @@ msgstr "No se pudo iniciar el comando dentro del sandbox."
 
 msgid "The command's capabilities couldn't be dropped."
 msgstr "No se pudieron retirar las capacidades (capabilities) del comando."
+
+msgid "The command's environment variables couldn't be passed to the sandbox."
+msgstr "No se pudieron pasar las variables de entorno del comando al sandbox."
+
+msgid "The command-line tool received invalid arguments (internal error)."
+msgstr "La herramienta de línea de comandos recibió argumentos no válidos (error interno)."
 
 msgid "The file write restrictions couldn't be applied."
 msgstr "No se pudieron aplicar las restricciones de escritura de archivos."
@@ -160,6 +175,9 @@ msgstr "El kernel de WSL se negó a crear un espacio de nombres PID, por lo que 
 
 msgid "WSL's kernel refused to let the helper reap child processes (PR_SET_CHILD_SUBREAPER), so processes left behind when the command ends can't be cleaned up. The command wasn't run, to be safe."
 msgstr "El kernel de WSL no permitió que el programa auxiliar recogiera los procesos secundarios (PR_SET_CHILD_SUBREAPER), por lo que no se pueden limpiar los procesos que queden al terminar el comando. Por seguridad, no se ejecutó el comando."
+
+msgid "Windows refused the request. Install the latest Windows updates and try again."
+msgstr "Windows rechazó la solicitud. Instale las últimas actualizaciones de Windows e inténtelo de nuevo."
 
 msgid "`bwrap` is installed but couldn't create a sandbox, likely because unprivileged user namespaces are disabled on this system (Ubuntu 23.10 and later need an AppArmor profile for Bubblewrap)."
 msgstr "`bwrap` está instalado, pero no pudo crear un sandbox, probablemente porque los espacios de nombres de usuario sin privilegios están deshabilitados en este sistema (Ubuntu 23.10 y posteriores necesitan un perfil de AppArmor para Bubblewrap)."

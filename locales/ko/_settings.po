@@ -1272,6 +1272,10 @@ msgctxt "WindowDecorations"
 msgid "Server"
 msgstr "서버"
 
+msgctxt "WindowsSandboxContent"
+msgid "Automatic"
+msgstr "자동"
+
 msgctxt "WordsCompletionMode"
 msgid "Disabled"
 msgstr "비활성화됨"

@@ -1537,6 +1537,17 @@
     // sandbox or network button next to the chat input to set them. Only the
     // user settings file is read.
     "project_thread_defaults": {},
+    "sandbox_permissions": {
+      // Where the built-in agent's terminal commands run on Windows:
+      //   - "wsl" (the default): in WSL, the more complete sandbox.
+      //   - "native": in the Windows sandbox, which works without WSL. The
+      //     Windows sandbox needs Windows 11 24H2 or later with the latest
+      //     updates. The Windows sandbox doesn't block DNS lookups.
+      //   - "auto": in the Windows sandbox only when WSL isn't installed.
+      // External agents and Claude Code tabs always run in WSL. Only the user
+      // settings file is read. Ignored on macOS and Linux.
+      "windows_sandbox": "wsl",
+    },
     // Limits on how much of each chat attachment is sent to the agent. Anything
     // over them is sent as an outline or a reference the agent can follow up on.
     "context_attachments": {

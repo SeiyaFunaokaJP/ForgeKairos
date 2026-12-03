@@ -62,6 +62,11 @@ pub struct SystemPromptTemplate<'a> {
     pub is_linux: bool,
     /// Whether sandboxed terminal commands run through WSL on Windows.
     pub is_windows: bool,
+    /// Whether this project's terminal commands run in the Windows-native
+    /// sandbox instead of WSL (ADR-F107). Only ever set together with
+    /// `is_windows`; the prompt has to describe the sandbox the commands
+    /// really run in.
+    pub windows_native_sandbox: bool,
     /// Whether the workspace has worktrees the user has not trusted yet. In
     /// that state Zed strips the file/terminal tools (and downgrades the
     /// built-in `write`/`ask` profiles to `minimal`), so without this flag the
@@ -138,6 +143,133 @@ fn contains(
 mod tests {
     use super::*;
 
+    fn golden_project() -> prompt_store::ProjectContext {
+        use prompt_store::{ProjectContext, WorktreeContext};
+        let mut project = ProjectContext::new(vec![
+            WorktreeContext {
+                root_name: "alpha".to_string(),
+                abs_path: std::path::Path::new("C:\\Users\\me\\alpha").into(),
+                rules_file: None,
+            },
+            WorktreeContext {
+                root_name: "beta".to_string(),
+                abs_path: std::path::Path::new("D:\\work\\beta").into(),
+                rules_file: None,
+            },
+        ]);
+        // The golden files were captured on Windows.
+        project.os = "windows".to_string();
+        project
+    }
+
+    fn golden_template(
+        project: &prompt_store::ProjectContext,
+        is_linux: bool,
+        is_windows: bool,
+        windows_native_sandbox: bool,
+        network_unrestricted: bool,
+    ) -> SystemPromptTemplate<'_> {
+        SystemPromptTemplate {
+            project,
+            available_tools: vec!["terminal".into(), "git".into(), "grep".into()],
+            model_name: Some("test-model".to_string()),
+            date: "2026-01-01".to_string(),
+            user_agents_md: None,
+            sandboxing: true,
+            is_linux,
+            is_windows,
+            windows_native_sandbox,
+            restricted_workspace: false,
+            repo_map: None,
+            code_display: false,
+            git_operations_enabled: true,
+            network_unrestricted,
+            shell: if windows_native_sandbox {
+                "powershell".to_string()
+            } else {
+                "bash".to_string()
+            },
+        }
+    }
+
+    /// ADR-F107: with the WSL sandbox (the default), the prompt is exactly the
+    /// one rendered before the Windows-native sandbox was added. The golden
+    /// files were captured from the template as it was then.
+    #[test]
+    fn test_system_prompt_is_unchanged_without_the_windows_native_sandbox() {
+        let project = golden_project();
+        for (golden, is_linux, is_windows, network_unrestricted) in [
+            (
+                include_str!("tests/golden/system_prompt_windows_wsl.txt"),
+                false,
+                true,
+                false,
+            ),
+            (
+                include_str!("tests/golden/system_prompt_windows_wsl_network_unrestricted.txt"),
+                false,
+                true,
+                true,
+            ),
+            (
+                include_str!("tests/golden/system_prompt_linux.txt"),
+                true,
+                false,
+                false,
+            ),
+        ] {
+            let rendered =
+                golden_template(&project, is_linux, is_windows, false, network_unrestricted)
+                    .render(&Templates::new())
+                    .expect("the template renders");
+            pretty_assertions::assert_eq!(
+                rendered,
+                golden,
+                "linux: {is_linux}, windows: {is_windows}, unrestricted: {network_unrestricted}"
+            );
+        }
+    }
+
+    /// ADR-F107: under the Windows-native sandbox the prompt describes that
+    /// sandbox, and nothing of WSL's is left in it.
+    #[test]
+    fn test_system_prompt_describes_the_windows_native_sandbox() {
+        let project = golden_project();
+        for network_unrestricted in [false, true] {
+            let rendered = golden_template(&project, false, true, true, network_unrestricted)
+                .render(&Templates::new())
+                .expect("the template renders");
+            let context = format!("unrestricted: {network_unrestricted}");
+            assert!(rendered.contains("## Terminal sandbox"), "{context}");
+            for native in [
+                "commands run in ForgeKairos's Windows sandbox, in powershell.",
+                "Programs from MSYS2 or Cygwin (including Git Bash and its Unix tools)",
+                "a per-command temporary folder in `%TEMP%` and `%TMP%` is writable",
+                "  - `C:\\Users\\me\\alpha`",
+                "New files and folders can't be created directly in a project's top-level folder",
+                "set in the standard proxy environment variables and as the command's WinHTTP proxy",
+                "Each path must be an existing folder on a local drive (`C:\\...`)",
+                "Commands cannot be run outside the sandbox",
+            ] {
+                assert!(rendered.contains(native), "{context}: {native}");
+            }
+            for wsl in ["WSL", "/mnt/", "$TMPDIR", "/tmp", "`.exe`"] {
+                assert!(!rendered.contains(wsl), "{context}: {wsl}");
+            }
+            assert_eq!(
+                rendered.contains("- `allow_hosts: [\"github.com\""),
+                !network_unrestricted,
+                "{context}"
+            );
+            assert_eq!(
+                rendered
+                    .contains("- `allow_all_hosts: true` — allow outbound HTTP/HTTPS to any host"),
+                !network_unrestricted,
+                "{context}"
+            );
+        }
+    }
+
     #[test]
     fn test_system_prompt_template() {
         let project = prompt_store::ProjectContext::default();
@@ -150,6 +282,7 @@ mod tests {
             sandboxing: false,
             is_linux: false,
             is_windows: false,
+            windows_native_sandbox: false,
             restricted_workspace: false,
             repo_map: None,
             code_display: false,
@@ -183,6 +316,7 @@ mod tests {
                 sandboxing: false,
                 is_linux: false,
                 is_windows: false,
+                windows_native_sandbox: false,
                 restricted_workspace: false,
                 repo_map: None,
                 code_display,
@@ -234,6 +368,7 @@ mod tests {
                 sandboxing: false,
                 is_linux: false,
                 is_windows: false,
+                windows_native_sandbox: false,
                 restricted_workspace: false,
                 repo_map: None,
                 code_display: false,
@@ -265,6 +400,7 @@ mod tests {
             sandboxing: false,
             is_linux: false,
             is_windows: false,
+            windows_native_sandbox: false,
             restricted_workspace: false,
             repo_map: Some("# Repository map\nsrc/main.rs\n  fn main [L1-3]".into()),
             code_display: false,
@@ -299,6 +435,7 @@ mod tests {
             sandboxing: false,
             is_linux: false,
             is_windows: false,
+            windows_native_sandbox: false,
             restricted_workspace: true,
             repo_map: None,
             code_display: false,
@@ -338,6 +475,7 @@ mod tests {
             sandboxing: false,
             is_linux: false,
             is_windows: false,
+            windows_native_sandbox: false,
             restricted_workspace: false,
             repo_map: None,
             code_display: false,
@@ -373,6 +511,7 @@ mod tests {
             sandboxing: false,
             is_linux: false,
             is_windows: false,
+            windows_native_sandbox: false,
             restricted_workspace: false,
             repo_map: None,
             code_display: false,
@@ -412,6 +551,7 @@ mod tests {
             sandboxing: true,
             is_linux: false,
             is_windows: false,
+            windows_native_sandbox: false,
             restricted_workspace: false,
             repo_map: None,
             code_display: false,
@@ -461,6 +601,7 @@ mod tests {
                     sandboxing: true,
                     is_linux,
                     is_windows,
+                    windows_native_sandbox: false,
                     restricted_workspace: false,
                     repo_map: None,
                     code_display: false,
@@ -532,6 +673,7 @@ mod tests {
             sandboxing: true,
             is_linux: true,
             is_windows: false,
+            windows_native_sandbox: false,
             restricted_workspace: false,
             repo_map: None,
             code_display: false,
@@ -575,6 +717,7 @@ mod tests {
             sandboxing: true,
             is_linux: false,
             is_windows: true,
+            windows_native_sandbox: false,
             restricted_workspace: false,
             repo_map: None,
             code_display: false,
@@ -622,6 +765,7 @@ mod tests {
             sandboxing: true,
             is_linux: false,
             is_windows: false,
+            windows_native_sandbox: false,
             restricted_workspace: false,
             repo_map: None,
             code_display: false,
@@ -650,6 +794,7 @@ mod tests {
             sandboxing: true,
             is_linux: false,
             is_windows: false,
+            windows_native_sandbox: false,
             restricted_workspace: false,
             repo_map: None,
             code_display: false,
@@ -676,6 +821,7 @@ mod tests {
             sandboxing: false,
             is_linux: false,
             is_windows: false,
+            windows_native_sandbox: false,
             restricted_workspace: false,
             repo_map: None,
             code_display: false,
@@ -700,6 +846,7 @@ mod tests {
             sandboxing: false,
             is_linux: false,
             is_windows: false,
+            windows_native_sandbox: false,
             restricted_workspace: false,
             repo_map: None,
             code_display: false,

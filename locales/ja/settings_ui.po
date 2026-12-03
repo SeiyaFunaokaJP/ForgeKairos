@@ -1563,6 +1563,9 @@ msgstr "SKILL.md のサイズが上限の {}KB を超えています。"
 msgid "SSH Key"
 msgstr "SSH 鍵"
 
+msgid "Sandbox on Windows"
+msgstr "Windows でのサンドボックス"
+
 msgid "Save"
 msgstr "保存"
 
@@ -1988,6 +1991,9 @@ msgstr "オンにすると、入力欄の横のネットワークのボタンで
 
 msgid "When the server runs on the SSH host, type the path on the host directly."
 msgstr "SSH 接続先で実行する場合は、接続先のパスを直接入力してください。"
+
+msgid "Where the built-in agent's terminal commands run. The Windows sandbox doesn't block DNS lookups."
+msgstr "内蔵エージェントのターミナルのコマンドを実行する場所です。Windows サンドボックスは DNS の名前解決をブロックしません。"
 
 msgid "Whether each program that a project's settings tried to start was allowed or denied. Revoking a decision stops the program if it is running, and you'll be asked again the next time it needs to start."
 msgstr "プロジェクトの設定が起動しようとしたプログラムについて、許可・不許可の記録です。取り消すと、動いているプログラムは止まり、次に起動が必要になったときにあらためて確認します。"

@@ -480,7 +480,10 @@ fn wsl_sandbox_unavailable(error: &anyhow::Error) -> Option<acp_thread::SandboxC
         return Some((*timed_out).into());
     }
     match error.downcast_ref::<sandbox::SandboxError>()? {
-        error @ sandbox::SandboxError::WslUnavailable(_) => {
+        // ADR-F107: the Windows-native sandbox can also turn out to be
+        // unavailable only when the command is wrapped.
+        error @ (sandbox::SandboxError::WslUnavailable(_)
+        | sandbox::SandboxError::NativeUnavailable(_)) => {
             Some(acp_thread::SandboxCreationError::from(error.clone()))
         }
         _ => None,
@@ -492,7 +495,8 @@ fn wsl_sandbox_unavailable(error: &anyhow::Error) -> Option<acp_thread::SandboxC
 /// The WSL sandbox only finds out once `wsl.exe` actually runs, so the retry
 /// wraps terminal creation itself (`create_terminal` makes one attempt).
 ///
-/// Only `WslUnavailable` is an environment problem the user can act on. A bad
+/// Only `WslUnavailable` (and, ADR-F107, `NativeUnavailable`) is an
+/// environment problem the user can act on. A bad
 /// request (a missing writable path, mixed distros), and any failure of a
 /// command that isn't sandboxed, goes straight back to the model.
 #[cfg(target_os = "windows")]
@@ -601,6 +605,11 @@ async fn run_terminal_tool(
         })?;
 
     authorize.await.map_err(|e| e.to_string())?;
+
+    // ADR-F107: the sandbox this command runs in on Windows, read once so that
+    // its grants, its checks and its wrap all agree.
+    let windows_backend =
+        cx.update(|cx| crate::sandboxing::windows_sandbox_backend(project.read(cx), cx));
 
     let want_fs_write_all = sandboxing && sandbox_input.allow_fs_write_all == Some(true);
     let want_all_hosts = sandboxing && sandbox_input.allow_all_hosts == Some(true);
@@ -731,7 +740,15 @@ async fn run_terminal_tool(
                 .collect()
         }
         #[cfg(target_os = "windows")]
-        {
+        'grants: {
+            // ADR-F107: the Windows-native sandbox grants folders on this
+            // machine's own drives, with no WSL distribution to resolve them in.
+            if windows_backend == sandbox::WindowsSandboxBackend::Native {
+                break 'grants resolve_native_write_grants(
+                    write_paths,
+                    sandbox::resolve_native_grant,
+                )?;
+            }
             // ADR-F49 decision 33: a bare Linux-absolute grant (`/home/me/x`)
             // names no distribution, so it only means anything relative to the
             // one this session runs in — read from the very paths
@@ -832,6 +849,9 @@ async fn run_terminal_tool(
         // ADR-F18: the DrvFs warning is about the client's WSL filesystem and is
         // meaningless for a remote Linux project (which has no WSL layer).
         && !is_remote_linux_project
+        // ADR-F107: the Windows-native sandbox writes to Windows folders
+        // directly, without DrvFs in between.
+        && windows_backend == sandbox::WindowsSandboxBackend::Wsl
         && persistent.warn_ntfs_grants
         && sandbox::wsl_distro_registered()
     {
@@ -910,7 +930,7 @@ async fn run_terminal_tool(
             network: network_request_to_sandbox_network_access(&effective.network),
             allow_fs_write: effective.allow_fs_write_all,
             is_local: is_local_project,
-            windows_backend: sandbox::WindowsSandboxBackend::Wsl,
+            windows_backend,
         };
 
         // ADR-F18: the sandbox for a remote Linux project is built on the
@@ -969,7 +989,14 @@ async fn run_terminal_tool(
                     .spawn(async move { i18n::in_english(|| probe_wrap.can_create_sandbox()) })
                     .await
                 {
-                    Ok(()) => Some(wrap),
+                    Ok(()) => {
+                        #[cfg(target_os = "windows")]
+                        if wrap.windows_backend == sandbox::WindowsSandboxBackend::Native {
+                            ensure_native_sandbox_available(&event_stream, &input.command, cx)
+                                .await?;
+                        }
+                        Some(wrap)
+                    }
                     Err(error) => {
                         // Off Linux the probe only fails when the policy itself
                         // can't be built (e.g. a required write grant or `.git`
@@ -1294,6 +1321,85 @@ fn unresolved_grant_refusal(requested: &[PathBuf]) -> String {
          The command was not run, so that a place nobody approved isn't treated as approved. \
          Open the folders of a single WSL distribution only, then run it again. Reason: "
     )
+}
+
+/// ADR-F107: resolves the requested write grants for the Windows-native
+/// sandbox, which grants folders on this machine's own drives as they are now.
+/// A grant that can't be resolved (a path in WSL or on a network location, or
+/// one that doesn't exist) refuses the whole command, as under WSL, so that
+/// nobody is left believing it may write there. The refusal goes to the model,
+/// in English.
+#[cfg(any(target_os = "windows", test))]
+fn resolve_native_write_grants(
+    write_paths: Vec<PathBuf>,
+    resolve: impl Fn(&Path) -> Result<PathBuf, sandbox::SandboxError>,
+) -> Result<Vec<settings::GrantedWritePath>, String> {
+    let mut resolved_paths = Vec::with_capacity(write_paths.len());
+    let mut refused = Vec::new();
+    for requested in write_paths {
+        match i18n::in_english(|| resolve(&requested).map_err(|error| error.to_string())) {
+            // Native NTFS, without DrvFs in between.
+            Ok(canonical) => resolved_paths.push(settings::GrantedWritePath::resolved_on_fs(
+                requested, canonical, false,
+            )),
+            Err(error) => {
+                log::warn!(
+                    "could not resolve sandbox write path {} for the Windows sandbox: {error}",
+                    requested.display()
+                );
+                refused.push(error);
+            }
+        }
+    }
+    if !refused.is_empty() {
+        return Err(format!(
+            "The command was not run, because its sandbox write grants couldn't be resolved.\n\
+             {}\n\
+             Ask for existing folders on a local drive, then run it again.",
+            refused.join("\n")
+        ));
+    }
+    Ok(resolved_paths)
+}
+
+/// ADR-F107: before a command is handed to the Windows-native sandbox, checks
+/// that this Windows can create it. When it can't, the user is asked to fix
+/// that and retry, or to cancel; the command never runs in another sandbox or
+/// outside one instead.
+#[cfg(target_os = "windows")]
+async fn ensure_native_sandbox_available(
+    event_stream: &ToolCallEventStream,
+    command: &str,
+    cx: &mut AsyncApp,
+) -> Result<(), String> {
+    let mut retries = 0usize;
+    loop {
+        let error = match cx
+            .background_executor()
+            .spawn(async {
+                i18n::in_english(|| {
+                    sandbox::Sandbox::can_create_native()
+                        .map_err(acp_thread::SandboxCreationError::from)
+                })
+            })
+            .await
+        {
+            Ok(()) => return Ok(()),
+            Err(error) => error,
+        };
+        log::warn!("The Windows sandbox is unavailable for an agent terminal command: {error:?}");
+        if !matches!(
+            error,
+            acp_thread::SandboxCreationError::NativeUnavailable { .. }
+        ) {
+            return Err(format!(
+                "Cannot create a sandbox for this command: {}",
+                error.user_facing_message()
+            ));
+        }
+        retry_or_cancel_after_sandbox_failure(event_stream, command, &error, retries, cx).await?;
+        retries += 1;
+    }
 }
 
 /// ADR-F49 decision 33: every path a sandboxed command carries into WSL, which
@@ -4388,6 +4494,84 @@ mod tests {
         );
     }
 
+    /// ADR-F107: an unavailable Windows-native sandbox gets the same retry card
+    /// as an unavailable WSL, with its own docs section.
+    #[test]
+    fn test_an_unavailable_windows_native_sandbox_offers_the_retry_card() {
+        use acp_thread::SandboxCreationError;
+
+        let error = wsl_sandbox_unavailable(&anyhow::Error::new(
+            sandbox::SandboxError::NativeUnavailable(i18n::Bilingual::new(|| {
+                "Windows is too old".to_string()
+            })),
+        ))
+        .expect("an environment problem the user can fix");
+        assert_eq!(
+            error,
+            SandboxCreationError::NativeUnavailable {
+                english: "Windows is too old".to_string(),
+                display: "Windows is too old".to_string(),
+            }
+        );
+        assert_eq!(error.docs_section(), "windows-native");
+    }
+
+    /// ADR-F107: grants for the Windows-native sandbox are stored as the
+    /// folder they resolve to, never as a Windows-drive (DrvFs) grant, and one
+    /// that can't be resolved refuses the command in English.
+    #[test]
+    fn test_windows_native_grants_resolve_or_refuse_the_command() {
+        let resolved = resolve_native_write_grants(
+            vec![
+                PathBuf::from(r"C:\work\out"),
+                PathBuf::from(r"c:\WORK\logs"),
+            ],
+            |path| Ok(PathBuf::from(path.to_string_lossy().to_uppercase())),
+        )
+        .expect("both resolve");
+        assert_eq!(
+            resolved,
+            vec![
+                settings::GrantedWritePath::resolved_on_fs(
+                    PathBuf::from(r"C:\work\out"),
+                    PathBuf::from(r"C:\WORK\OUT"),
+                    false,
+                ),
+                settings::GrantedWritePath::resolved_on_fs(
+                    PathBuf::from(r"c:\WORK\logs"),
+                    PathBuf::from(r"C:\WORK\LOGS"),
+                    false,
+                ),
+            ]
+        );
+        assert!(resolved.iter().all(|granted| !granted.on_windows_fs));
+
+        let refusal = resolve_native_write_grants(
+            vec![
+                PathBuf::from(r"C:\work\out"),
+                PathBuf::from(r"\\wsl.localhost\Ubuntu\home\me"),
+            ],
+            |path| {
+                if path.to_string_lossy().starts_with(r"\\wsl.localhost") {
+                    Err(sandbox::SandboxError::InvalidRequest(
+                        "is in WSL or on a network location".to_string(),
+                    ))
+                } else {
+                    Ok(path.to_path_buf())
+                }
+            },
+        )
+        .expect_err("a grant in WSL refuses the command");
+        assert!(
+            refusal.starts_with("The command was not run, because its sandbox write grants"),
+            "{refusal}"
+        );
+        assert!(
+            refusal.contains("is in WSL or on a network location"),
+            "{refusal}"
+        );
+    }
+
     #[test]
     fn test_sandbox_flags_default_to_none_when_absent() {
         // The model is expected to omit the sandbox fields entirely on most
@@ -4726,6 +4910,96 @@ mod tests {
         let grants = std::rc::Rc::new(std::cell::RefCell::new(grants));
         let (event_stream, receiver) = crate::ToolCallEventStream::test_with_grants(grants);
         (tool, event_stream, receiver, environment)
+    }
+
+    /// ADR-F107: the user's `windows_sandbox` setting decides the sandbox a
+    /// command is handed to: WSL by default, exactly as before, and the
+    /// Windows sandbox once the user settings file says `native`.
+    #[cfg(target_os = "windows")]
+    #[gpui::test]
+    async fn test_the_windows_sandbox_setting_picks_the_sandbox_a_command_runs_in(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use feature_flags::FeatureFlagAppExt as _;
+        use gpui::UpdateGlobal as _;
+        use settings::SettingsStore;
+
+        crate::tests::init_test(cx);
+        cx.update(|cx| cx.update_flags(true, vec!["sandboxing".to_string()]));
+        // The Windows sandbox checks that its launcher exists before it hands
+        // a command over; the fake terminal never starts it.
+        sandbox::set_windows_sandbox_launcher_path(
+            std::env::current_exe().expect("the test's own executable"),
+        );
+        if let Err(error) = sandbox::Sandbox::can_create_native() {
+            eprintln!("skipped: this Windows can't create the Windows sandbox ({error})");
+            return;
+        }
+
+        // A real folder, outside `AppData` (hidden from the Windows sandbox),
+        // because the Windows sandbox resolves the project's folders on disk.
+        let test_directory = std::env::current_exe()
+            .ok()
+            .and_then(|exe| Some(exe.parent()?.to_path_buf()))
+            .expect("the test's own folder");
+        let root = tempfile::tempdir_in(&test_directory).expect("a project folder");
+        let root_path = dunce::canonicalize(root.path()).expect("the project folder resolves");
+        let fs = fs::FakeFs::new(cx.executor());
+        fs.insert_tree(&root_path, serde_json::json!({})).await;
+        let project = project::Project::test(fs, [root_path.as_path()], cx).await;
+        let environment = std::rc::Rc::new(cx.update(|cx| {
+            crate::tests::FakeThreadEnvironment::default().with_terminal(
+                crate::tests::FakeTerminalHandle::new_with_immediate_exit(cx, 0),
+            )
+        }));
+        #[allow(clippy::arc_with_non_send_sync)]
+        let tool = std::sync::Arc::new(SandboxedTerminalTool::new(project, environment.clone()));
+
+        for (user_settings, expected) in [
+            ("{}", sandbox::WindowsSandboxBackend::Wsl),
+            (
+                r#"{ "agent": { "sandbox_permissions": { "windows_sandbox": "native" } } }"#,
+                sandbox::WindowsSandboxBackend::Native,
+            ),
+        ] {
+            cx.update(|cx| {
+                SettingsStore::update_global(cx, |store, cx| {
+                    store
+                        .set_user_settings(user_settings, cx)
+                        .result()
+                        .expect("valid user settings");
+                });
+                let mut settings = agent_settings::AgentSettings::get_global(cx).clone();
+                settings.tool_permissions.default = settings::ToolPermissionMode::Allow;
+                settings.tool_permissions.tools.remove(TerminalTool::NAME);
+                // Under WSL a project on a Windows drive asks first, once.
+                settings.sandbox_permissions.warn_ntfs_grants = false;
+                agent_settings::AgentSettings::override_global(settings, cx);
+            });
+            let (event_stream, _receiver) = crate::ToolCallEventStream::test();
+            let input: SandboxedTerminalToolInput = serde_json::from_value(serde_json::json!({
+                "command": "echo hi",
+                "cd": root_path.file_name().expect("a folder name").to_string_lossy(),
+            }))
+            .expect("input deserializes");
+            // Up to the terminal being created; the tool then keeps watching
+            // the command for stalls, which never ends under the test clock.
+            let task = cx.update(|cx| {
+                tool.clone()
+                    .run(crate::ToolInput::resolved(input), event_stream, cx)
+            });
+            cx.run_until_parked();
+            drop(task);
+
+            let wrap = environment
+                .sandbox_wraps()
+                .pop()
+                .flatten()
+                .expect("the command was sandboxed");
+            assert_eq!(wrap.windows_backend, expected, "{user_settings}");
+            assert_eq!(wrap.writable_paths, vec![root_path.clone()]);
+            assert!(!wrap.allow_fs_write);
+        }
     }
 
     #[cfg(target_os = "windows")]

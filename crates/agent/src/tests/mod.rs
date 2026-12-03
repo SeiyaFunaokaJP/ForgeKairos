@@ -252,6 +252,7 @@ pub(crate) struct FakeThreadEnvironment {
     subagent_handle: Option<Rc<FakeSubagentHandle>>,
     terminal_creations: Arc<AtomicUsize>,
     terminal_output_limits: std::cell::RefCell<Vec<Option<u64>>>,
+    sandbox_wraps: std::cell::RefCell<Vec<Option<acp_thread::SandboxWrap>>>,
     subagent_models: std::cell::RefCell<Vec<Option<AgentModelId>>>,
 }
 
@@ -278,6 +279,12 @@ impl FakeThreadEnvironment {
         self.terminal_output_limits.borrow().clone()
     }
 
+    /// The sandbox each terminal was asked to run its command in.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    pub(crate) fn sandbox_wraps(&self) -> Vec<Option<acp_thread::SandboxWrap>> {
+        self.sandbox_wraps.borrow().clone()
+    }
+
     fn subagent_models(&self) -> Vec<Option<AgentModelId>> {
         self.subagent_models.borrow().clone()
     }
@@ -290,10 +297,11 @@ impl crate::ThreadEnvironment for FakeThreadEnvironment {
         _extra_env: Vec<(String, String)>,
         _cwd: Option<std::path::PathBuf>,
         output_byte_limit: Option<u64>,
-        _sandbox_wrap: Option<acp_thread::SandboxWrap>,
+        sandbox_wrap: Option<acp_thread::SandboxWrap>,
         _cx: &mut AsyncApp,
     ) -> Task<Result<Rc<dyn crate::TerminalHandle>>> {
         self.terminal_creations.fetch_add(1, Ordering::SeqCst);
+        self.sandbox_wraps.borrow_mut().push(sandbox_wrap);
         self.terminal_output_limits
             .borrow_mut()
             .push(output_byte_limit);
