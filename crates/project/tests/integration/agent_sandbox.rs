@@ -10,6 +10,104 @@ use project::agent_sandbox::{
     project_key_roots, readable_paths_in_data_dir,
 };
 
+/// ADR-F107: the Windows sandbox is chosen in the user's own settings file
+/// only. A settings profile, the global settings file or a layer merged over
+/// the user's file can neither switch to another sandbox nor keep the user's
+/// choice from being overruled; whatever disagrees reads as WSL.
+#[gpui::test]
+async fn the_windows_sandbox_is_chosen_in_the_users_own_settings_file_only(
+    cx: &mut gpui::TestAppContext,
+) {
+    use gpui::BorrowAppContext as _;
+    use settings::{SettingsStore, WindowsSandboxContent};
+
+    crate::init_test(cx);
+    let native = r#"{ "agent": { "sandbox_permissions": { "windows_sandbox": "native" } } }"#;
+    let choice_with =
+        |user: &str, global: Option<&str>, server: Option<&str>, profile: Option<&str>| {
+            cx.update(|cx| {
+                if cx.has_global::<settings::ActiveSettingsProfileName>() {
+                    cx.remove_global::<settings::ActiveSettingsProfileName>();
+                }
+                if let Some(name) = profile {
+                    cx.set_global(settings::ActiveSettingsProfileName(String::from(name)));
+                }
+                cx.update_global::<SettingsStore, _>(|store, cx| {
+                    store
+                        .set_global_settings(global.unwrap_or("{}"), cx)
+                        .result()
+                        .expect("valid global settings");
+                    store
+                        .set_server_settings(server.unwrap_or("{}"), cx)
+                        .expect("valid server settings");
+                    // Set last, so that the values are recomputed with the
+                    // profile above.
+                    store
+                        .set_user_settings(user, cx)
+                        .result()
+                        .expect("valid user settings");
+                });
+                project::agent_sandbox::windows_sandbox_choice(cx)
+            })
+        };
+
+    assert_eq!(
+        choice_with("{}", None, None, None),
+        WindowsSandboxContent::Wsl
+    );
+    assert_eq!(
+        choice_with(native, None, None, None),
+        WindowsSandboxContent::Native
+    );
+    assert_eq!(
+        choice_with(
+            r#"{ "agent": { "sandbox_permissions": { "windows_sandbox": "auto" } } }"#,
+            None,
+            None,
+            None
+        ),
+        WindowsSandboxContent::Auto
+    );
+
+    // Elsewhere than the user's file, the choice doesn't count.
+    assert_eq!(
+        choice_with("{}", Some(native), None, None),
+        WindowsSandboxContent::Wsl
+    );
+    assert_eq!(
+        choice_with(
+            r#"{ "profiles": { "elsewhere": { "settings": { "agent": { "sandbox_permissions": { "windows_sandbox": "native" } } } } } }"#,
+            None,
+            None,
+            Some("elsewhere"),
+        ),
+        WindowsSandboxContent::Wsl
+    );
+
+    // And where the merged settings disagree with the user's file, WSL wins.
+    assert_eq!(
+        choice_with(
+            native,
+            None,
+            Some(r#"{ "agent": { "sandbox_permissions": { "windows_sandbox": "auto" } } }"#),
+            None
+        ),
+        WindowsSandboxContent::Wsl
+    );
+    let with_a_profile = r#"{
+        "agent": { "sandbox_permissions": { "windows_sandbox": "native" } },
+        "profiles": { "back": { "settings": { "agent": { "sandbox_permissions": { "windows_sandbox": "wsl" } } } } }
+    }"#;
+    assert_eq!(
+        choice_with(with_a_profile, None, None, Some("back")),
+        WindowsSandboxContent::Wsl
+    );
+    assert_eq!(
+        choice_with(with_a_profile, None, None, None),
+        WindowsSandboxContent::Native
+    );
+}
+
 #[test]
 fn the_project_key_ignores_order_and_repeats() {
     let first = PathBuf::from("/work/a");

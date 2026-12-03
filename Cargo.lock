@@ -2915,6 +2915,7 @@ dependencies = [
  "plist",
  "rayon",
  "release_channel",
+ "sandbox",
  "serde",
  "serde_json",
  "tempfile",
@@ -5999,6 +6000,16 @@ name = "fixedbitset"
 version = "0.5.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1d674e81391d1e1ab681a28d99df07927c6d4aa5b027d7da16ba32d1d21ecd99"
+
+[[package]]
+name = "flatbuffers"
+version = "25.12.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "35f6839d7b3b98adde531effaf34f0c2badc6f4735d26fe74709d8e513a96ef3"
+dependencies = [
+ "bitflags 2.13.1",
+ "rustc_version",
+]
 
 [[package]]
 name = "flate2"
@@ -15061,7 +15072,10 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-compression",
+ "base64 0.22.1",
  "branding",
+ "dunce",
+ "flatbuffers",
  "futures 0.3.34",
  "gpui",
  "http_client",
@@ -15076,6 +15090,9 @@ dependencies = [
  "sha2 0.10.9",
  "smol",
  "tempfile",
+ "util",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
  "windows-registry 0.6.1",
 ]
 

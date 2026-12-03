@@ -23,9 +23,9 @@ use std::{
 use futures::channel::mpsc::UnboundedSender;
 #[cfg(any(target_os = "linux", test))]
 use http_proxy::PolicyDecision;
-use http_proxy::{Allowlist, DestinationPolicy, HostPattern, ProxyHandle};
-#[cfg(not(target_os = "windows"))]
-use http_proxy::{ProxyConfig, UpstreamProxy};
+use http_proxy::{
+    Allowlist, DestinationPolicy, HostPattern, ProxyConfig, ProxyHandle, UpstreamProxy,
+};
 
 pub use http_proxy::{DenyReason, ProxyEvent, RequestMethod, RequestOutcome};
 
@@ -43,6 +43,13 @@ mod macos_seatbelt;
 
 #[cfg(target_os = "windows")]
 mod windows_wsl;
+
+/// ADR-F107: the opt-in Windows-native sandbox, a Process Security Environment
+/// started through the CLI.
+#[cfg(target_os = "windows")]
+mod windows_native;
+#[cfg(target_os = "windows")]
+mod windows_psec;
 
 /// ADR-F49: the IDE channel from inside the sandbox back to Zed — its frame
 /// protocol, Zed's demultiplexer, and on Linux the bridge process itself.
@@ -99,6 +106,15 @@ pub use windows_wsl::{
     wsl_agent_runtime_data_directory, wsl_distro_for_path, wsl_machine_architecture,
     wsl_npm_package_executable, wsl_runtime_executable,
 };
+
+/// Handle a possible invocation of the CLI as the launcher of the
+/// Windows-native sandbox, which starts the command in a Process Security
+/// Environment. Does not return if it matches. Call it first thing in `main`.
+#[cfg(target_os = "windows")]
+#[doc(hidden)]
+pub use windows_psec::run_launcher_if_invoked as run_windows_sandbox_launcher_if_invoked;
+#[cfg(target_os = "windows")]
+pub use windows_psec::set_launcher_path as set_windows_sandbox_launcher_path;
 
 #[cfg(target_os = "windows")]
 pub(crate) const WSL_SANDBOX_UNAVAILABLE_PREFIX: &str =
@@ -816,9 +832,14 @@ const PROTECTS_NOT_YET_EXISTING_PATHS: bool = cfg!(target_os = "macos");
 /// ([`protected_paths::absent_worktree_git_directories`]): the caller's own
 /// entry for it cannot be captured before it exists, and every route to this
 /// function would otherwise have to remember not to drop it.
+///
+/// On Windows a built-in entry that `backend` cannot reach is left out (see
+/// [`builtin_entry_is_reachable`]); `backend` is ignored elsewhere.
 fn add_builtin_protected_paths(
     requested: Vec<HostFilesystemLocation>,
     writable_paths: &[HostFilesystemLocation],
+    #[cfg_attr(not(target_os = "windows"), expect(unused_variables))]
+    backend: WindowsSandboxBackend,
 ) -> Result<ProtectedSetup, SandboxError> {
     let Some(home) = protected_paths::home_dir_from_environment() else {
         return Err(SandboxError::Other(
@@ -840,6 +861,8 @@ fn add_builtin_protected_paths(
             builtin_paths.push(git_directory);
         }
     }
+    #[cfg(target_os = "windows")]
+    let builtin_paths = reachable_builtin_protected_paths(builtin_paths, backend);
     let requested_count = requested.len();
     let setup = merge_protected_paths(requested, writable_paths, builtin_paths)?;
 
@@ -851,6 +874,47 @@ fn add_builtin_protected_paths(
         setup.missing.len()
     );
     Ok(setup)
+}
+
+/// `builtin_paths` without the entries `backend` cannot reach (see
+/// [`builtin_entry_is_reachable`]).
+#[cfg(target_os = "windows")]
+fn reachable_builtin_protected_paths(
+    builtin_paths: Vec<PathBuf>,
+    backend: WindowsSandboxBackend,
+) -> Vec<PathBuf> {
+    builtin_paths
+        .into_iter()
+        .filter(|path| {
+            let reachable = builtin_entry_is_reachable(path, backend);
+            if !reachable {
+                log::info!(
+                    "[sandbox] not protecting {} ({backend:?} sandbox commands can't reach it)",
+                    path.display()
+                );
+            }
+            reachable
+        })
+        .collect()
+}
+
+/// Whether a command in `backend` could reach the built-in entry `path` at
+/// all, so that it has to be protected.
+///
+/// A known folder Windows keeps on a network share (folder redirection) puts
+/// entries such as `\\server\share\Documents\PowerShell` into the built-in set.
+/// Neither backend can protect such a path, and failing every command over it
+/// would make the sandbox unusable for that account. Neither backend lets a
+/// command reach it either: the Windows sandbox reads and writes fixed drives
+/// only, and WSL sees Windows files only through the drive mounts. Only
+/// built-in entries are left out this way; a path the caller asked to protect
+/// that cannot be protected still refuses the command.
+#[cfg(target_os = "windows")]
+fn builtin_entry_is_reachable(path: &Path, backend: WindowsSandboxBackend) -> bool {
+    match backend {
+        WindowsSandboxBackend::Native => windows_native::is_on_fixed_drive(path),
+        WindowsSandboxBackend::Wsl => windows_wsl::can_map_protected_path(path),
+    }
 }
 
 /// The protected set for one command: what exists and can be enforced object by
@@ -1319,6 +1383,84 @@ mod builtin_protected_paths_tests {
         assert_eq!(setup.missing, expected_missing);
     }
 
+    /// N1: a Documents folder redirected to a network share puts its PowerShell
+    /// folders into the built-in set as UNC paths. Neither backend can capture
+    /// or map one, so before they were left out every command failed. They are
+    /// left out for both backends now, while the home's own entries stay; a
+    /// caller that names such a path itself still cannot have it protected.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn the_powershell_profiles_of_a_documents_folder_on_a_network_share_are_left_out() {
+        let home = Path::new(r"C:\Users\me");
+        let documents = Path::new(r"\\server\share\me\Documents");
+        let moved = protected_paths::powershell_profile_directories(Some(documents));
+        let builtin = protected_paths::local_builtin_protected_paths(home, &moved);
+        for path in &moved {
+            assert!(builtin.contains(path), "{} is not built in", path.display());
+            assert!(
+                HostFilesystemLocation::capture(path).is_err(),
+                "{} can be captured",
+                path.display()
+            );
+            assert!(
+                !windows_wsl::can_map_protected_path(path),
+                "{} can be mapped into WSL",
+                path.display()
+            );
+        }
+
+        for backend in [WindowsSandboxBackend::Wsl, WindowsSandboxBackend::Native] {
+            let reachable = reachable_builtin_protected_paths(builtin.clone(), backend);
+            for path in &moved {
+                assert!(
+                    !reachable.contains(path),
+                    "{backend:?} keeps {}",
+                    path.display()
+                );
+            }
+            for path in [
+                home.join(r"Documents\PowerShell"),
+                home.join(r"Documents\WindowsPowerShell"),
+                home.join(".ssh"),
+            ] {
+                assert!(
+                    reachable.contains(&path),
+                    "{backend:?} drops {}",
+                    path.display()
+                );
+            }
+            assert_eq!(
+                reachable.len(),
+                builtin.len() - moved.len(),
+                "{backend:?} drops more than the network share"
+            );
+            merge_protected_paths(Vec::new(), &[], reachable)
+                .unwrap_or_else(|error| panic!("{backend:?} fails the command: {error}"));
+        }
+    }
+
+    /// N1: the Windows sandbox reads fixed drives only, so it also leaves out a
+    /// built-in entry on any other drive; WSL maps every drive letter.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn only_the_windows_sandbox_leaves_out_entries_off_a_fixed_drive() {
+        let Some(letter) = (b'A'..=b'Z').find(|letter| !windows_psec::is_fixed_drive(*letter))
+        else {
+            return;
+        };
+        let elsewhere = PathBuf::from(format!(r"{}:\Documents\PowerShell", char::from(letter)));
+        let on_fixed = PathBuf::from(r"C:\Users\me\.ssh");
+        let paths = vec![elsewhere, on_fixed.clone()];
+        assert_eq!(
+            reachable_builtin_protected_paths(paths.clone(), WindowsSandboxBackend::Native),
+            [on_fixed]
+        );
+        assert_eq!(
+            reachable_builtin_protected_paths(paths.clone(), WindowsSandboxBackend::Wsl),
+            paths
+        );
+    }
+
     #[test]
     fn an_entry_the_caller_already_named_is_not_added_twice() {
         let (_home, ssh, _bashrc, _missing) = fake_home();
@@ -1756,6 +1898,9 @@ pub enum SandboxError {
     /// Windows sandboxing through WSL is unavailable. The explanation of what to
     /// fix, for the user and, in English, for the agent.
     WslUnavailable(i18n::Bilingual),
+    /// The Windows-native sandbox is unavailable on this host. The explanation
+    /// of what to fix, for the user and, in English, for the agent.
+    NativeUnavailable(i18n::Bilingual),
     /// The requested sandbox policy is not supported on this platform.
     UnsupportedPolicy(String),
     /// The sandbox request is invalid (e.g. a malformed allowed-domain).
@@ -1791,6 +1936,7 @@ impl fmt::Display for SandboxError {
                 "failed to resolve sandbox bridge executable: {message}"
             ),
             SandboxError::WslUnavailable(message) => write!(formatter, "{message}"),
+            SandboxError::NativeUnavailable(message) => write!(formatter, "{message}"),
             SandboxError::UnsupportedPolicy(message) => write!(formatter, "{message}"),
             SandboxError::InvalidRequest(message) => write!(formatter, "{message}"),
             SandboxError::Io(message) => write!(formatter, "{message}"),
@@ -1800,6 +1946,293 @@ impl fmt::Display for SandboxError {
 }
 
 impl std::error::Error for SandboxError {}
+
+/// Which sandbox runs a local command on Windows. Defined on every platform so
+/// that callers can carry the choice without `cfg`; elsewhere it is ignored.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
+pub enum WindowsSandboxBackend {
+    /// Bubblewrap inside WSL (ADR-F46).
+    #[default]
+    Wsl,
+    /// The Windows-native sandbox, started through the CLI launcher.
+    Native,
+}
+
+/// The prefix the Windows-native sandbox launcher writes before each of its
+/// own failures, so they can be told apart from the command's output.
+pub const WINDOWS_NATIVE_SANDBOX_FAILURE_MARKER: &str = "zed-windows-sandbox: ";
+
+/// The variables of the host environment a command in the Windows-native
+/// sandbox still receives. Every other variable of the editor's own
+/// environment is withheld. The proxy variables are not among them: the
+/// sandbox reads a corporate upstream proxy from the editor's environment
+/// itself, and a command sees only its own proxy (M1).
+pub const WINDOWS_HOST_ENVIRONMENT_INSIDE_SANDBOX: &[&str] = &[
+    "SystemRoot",
+    "windir",
+    "SystemDrive",
+    "ComSpec",
+    "PATHEXT",
+    "PATH",
+    "OS",
+    "PROCESSOR_ARCHITECTURE",
+    "PROCESSOR_IDENTIFIER",
+    "PROCESSOR_LEVEL",
+    "PROCESSOR_REVISION",
+    "NUMBER_OF_PROCESSORS",
+    "ProgramData",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "ProgramW6432",
+    "CommonProgramFiles",
+    "CommonProgramFiles(x86)",
+    "CommonProgramW6432",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "USERNAME",
+    "USERDOMAIN",
+    "COMPUTERNAME",
+    "PUBLIC",
+    "ALLUSERSPROFILE",
+    "APPDATA",
+    "PSModulePath",
+];
+
+/// M1: the proxy variables, which a command in the Windows-native sandbox gets
+/// only from the sandbox, and only when its network goes through the proxy.
+#[cfg(target_os = "windows")]
+const PROXY_VARIABLES: &[&str] = &["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY"];
+
+#[cfg(target_os = "windows")]
+impl Sandbox {
+    /// Create a Windows-native sandbox for `policy` (ADR-F107). Commands it
+    /// wraps run through the CLI launcher in a Process Security Environment:
+    /// writes are confined to the writable folders, the protected paths stay
+    /// read-only, credential stores and `AppData` are hidden, and the network
+    /// goes through this sandbox's proxy. The command's environment is
+    /// [`CommandAndArgs::env`] alone.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SandboxError::UnsupportedPolicy`] for a policy the
+    /// Windows-native sandbox cannot enforce (protected file names, paths
+    /// disallowing or allowing reads, paths shown read-only, Unix socket and TCP
+    /// port grants), and [`SandboxError::InvalidRequest`] for a writable path
+    /// that is not a folder on a local drive, now leads somewhere other than
+    /// where it was approved, or overlaps a protected path.
+    pub fn new_native(policy: SandboxPolicy) -> Result<Self, SandboxError> {
+        let (protected_file_names, paths_disallowing_reads, paths_allowing_reads) = match &policy.fs
+        {
+            SandboxFsPolicy::Unrestricted {
+                protected_file_names,
+                paths_disallowing_reads,
+                paths_allowing_reads,
+                ..
+            }
+            | SandboxFsPolicy::Restricted {
+                protected_file_names,
+                paths_disallowing_reads,
+                paths_allowing_reads,
+                ..
+            } => (
+                protected_file_names,
+                paths_disallowing_reads,
+                paths_allowing_reads,
+            ),
+        };
+        if !protected_file_names.is_empty() {
+            return Err(SandboxError::UnsupportedPolicy(
+                "protected file names are not yet supported by this platform's sandbox".to_string(),
+            ));
+        }
+        if !paths_disallowing_reads.is_empty() || !paths_allowing_reads.is_empty() {
+            return Err(SandboxError::UnsupportedPolicy(
+                "paths disallowing reads are not yet supported by this platform's sandbox"
+                    .to_string(),
+            ));
+        }
+        if !policy.allowed_unix_sockets.is_empty() {
+            return Err(SandboxError::UnsupportedPolicy(
+                "Unix socket grants are not yet supported by this platform's sandbox".to_string(),
+            ));
+        }
+        if let SandboxNetPolicy::Restricted {
+            allowed_tcp_ports, ..
+        } = &policy.network
+            && !allowed_tcp_ports.is_empty()
+        {
+            return Err(SandboxError::UnsupportedPolicy(
+                "TCP port grants are not yet supported by this platform's sandbox".to_string(),
+            ));
+        }
+        let Some(home) = protected_paths::home_dir_from_environment() else {
+            return Err(SandboxError::Other(
+                i18n::t!(
+                    "The home directory could not be determined, so the paths that must not be read \
+                     (credentials, agent settings) cannot be settled. Stopping without building the sandbox."
+                )
+                .to_string(),
+            ));
+        };
+        windows_native::sweep_stale_environment_files();
+
+        let (fs, native_fs) = match policy.fs {
+            SandboxFsPolicy::Unrestricted {
+                protected_paths, ..
+            } => {
+                let protected = add_builtin_protected_paths(
+                    protected_paths,
+                    &[],
+                    WindowsSandboxBackend::Native,
+                )?;
+                let native_fs = windows_native::native_fs_input(
+                    true,
+                    &[],
+                    &protected.paths,
+                    &protected.missing,
+                    &home,
+                )?;
+                let fs = FsSetup {
+                    allow_fs_write: true,
+                    writable_paths: Vec::new(),
+                    protected_paths: protected.paths,
+                    missing_protected_paths: protected.missing,
+                    readable_paths: Vec::new(),
+                };
+                (fs, native_fs)
+            }
+            SandboxFsPolicy::Restricted {
+                writable_paths,
+                protected_paths,
+                readable_paths,
+                ..
+            } => {
+                if !readable_paths.is_empty() {
+                    return Err(SandboxError::UnsupportedPolicy(
+                        "paths shown read-only are only supported by the WSL sandbox".to_string(),
+                    ));
+                }
+                let writable_paths = writable_paths
+                    .iter()
+                    .map(windows_native::native_writable_location)
+                    .collect::<Result<Vec<_>, _>>()?;
+                validate_writable_paths_do_not_overlap_protected_paths(
+                    &writable_paths,
+                    &protected_paths,
+                )?;
+                let protected = add_builtin_protected_paths(
+                    protected_paths,
+                    &writable_paths,
+                    WindowsSandboxBackend::Native,
+                )?;
+                let native_fs = windows_native::native_fs_input(
+                    false,
+                    &writable_paths,
+                    &protected.paths,
+                    &protected.missing,
+                    &home,
+                )?;
+                let fs = FsSetup {
+                    allow_fs_write: false,
+                    writable_paths,
+                    protected_paths: protected.paths,
+                    missing_protected_paths: protected.missing,
+                    readable_paths: Vec::new(),
+                };
+                (fs, native_fs)
+            }
+        };
+
+        // M2: as on macOS and Linux, under a published ceiling an unrestricted
+        // grant is proxied, so that the ceiling still decides. The proxy runs on
+        // this computer, so such a grant reaches public addresses only, as in
+        // the WSL sandbox.
+        let public_addresses_only =
+            matches!(policy.network, SandboxNetPolicy::Unrestricted) && network_ceiling_published();
+        let network = match policy.network {
+            SandboxNetPolicy::Unrestricted if public_addresses_only => NetSetup::Restricted {
+                allowlist: Allowlist::any(),
+            },
+            SandboxNetPolicy::Unrestricted => NetSetup::Unrestricted,
+            SandboxNetPolicy::Blocked => NetSetup::Blocked,
+            SandboxNetPolicy::Restricted {
+                allowed_domains,
+                allowed_tcp_ports,
+                allow_system_network_services,
+            } => resolve_restricted_network(
+                &allowed_domains,
+                &allowed_tcp_ports,
+                allow_system_network_services,
+            )?,
+        };
+
+        Ok(Self {
+            fs,
+            network,
+            proxy: None,
+            network_events: None,
+            editor_network_allowlist: None,
+            interactive_session: None,
+            ide_forward: None,
+            wsl_linux_environment: false,
+            sandbox_session_id: None,
+            backend: WindowsBackendState::Native(Box::new(NativeState {
+                fs: native_fs,
+                public_addresses_only,
+                environment_files: Vec::new(),
+            })),
+        })
+    }
+
+    /// Check whether the Windows-native sandbox can be created on this host:
+    /// whether this Windows build supports it, including hiding paths from
+    /// reads, and whether the CLI that launches its commands is there.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SandboxError::NativeUnavailable`] with the fix when it cannot.
+    pub fn can_create_native() -> Result<(), SandboxError> {
+        windows_native::check_available()
+    }
+
+    /// Which backend this sandbox wraps commands with.
+    pub fn backend(&self) -> WindowsSandboxBackend {
+        match self.backend {
+            WindowsBackendState::Wsl => WindowsSandboxBackend::Wsl,
+            WindowsBackendState::Native(_) => WindowsSandboxBackend::Native,
+        }
+    }
+}
+
+/// Resolve a requested write grant to the local-drive folder the
+/// Windows-native sandbox would grant.
+///
+/// # Errors
+///
+/// Returns [`SandboxError::InvalidRequest`] for a path in WSL or on a network
+/// location, and [`SandboxError::Io`] for a path that does not exist.
+#[cfg(target_os = "windows")]
+pub fn resolve_native_grant(path: &Path) -> Result<PathBuf, SandboxError> {
+    windows_native::resolve_native_grant(path)
+}
+
+/// Which sandbox a [`Sandbox`] wraps commands with on Windows.
+#[cfg(target_os = "windows")]
+enum WindowsBackendState {
+    Wsl,
+    Native(Box<NativeState>),
+}
+
+#[cfg(target_os = "windows")]
+struct NativeState {
+    fs: windows_native::PsecFsInput,
+    /// See [`windows_native::PublicAddressesOnly`].
+    public_addresses_only: bool,
+    /// The environment of each wrapped command, until its launcher has read it
+    /// (and deleted it). Whatever is left is deleted with these.
+    environment_files: Vec<windows_native::EnvironmentFile>,
+}
 
 /// Resolved filesystem setup derived from [`SandboxFsPolicy`].
 struct FsSetup {
@@ -1864,10 +2297,9 @@ pub struct Sandbox {
     /// In-process network proxy for the restricted-network case, spawned on the
     /// first `wrap`. Dropped on a background thread (the join blocks).
     proxy: Option<ProxyHandle>,
-    /// Where proxy events are forwarded, in addition to being logged. Windows
-    /// never reads it: the WSL helper runs the proxy inside WSL, and its events
-    /// do not come back to this process.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
+    /// Where proxy events are forwarded, in addition to being logged. The WSL
+    /// sandbox never reads it: the WSL helper runs the proxy inside WSL, and
+    /// its events do not come back to this process.
     network_events: Option<UnboundedSender<ProxyEvent>>,
     /// Linux only: the host endpoint that hands the in-sandbox validator the
     /// captured `O_PATH` fds over a unix socket. Runs entirely in-process (a
@@ -1896,6 +2328,9 @@ pub struct Sandbox {
     /// See [`Sandbox::set_sandbox_session_id`].
     #[cfg(target_os = "windows")]
     sandbox_session_id: Option<String>,
+    /// See [`Sandbox::backend`].
+    #[cfg(target_os = "windows")]
+    backend: WindowsBackendState,
 }
 
 impl Sandbox {
@@ -1990,7 +2425,8 @@ impl Sandbox {
                 // keys or let the command rewrite this fork's own settings —
                 // same rule the SSH-remote helper applies under
                 // `--allow-fs-write` (ADR-F18).
-                let protected = add_builtin_protected_paths(protected_paths, &[])?;
+                let protected =
+                    add_builtin_protected_paths(protected_paths, &[], WindowsSandboxBackend::Wsl)?;
                 FsSetup {
                     allow_fs_write: true,
                     writable_paths: Vec::new(),
@@ -2015,7 +2451,11 @@ impl Sandbox {
                     &writable_paths,
                     &protected_paths,
                 )?;
-                let protected = add_builtin_protected_paths(protected_paths, &writable_paths)?;
+                let protected = add_builtin_protected_paths(
+                    protected_paths,
+                    &writable_paths,
+                    WindowsSandboxBackend::Wsl,
+                )?;
                 check_readable_paths(&readable_paths)?;
                 FsSetup {
                     allow_fs_write: false,
@@ -2068,6 +2508,8 @@ impl Sandbox {
             wsl_linux_environment: false,
             #[cfg(target_os = "windows")]
             sandbox_session_id: None,
+            #[cfg(target_os = "windows")]
+            backend: WindowsBackendState::Wsl,
         })
     }
 
@@ -2223,7 +2665,10 @@ impl Sandbox {
         }
         #[cfg(target_os = "windows")]
         {
-            self.wrap_windows(command).await
+            match self.backend {
+                WindowsBackendState::Wsl => self.wrap_windows(command).await,
+                WindowsBackendState::Native(_) => self.wrap_windows_native(command),
+            }
         }
         #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
         {
@@ -2246,9 +2691,14 @@ impl Sandbox {
         if let Some(cwd) = &wrapped.cwd {
             process.current_dir(cwd);
         }
-        process
+        let output = process
             .output()
-            .map_err(|error| SandboxError::Io(error.to_string()))
+            .map_err(|error| SandboxError::Io(error.to_string()));
+        #[cfg(target_os = "windows")]
+        if let WindowsBackendState::Native(native) = &mut self.backend {
+            native.environment_files.clear();
+        }
+        output
     }
 
     /// Drop this sandbox on the *current* thread, tearing down the network proxy
@@ -2270,30 +2720,51 @@ impl Sandbox {
     /// Spawn the restricted-network proxy if it isn't running yet, point the
     /// command env at it, and return its `(port, host socket path)`. Returns
     /// `None` for non-restricted network policies.
-    #[cfg(not(target_os = "windows"))]
     fn ensure_restricted_proxy(
         &mut self,
         env: &mut HashMap<String, String>,
     ) -> Result<Option<(u16, Option<PathBuf>)>, SandboxError> {
-        let NetSetup::Restricted { allowlist, .. } = &self.network else {
+        if !matches!(self.network, NetSetup::Restricted { .. }) {
             return Ok(None);
-        };
+        }
 
         if self.proxy.is_none() {
-            let upstream = upstream_proxy_from_env(env);
+            self.spawn_proxy(upstream_proxy_from_env(env), None)?;
+        }
+
+        let proxy = self
+            .proxy
+            .as_ref()
+            .expect("proxy was just ensured to be present");
+        let port = proxy.port();
+        apply_proxy_env(env, port);
+        Ok(Some((port, proxy.socket_path().map(PathBuf::from))))
+    }
+
+    /// Start the restricted-network proxy, chained through `upstream`, with
+    /// `policy` in place of the allowlist's own decision when one is given.
+    fn spawn_proxy(
+        &mut self,
+        upstream: Option<UpstreamProxy>,
+        policy: Option<Arc<dyn DestinationPolicy>>,
+    ) -> Result<(), SandboxError> {
+        let NetSetup::Restricted { allowlist, .. } = &self.network else {
+            return Ok(());
+        };
+        {
             let (events_tx, events_rx) = futures::channel::mpsc::unbounded();
             let config = ProxyConfig {
                 allowlist: allowlist.clone(),
                 upstream,
                 events: events_tx,
-                policy: None,
+                policy,
                 // The command's own allowlist is the inner box; the editor-wide
                 // egress allowlist, when the app published one, is the ceiling
                 // around it. For an unrestricted grant the inner box is
                 // `Allowlist::any()`, so the ceiling is all that remains. Read
                 // per proxy so a policy published (or withdrawn) after this
                 // process started still applies.
-                outer_policy: network_ceiling(),
+                outer_policy: self.proxy_ceiling(),
             };
             #[cfg(target_os = "linux")]
             let handle = ProxyHandle::spawn_unix_temp(config);
@@ -2305,14 +2776,19 @@ impl Sandbox {
             spawn_proxy_event_logger(events_rx, self.network_events.clone());
             self.proxy = Some(handle);
         }
+        Ok(())
+    }
 
-        let proxy = self
-            .proxy
-            .as_ref()
-            .expect("proxy was just ensured to be present");
-        let port = proxy.port();
-        apply_proxy_env(env, port);
-        Ok(Some((port, proxy.socket_path().map(PathBuf::from))))
+    /// The ceiling of a proxy this sandbox spawns: the editor-wide one, and in
+    /// the Windows-native sandbox also this computer's own addresses and names
+    /// (see [`windows_native::ThisComputerRefused`]).
+    fn proxy_ceiling(&self) -> Option<Arc<dyn DestinationPolicy>> {
+        let ceiling = network_ceiling();
+        #[cfg(target_os = "windows")]
+        if matches!(self.backend, WindowsBackendState::Native(_)) {
+            return Some(Arc::new(windows_native::ThisComputerRefused { ceiling }));
+        }
+        ceiling
     }
 
     /// Return the protected paths for the enforcement layer. Even with broad
@@ -2619,6 +3095,82 @@ impl Sandbox {
             program,
             args,
             env: HashMap::from([("WSLENV".to_string(), String::new())]),
+            cwd: command.cwd.clone(),
+        })
+    }
+
+    /// ADR-F107: the command runs through the CLI launcher, which creates a
+    /// Process Security Environment for it. Its whole environment is
+    /// `command.env`, handed over in a file only the launcher reads; the
+    /// launcher itself is given none of it.
+    #[cfg(target_os = "windows")]
+    fn wrap_windows_native(
+        &mut self,
+        command: &CommandAndArgs,
+    ) -> Result<WrappedCommand, SandboxError> {
+        if self.interactive_session.is_some()
+            || self.ide_forward.is_some()
+            || self.wsl_linux_environment
+            || self.sandbox_session_id.is_some()
+        {
+            return Err(SandboxError::UnsupportedPolicy(
+                "interactive sessions, IDE channels, WSL environments and sandbox sessions are \
+                 only supported by the WSL sandbox"
+                    .to_string(),
+            ));
+        }
+        windows_native::check_available()?;
+
+        // M1: the command's proxy variables come from the sandbox alone, in
+        // every mode; a corporate proxy to chain through is read from the
+        // editor's own environment, never from the command's.
+        let mut env = command.env.clone();
+        env.retain(|name, _| {
+            !PROXY_VARIABLES
+                .iter()
+                .any(|proxy_variable| proxy_variable.eq_ignore_ascii_case(name))
+        });
+        if matches!(self.network, NetSetup::Restricted { .. }) && self.proxy.is_none() {
+            let public_addresses_only = matches!(
+                &self.backend,
+                WindowsBackendState::Native(native) if native.public_addresses_only
+            );
+            let policy = public_addresses_only.then(|| {
+                Arc::new(windows_native::PublicAddressesOnly) as Arc<dyn DestinationPolicy>
+            });
+            self.spawn_proxy(upstream_proxy_from_env(&host_proxy_environment()), policy)?;
+        }
+        let proxy = self.ensure_restricted_proxy(&mut env)?;
+        let network = match &self.network {
+            NetSetup::Unrestricted => windows_psec::NetworkAccess::All,
+            NetSetup::Blocked => windows_psec::NetworkAccess::None,
+            NetSetup::Restricted { .. } => proxy
+                .map_or(windows_psec::NetworkAccess::None, |(port, _)| {
+                    windows_psec::NetworkAccess::LocalhostPort(port)
+                }),
+        };
+        let WindowsBackendState::Native(native) = &mut self.backend else {
+            return Err(SandboxError::Other(
+                "this sandbox was not created for the Windows-native backend".to_string(),
+            ));
+        };
+        let paths = windows_psec::policy_paths(&native.fs);
+        windows_native::ensure_launch_folder_is_hidden(&paths.read_write, &paths.denied)?;
+        log::debug!("[sandbox] PSEC policy: {paths:?}, network {network:?}");
+        let spec = windows_psec::encode_spec(&paths, network).map_err(map_anyhow_error)?;
+        let environment_file = windows_native::EnvironmentFile::write(&spec, &env)?;
+        let (program, args) = windows_psec::wrap_invocation(
+            environment_file.token(),
+            command.program.clone(),
+            command.args.clone(),
+        )
+        .map_err(map_anyhow_error)?;
+        native.environment_files.push(environment_file);
+
+        Ok(WrappedCommand {
+            program,
+            args,
+            env: HashMap::new(),
             cwd: command.cwd.clone(),
         })
     }
@@ -4130,7 +4682,16 @@ fn linux_probe_network(network: &SandboxNetPolicy) -> linux_bubblewrap::NetworkA
     }
 }
 
-#[cfg(not(target_os = "windows"))]
+/// M1: the proxy variables of the editor's own environment, for chaining the
+/// Windows-native sandbox's proxy through a corporate one.
+#[cfg(target_os = "windows")]
+fn host_proxy_environment() -> HashMap<String, String> {
+    PROXY_VARIABLES
+        .iter()
+        .filter_map(|name| Some((name.to_string(), std::env::var(name).ok()?)))
+        .collect()
+}
+
 fn upstream_proxy_from_env(env: &HashMap<String, String>) -> Option<UpstreamProxy> {
     let url = first_nonempty_env_value(
         env,
@@ -4153,7 +4714,6 @@ fn upstream_proxy_from_env(env: &HashMap<String, String>) -> Option<UpstreamProx
     }
 }
 
-#[cfg(not(target_os = "windows"))]
 fn first_nonempty_env_value<'a>(
     env: &'a HashMap<String, String>,
     names: &[&str],
@@ -4180,7 +4740,6 @@ fn first_nonempty_env_value<'a>(
 /// matching an allowlisted host would make the client attempt a direct
 /// connection, which the sandbox blocks — surfacing as a confusing "connection
 /// refused" instead of a clean policy decision.
-#[cfg(not(target_os = "windows"))]
 fn apply_proxy_env(env: &mut HashMap<String, String>, port: u16) {
     let url = format!("http://127.0.0.1:{port}");
     for (name, value) in [
@@ -4200,7 +4759,6 @@ fn apply_proxy_env(env: &mut HashMap<String, String>, port: u16) {
 /// Drain the proxy's event channel on a background thread, logging each event
 /// and forwarding it to `forward_to` until that receiver is dropped. The thread
 /// exits when the proxy is dropped and the channel closes.
-#[cfg(not(target_os = "windows"))]
 fn spawn_proxy_event_logger(
     events: futures::channel::mpsc::UnboundedReceiver<ProxyEvent>,
     mut forward_to: Option<UnboundedSender<ProxyEvent>>,
@@ -4221,7 +4779,6 @@ fn spawn_proxy_event_logger(
     });
 }
 
-#[cfg(not(target_os = "windows"))]
 fn log_proxy_event(event: &ProxyEvent) {
     match event {
         ProxyEvent::Ready { .. } => {}

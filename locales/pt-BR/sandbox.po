@@ -149,11 +149,17 @@ msgstr "Baixe-o novamente."
 msgid "Download the agent again."
 msgstr "Baixe o agente novamente."
 
+msgid "In a development build, run `cargo build -p cli`."
+msgstr "Em uma compilação de desenvolvimento, execute `cargo build -p cli`."
+
 msgid "No WSL distro is registered. Add one with `wsl --install -d Ubuntu` or similar (any distro works, but it must run on WSL 2)."
 msgstr "Nenhuma distribuição do WSL está registrada. Adicione uma com `wsl --install -d Ubuntu` ou similar (qualquer distribuição serve, mas ela precisa rodar no WSL 2)."
 
 msgid "No default WSL distro is set. List the distros with `wsl --list --verbose` and make a WSL 2 distro the default with `wsl --set-default <name>`."
 msgstr "Nenhuma distribuição padrão do WSL está definida. Liste as distribuições com `wsl --list --verbose` e torne uma distribuição do WSL 2 a padrão com `wsl --set-default <name>`."
+
+msgid "No sandbox is available on this computer. Install WSL (`wsl --install`), or install the latest Windows 11 updates to use the Windows sandbox."
+msgstr "Nenhum sandbox está disponível neste computador. Instale o WSL (`wsl --install`) ou instale as atualizações mais recentes do Windows 11 para usar o sandbox do Windows."
 
 msgid "Reinstall Zed."
 msgstr "Reinstale o ForgeKairos."
@@ -194,6 +200,12 @@ msgstr "A distribuição do WSL `{name}` roda no WSL 1, mas o sandbox precisa do
 msgid "The WSL sandbox helper returned a canonical path that is not UTF-8 (internal error)"
 msgstr "O auxiliar do sandbox do WSL retornou um caminho canônico que não está em UTF-8 (erro interno)"
 
+msgid "The Windows sandbox can only allow writes to folders on a local drive, such as `C:\\…`. `{path}` is in WSL or on a network location. To use it, set “Sandbox on Windows” to WSL."
+msgstr "O sandbox do Windows só pode permitir gravações em pastas de uma unidade local, como `C:\\…`. `{path}` está no WSL ou em um local de rede. Para usar essa pasta, defina “Sandbox no Windows” como WSL."
+
+msgid "The Windows sandbox can't allow writes to `{path}`, because it holds files the editor uses to start sandboxed commands."
+msgstr "O sandbox do Windows não pode permitir gravações em `{path}`, porque essa pasta contém arquivos que o editor usa para iniciar comandos no sandbox."
+
 msgid "The agent executable was installed in {distro}, but it could not be verified. Try again."
 msgstr "O executável do agente foi instalado em {distro}, mas não foi possível verificá-lo. Tente novamente."
 
@@ -208,6 +220,12 @@ msgstr "O ambiente de execução do agente foi instalado em {distro}, mas não f
 
 msgid "The bundled sandbox helper `{path}` is damaged ({error}). Reinstall Zed."
 msgstr "O auxiliar do sandbox incluído `{path}` está danificado ({error}). Reinstale o ForgeKairos."
+
+msgid "The folder `{path}` can't be opened ({error})."
+msgstr "Não é possível abrir a pasta `{path}` ({error})."
+
+msgid "The folder allowed for writing, `{path}`, now points to `{actual}`, not the folder you approved. Approve it again."
+msgstr "A pasta com permissão de gravação, `{path}`, agora aponta para `{actual}`, e não para a pasta que você aprovou. Aprove-a novamente."
 
 msgid "The home directory could not be determined, so the paths shown read-only cannot be checked. Stopping without building the sandbox."
 msgstr "Não foi possível determinar o diretório pessoal, então os caminhos expostos como somente leitura não podem ser verificados. Interrompendo sem criar o sandbox."
@@ -292,6 +310,15 @@ msgstr "Após a cópia para {distro}, {file} `{name}` não corresponde ao origin
 
 msgid "The {file} `{path}` is damaged ({error}). {fix}"
 msgstr "Há um dano em {file} `{path}` ({error}). {fix}"
+
+msgid "The {product} command-line tool, which starts sandboxed commands, is missing. Reinstall {product}."
+msgstr "A ferramenta de linha de comando do {product}, que inicia os comandos no sandbox, não foi encontrada. Reinstale o {product}."
+
+msgid "This version of Windows can't hide credential files from sandboxed commands. Install the latest Windows 11 updates, or set “Sandbox on Windows” to WSL in the sandbox settings."
+msgstr "Esta versão do Windows não consegue ocultar os arquivos de credenciais dos comandos no sandbox. Instale as atualizações mais recentes do Windows 11 ou defina “Sandbox no Windows” como WSL nas configurações do sandbox."
+
+msgid "This version of Windows can't run the Windows sandbox. Update to Windows 11 24H2 or later with the latest updates, or set “Sandbox on Windows” to WSL in the sandbox settings."
+msgstr "Esta versão do Windows não consegue executar o sandbox do Windows. Atualize para o Windows 11 24H2 ou posterior com as atualizações mais recentes ou defina “Sandbox no Windows” como WSL nas configurações do sandbox."
 
 msgid "WSL is not installed. On Windows, agent commands run in a sandbox inside WSL 2. Open PowerShell as an administrator, run `wsl --install`, and restart the computer."
 msgstr "O WSL não está instalado. No Windows, os comandos do agente são executados em um sandbox dentro do WSL 2. Abra o PowerShell como administrador, execute `wsl --install` e reinicie o computador."

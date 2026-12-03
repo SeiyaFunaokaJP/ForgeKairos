@@ -9052,6 +9052,16 @@ impl AcpThread {
             }),
             None => Task::ready(None).shared(),
         };
+        // ADR-F107: what a command in the Windows-native sandbox gets on top of
+        // the few host variables it keeps. Not the environment captured for
+        // the worktree, which is the editor's own.
+        #[cfg(target_os = "windows")]
+        let native_sandbox_extra_env = {
+            let mut native_env = collections::HashMap::default();
+            disable_pagers_through_env(&mut native_env);
+            native_env.extend(extra_env.iter().cloned());
+            native_env
+        };
         let env = cx.spawn(async move |_, _| {
             let mut env = env.await.unwrap_or_default();
 
@@ -9166,7 +9176,36 @@ impl AcpThread {
                 // helper's own, inside WSL.
                 #[cfg(target_os = "windows")]
                 let (task_command, task_args, task_env, sandbox, spawn_cwd) =
-                    if let Some(sandbox_wrap) = sandbox_wrap {
+                    if let Some(native_wrap) = sandbox_wrap.as_ref().filter(|wrap| {
+                        wrap.windows_backend == sandbox::WindowsSandboxBackend::Native
+                    }) {
+                        // ADR-F107: the Windows-native sandbox runs the command
+                        // in a Windows shell, in its own folder, with an
+                        // environment built from nothing; there is no WSL to
+                        // wait for.
+                        let zed_environment =
+                            cx.update(|cx| project::terminals::zed_terminal_environment(cx));
+                        let (task_command, task_args, task_env) = windows_native_sandboxed_command(
+                            shell,
+                            &command,
+                            &args,
+                            |name| std::env::var(name).ok(),
+                            zed_environment,
+                            &settings_environment,
+                            native_sandbox_extra_env,
+                        );
+                        let (task_command, task_args, task_env, sandbox) = cx
+                            .background_spawn(prepare_sandbox_wrap(
+                                task_command,
+                                task_args,
+                                cwd.clone(),
+                                Some(native_wrap.clone()),
+                                task_env,
+                                ceiling.clone(),
+                            ))
+                            .await?;
+                        (task_command, task_args, task_env, sandbox, cwd.clone())
+                    } else if let Some(sandbox_wrap) = sandbox_wrap {
                         let (task_command, task_args) =
                             task::ShellBuilder::new(&Shell::Program("/bin/sh".to_string()), false)
                                 .non_interactive()

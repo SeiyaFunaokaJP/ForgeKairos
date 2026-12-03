@@ -348,6 +348,33 @@ pub fn unrestricted_network_allowed(cx: &App) -> bool {
             .unwrap_or(false)
 }
 
+/// ADR-F107: which sandbox the user chose for the agent's terminal commands on
+/// Windows (`agent.sandbox_permissions.windows_sandbox`). Read like
+/// [`outside_sandbox_allowed`]: from the user's own settings file, and only
+/// while the merged settings agree, so that neither a project nor a settings
+/// profile can switch the sandbox. Anything else reads as WSL, the default.
+pub fn windows_sandbox_choice(cx: &App) -> settings::WindowsSandboxContent {
+    fn read(content: &settings::SettingsContent) -> Option<settings::WindowsSandboxContent> {
+        content
+            .agent
+            .as_ref()?
+            .sandbox_permissions
+            .as_ref()?
+            .windows_sandbox
+    }
+    let Some(choice) = crate::worktree_code_execution::from_user_settings(cx, read) else {
+        return settings::WindowsSandboxContent::Wsl;
+    };
+    let merged = cx
+        .try_global::<settings::SettingsStore>()
+        .and_then(|store| read(store.merged_settings()));
+    if merged == Some(choice) {
+        choice
+    } else {
+        settings::WindowsSandboxContent::Wsl
+    }
+}
+
 /// ADR-F96: the keys `project`'s folders are kept under in
 /// `agent.project_thread_defaults`: a local folder's absolute path, or for a
 /// project on a remote host the host's connection, `#`, then the path there

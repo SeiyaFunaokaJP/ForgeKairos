@@ -47,6 +47,7 @@ Sandboxing is supported, in some form, on all platforms. In order to sandbox a
 
 - On Linux, a runnable, non-setuid `bwrap` binary must be on the `$PATH`. See [Installing Bubblewrap](#installing-bubblewrap).
 - On Windows, WSL 2 with a Linux distribution must be installed (any distribution, running under WSL 2). Nothing has to be installed inside the distribution and nothing is downloaded: Zed copies the sandbox helper it ships with into it. See [Windows](#windows).
+  Without WSL, you can use the [Windows sandbox](#windows-native) instead. The Windows sandbox needs Windows 11 24H2 or later with the latest updates.
 
 There are no extra requirements on MacOS.
 
@@ -176,6 +177,7 @@ The available options are:
 | `write_paths`        | Directory subtrees that sandboxed terminal commands may write to without prompting. Paths are absolute.           |
 | `allow_fs_write_all` | Allow sandboxed terminal commands to write anywhere except protected Git metadata without prompting.              |
 | `allow_unsandboxed`  | Turn sandboxing off entirely for Zed Agent terminal commands. The fetch tool will have no restrictions.           |
+| `windows_sandbox`    | Where terminal commands run on Windows: `"wsl"` (default), `"native"`, or `"auto"`. See [below](#windows-native). |
 
 Prefer narrow grants, such as a specific host or write path, over `allow_all_hosts`, `allow_fs_write_all`, or
 `allow_unsandboxed`.
@@ -296,6 +298,9 @@ On Windows, sandboxed terminal commands run inside WSL 2, isolated by Zed's own 
 sandbox commands on a Linux host over SSH. It builds the sandbox from Linux kernel features (user and network namespaces,
 Landlock, and seccomp) and does not need Bubblewrap.
 
+Computers without WSL can use the [Windows sandbox](#windows-native) instead. WSL remains the default because it is the
+more complete of the two.
+
 > **Warning**: Due to limitations in WSL's implementation, it is possible that a
 > terminal command may write outside sandbox grants when the user has given
 > write access to any path that resides on the NTFS drive. This includes the
@@ -333,7 +338,7 @@ Sandboxed terminal commands:
 - reach the network only through an HTTP/HTTPS proxy inside WSL that allows only the approved hosts (or any host, when you approve unrestricted network access), and of those only what your editor-wide network allowlist also permits
 
 Tools that do not honor proxy environment variables, such as SSH, FTP, `ping`, and raw socket clients, cannot reach the
-network even after network access is approved. Prefer HTTPS URLs over SSH URLs.
+network even after network access is approved. For Git remotes, use HTTPS URLs instead of SSH URLs.
 
 If the sandbox cannot be created — WSL is missing, the distribution runs under WSL 1, the kernel lacks a required feature,
 or the bundled helper is missing (reinstall Zed) — the command does not run. Zed explains the cause and how to fix it, and
@@ -411,6 +416,93 @@ mostly-benevolent-but-sometimes-careless agent.
 Given this, we cannot give the same guarantees about sandbox security as we do
 for more standard cases. However, even with this weakened guarantee, the sandbox
 still helps keep you much safer than without it, so it's worth keeping enabled.
+
+#### Windows sandbox {#windows-native}
+
+The Windows sandbox runs the agent's terminal commands directly on Windows, without WSL. It is meant for computers where
+WSL isn't installed. WSL remains the default because it is the more complete sandbox: the
+[limits](#windows-native-limits) below don't apply there. This sandbox is not related to Windows Sandbox, the virtual
+machine feature of Windows.
+
+To choose where commands run, open the Sandbox page in Settings and set **Sandbox on Windows**, or edit your user
+settings file:
+
+```json [settings]
+{
+  "agent": {
+    "sandbox_permissions": {
+      "windows_sandbox": "native"
+    }
+  }
+}
+```
+
+| Value             | Where terminal commands run                                        |
+| ----------------- | ------------------------------------------------------------------ |
+| `"wsl"` (default) | In WSL.                                                            |
+| `"native"`        | In the Windows sandbox.                                            |
+| `"auto"`          | In the Windows sandbox when WSL isn't installed, otherwise in WSL. |
+
+With `"auto"`, if WSL is installed but doesn't work, Zed doesn't switch to the Windows sandbox. Zed shows how to fix
+WSL instead.
+
+Only your user settings file is read, so neither a project's settings nor a settings profile can change the sandbox.
+The setting applies to the built-in agent in local projects. External agents, Claude Code tabs, and projects on a
+remote host (SSH, WSL, or a dev container) are not affected.
+
+##### Requirements {#windows-native-requirements}
+
+- **Windows 11 with the latest updates**. Windows 10 is not supported.
+  - 24H2, 25H2, or 26H1: the August 2026 update or later
+  - 26H2: the September 2026 update or later
+- **The Zed command-line tool**, which ships with Zed and starts the sandboxed commands. If it is missing, reinstall Zed.
+
+If the sandbox can't be created, the command does not run. Zed explains the cause and how to fix it, and lets you retry.
+
+##### Behavior {#windows-native-behavior}
+
+Sandboxed terminal commands:
+
+- run in PowerShell. If your PowerShell comes from the Microsoft Store, Windows PowerShell runs instead, because Store
+  apps can't start in the sandbox
+- start with Windows' standard environment variables (such as `PATH`) and your `terminal.env` setting, not with Zed's
+  own environment
+- can read files on the computer's local drives, including protected Git metadata
+- can write inside open project folders and the folders you approve, except protected Git metadata
+- can't create new files or folders directly in a project's top-level folder; create them in a subfolder (existing
+  top-level files stay writable)
+- get a temporary folder of their own (`%TEMP%` and `%TMP%`), deleted after each command
+- can't read your credentials: `~\.ssh`, `_netrc`, and everything under `AppData` are hidden
+- can't change credentials and shell startup files in your profile (such as PowerShell profiles), agent configuration
+  in the project (such as `.claude` and `.mcp.json`), or Zed's own settings, even when you approve broader write access
+- can't use the clipboard
+- reach the network only through Zed's HTTP/HTTPS proxy. The proxy allows only the approved hosts (or any public host,
+  when you approve unrestricted network access), and of those only what your editor-wide network allowlist also permits
+- can't reach services on this computer or on your local network, directly or through the proxy, even with unrestricted
+  network access. If Zed is set up to use a proxy server, that server decides which internal hosts a command can reach
+- can't make any other connections
+- are stopped, along with every process they started, when the command finishes
+
+##### Limits {#windows-native-limits}
+
+- Programs built with MSYS2 or Cygwin, including Git Bash and its Unix tools, may not start in the sandbox. Apps from
+  the Microsoft Store can't start either.
+- Commands run in PowerShell, not bash.
+- Removable drives and network drives can't be read.
+- Only folders on a local drive (such as `C:\...`) can be approved for writing. For folders in WSL or on a network
+  location, use WSL.
+- Your temporary folder (`%TEMP%`), folders that contain it, and the folder Zed uses to start sandboxed commands can't
+  be approved for writing.
+- Because `AppData` is hidden, programs installed for one user under `AppData\Local\Programs` (such as a per-user
+  Python or nvm-windows) can't run. Install them for all users, or use WSL.
+- Tools that ignore both the proxy environment variables and the Windows proxy setting can't reach the network, even
+  after network access is approved. For Git remotes, use HTTPS URLs instead of SSH URLs.
+- DNS lookups aren't blocked once any network access is approved. A command can then look up any host name, not only
+  the approved hosts, and a lookup can carry data out of the sandbox. Without network access, lookups fail. WSL blocks
+  DNS lookups.
+- A request to a host that isn't allowed gets HTTP status 511 from the proxy.
+- Commands can't create junctions or hard links.
+- When writes are allowed everywhere, files that another program has open exclusively can't be written.
 
 ## Choosing What to Approve {#choosing-what-to-approve}
 

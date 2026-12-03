@@ -5308,6 +5308,10 @@ impl Thread {
             sandboxing: self.sandboxing_enabled(cx),
             is_linux: cfg!(target_os = "linux"),
             is_windows: cfg!(target_os = "windows"),
+            windows_native_sandbox: crate::sandboxing::windows_sandbox_backend(
+                self.project.read(cx),
+                cx,
+            ) == sandbox::WindowsSandboxBackend::Native,
             restricted_workspace: TrustedWorktrees::has_restricted_worktrees(
                 &self.project.read(cx).worktree_store(),
                 cx,

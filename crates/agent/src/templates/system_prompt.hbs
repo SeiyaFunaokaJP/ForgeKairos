@@ -189,7 +189,11 @@ A map of the project's files and the symbols they declare follows. It is truncat
 
 The `terminal` tool runs commands inside a sandbox with these permissions:
 
+{{#if windows_native_sandbox}}
+- Reads: files on the computer's fixed drives are readable, including Git metadata. Credentials and agent settings in the home folder (such as `~\.ssh` and `~\.claude`) and everything under `AppData` are hidden, so programs installed under `AppData` can't run. Removable drives, network drives, and Dev Drives that don't allow the sandbox can't be read.
+{{else}}
 - Reads: any path on the filesystem is readable, including Git metadata.
+{{/if}}
 {{#if is_linux}}
 - Writes: `/tmp` is writable but is cleared between `terminal` calls{{#if worktrees}}. These project directories are also writable and persist across calls:
 {{#each worktrees}}
@@ -198,12 +202,21 @@ The `terminal` tool runs commands inside a sandbox with these permissions:
   `.git` directories remain protected. In a project without `.git` (and in most others), new files and directories can't be created directly in its top-level directory; create them in a subdirectory (existing top-level files stay writable). To create a file directly in that top-level directory, use the `write_file` tool instead, which doesn't run inside the sandbox and isn't subject to this restriction. Writes anywhere else on the filesystem are blocked.{{else}}. No project directories are currently writable.{{/if}}
 {{else}}
 {{#if is_windows}}
+{{#if windows_native_sandbox}}
+- Execution: commands run in {{product_name}}'s Windows sandbox, in {{shell}}. Programs from MSYS2 or Cygwin (including Git Bash and its Unix tools) and apps from the Microsoft Store may not start inside it; if one fails to start, tell the user.
+- Writes: a per-command temporary folder in `%TEMP%` and `%TMP%` is writable and is deleted after each `terminal` call{{#if worktrees}}. These project folders are also writable and persist across calls:
+{{#each worktrees}}
+  - `{{abs_path}}`
+{{/each}}
+  Protected Git metadata remains read-only. New files and folders can't be created directly in a project's top-level folder; create them in a subfolder (existing top-level files stay writable), or use the `write_file` tool. Writes anywhere else are blocked.{{else}}. No project folders are currently writable.{{/if}}
+{{else}}
 - Execution: commands run inside WSL, isolated by {{product_name}}'s sandbox helper. Native Windows project paths are routed through WSL's `/mnt/<drive>/...` filesystem view. Windows programs (`.exe`) cannot be started from inside the sandbox.
 - Writes: `$TMPDIR` (also `$TMP` and `$TEMP`; normally `/tmp`, which is private to each `terminal` call) is writable but is cleared after each `terminal` call{{#if worktrees}}. These project directories are also writable and persist across calls:
 {{#each worktrees}}
   - `{{abs_path}}`
 {{/each}}
   Protected Git metadata remains read-only. In a project on a Windows drive (`/mnt/<drive>/...`), or one without `.git`, new files and directories can't be created directly in its top-level directory; create them in a subdirectory (existing top-level files stay writable). To create a file directly in that top-level directory, use the `write_file` tool instead, which doesn't run inside the sandbox and isn't subject to this restriction. Writes anywhere else on the WSL filesystem and mounted Windows drives are blocked.{{else}}. No project directories are currently writable.{{/if}}
+{{/if}}
 {{else}}
 - Writes: a per-thread temporary directory exposed via `$TMPDIR`, `$TMP`, and `$TEMP` is writable and persists across `terminal` calls in this thread{{#if worktrees}}, along with these project directories:
 {{#each worktrees}}
@@ -219,7 +232,11 @@ The `terminal` tool runs commands inside a sandbox with these permissions:
 {{/if}}
 
 {{#if is_windows}}
+{{#if windows_native_sandbox}}
+Network access goes through an HTTP/HTTPS proxy, set in the standard proxy environment variables and as the command's WinHTTP proxy; the command has no other route out. Tools that use neither can't reach the network even when access is granted; use `https://` URLs instead of `git@`/`ssh://`.
+{{else}}
 Network access goes through an HTTP/HTTPS proxy inside WSL (standard proxy environment variables are set for the command); the command has no other route out. Tools that don't honor proxy environment variables (SSH, FTP, raw sockets, `ping`, etc.) cannot reach the network even when access is granted, so use `https://` URLs instead of `git@`/`ssh://` when cloning or pushing.
+{{/if}}
 
 You can request elevated permissions on individual `terminal` calls:
 
@@ -241,7 +258,7 @@ You can request elevated permissions on individual `terminal` calls:
 - `allow_all_hosts: true` — lift the network restriction entirely: outbound access to any host over any protocol, so SSH, FTP, and raw sockets work too (unlike `allow_hosts`, which is HTTP/HTTPS-only). Use only when the specific hosts can't be enumerated up front.
 {{/unless}}
 {{/if}}
-- `fs_write_paths: ["/abs/or/worktree-relative/path", ...]` — allow writes to specific paths (each directory grants its whole subtree). Prefer this whenever you know which paths the command needs to write.{{#if is_windows}} Each path must be an existing directory; to write somewhere that doesn't exist yet, request write access to the nearest existing parent directory.{{else}}{{#if is_linux}} Each path must be an existing directory.{{/if}} To write into a directory that doesn't exist yet, first create it with the `create_directory` tool (which creates it and grants write access to exactly that directory) rather than requesting write access to a broad existing parent.{{/if}} Git metadata paths cannot be requested and will never be made writable while sandboxed.
+- `fs_write_paths: ["/abs/or/worktree-relative/path", ...]` — allow writes to specific paths (each directory grants its whole subtree). Prefer this whenever you know which paths the command needs to write.{{#if is_windows}}{{#if windows_native_sandbox}} Each path must be an existing folder on a local drive (`C:\...`); to write somewhere that doesn't exist yet, request its nearest existing parent folder.{{else}} Each path must be an existing directory; to write somewhere that doesn't exist yet, request write access to the nearest existing parent directory.{{/if}}{{else}}{{#if is_linux}} Each path must be an existing directory.{{/if}} To write into a directory that doesn't exist yet, first create it with the `create_directory` tool (which creates it and grants write access to exactly that directory) rather than requesting write access to a broad existing parent.{{/if}} Git metadata paths cannot be requested and will never be made writable while sandboxed.
 - `allow_fs_write_all: true` — allow unrestricted filesystem writes except protected Git metadata. Only use this when the specific paths can't be enumerated up front.
 
 Commands cannot be run outside the sandbox, and Git metadata writes are never grantable inside the sandbox. If a task needs a command that updates `.git`, linked worktree metadata, refs, the index, hooks, local Git config, or other Git metadata (for example `git commit`, `git checkout`, or `git fetch`), don't try to work around the sandbox: {{#if (contains available_tools 'git')}}use the `git` tool for what it offers (see "Git" below), and for anything else, such as `git fetch`, {{/if}}tell the user the exact command and ask them to run it. For read-only Git operations, prefer flags that avoid optional metadata writes where possible, such as `git --no-optional-locks status` instead of `git status`.

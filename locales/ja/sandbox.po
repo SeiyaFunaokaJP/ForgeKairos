@@ -149,11 +149,17 @@ msgstr "取得し直してください。"
 msgid "Download the agent again."
 msgstr "エージェントを取得し直してください。"
 
+msgid "In a development build, run `cargo build -p cli`."
+msgstr "開発ビルドでは `cargo build -p cli` を実行してください。"
+
 msgid "No WSL distro is registered. Add one with `wsl --install -d Ubuntu` or similar (any distro works, but it must run on WSL 2)."
 msgstr "WSL のディストリビューションが登録されていません。`wsl --install -d Ubuntu` などでディストリビューションを追加してください (種類は問いません。WSL 2 で動いている必要があります)。"
 
 msgid "No default WSL distro is set. List the distros with `wsl --list --verbose` and make a WSL 2 distro the default with `wsl --set-default <name>`."
 msgstr "既定の WSL ディストリビューションが設定されていません。`wsl --list --verbose` で一覧を確認し、`wsl --set-default <名前>` で WSL 2 のディストリビューションを既定にしてください。"
+
+msgid "No sandbox is available on this computer. Install WSL (`wsl --install`), or install the latest Windows 11 updates to use the Windows sandbox."
+msgstr "このコンピューターで使えるサンドボックスがありません。WSL をインストールする (`wsl --install`) か、Windows 11 の最新の更新プログラムをインストールして Windows サンドボックスを使ってください。"
 
 msgid "Reinstall Zed."
 msgstr "ForgeKairos を再インストールしてください。"
@@ -194,6 +200,12 @@ msgstr "WSL ディストリビューション `{name}` は WSL 1 で動いてい
 msgid "The WSL sandbox helper returned a canonical path that is not UTF-8 (internal error)"
 msgstr "WSL のサンドボックスヘルパーが UTF-8 でない正規化パスを返しました (内部エラー)"
 
+msgid "The Windows sandbox can only allow writes to folders on a local drive, such as `C:\\…`. `{path}` is in WSL or on a network location. To use it, set “Sandbox on Windows” to WSL."
+msgstr "Windows サンドボックスで書き込みを許可できるのは、ローカルドライブ上のフォルダー (`C:\\…` など) だけです。`{path}` は WSL 内かネットワーク上にあります。このフォルダーを使うには、「Windows でのサンドボックス」を WSL に設定してください。"
+
+msgid "The Windows sandbox can't allow writes to `{path}`, because it holds files the editor uses to start sandboxed commands."
+msgstr "Windows サンドボックスでは `{path}` への書き込みを許可できません。このフォルダーには、エディターがサンドボックス内のコマンドを起動するためのファイルがあります。"
+
 msgid "The agent executable was installed in {distro}, but it could not be verified. Try again."
 msgstr "エージェントの実行ファイルを{distro}に配置しましたが、確認できませんでした。もう一度実行してください。"
 
@@ -208,6 +220,12 @@ msgstr "エージェントの実行環境を{distro}に配置しましたが、�
 
 msgid "The bundled sandbox helper `{path}` is damaged ({error}). Reinstall Zed."
 msgstr "同梱のサンドボックス用ヘルパー `{path}` が壊れています ({error})。ForgeKairos を再インストールしてください。"
+
+msgid "The folder `{path}` can't be opened ({error})."
+msgstr "フォルダー `{path}` を開けません ({error})。"
+
+msgid "The folder allowed for writing, `{path}`, now points to `{actual}`, not the folder you approved. Approve it again."
+msgstr "書き込みを許可したフォルダー `{path}` が、承認したフォルダーではなく `{actual}` を指しています。もう一度承認してください。"
 
 msgid "The home directory could not be determined, so the paths shown read-only cannot be checked. Stopping without building the sandbox."
 msgstr "ホームディレクトリを特定できないため、読み取り専用で見せるパスを確認できません。サンドボックスを構築せずに中止します。"
@@ -292,6 +310,15 @@ msgstr "{distro}にコピーした{file} `{name}` が元のファイルと一致
 
 msgid "The {file} `{path}` is damaged ({error}). {fix}"
 msgstr "{file} `{path}` が壊れています ({error})。{fix}"
+
+msgid "The {product} command-line tool, which starts sandboxed commands, is missing. Reinstall {product}."
+msgstr "サンドボックス内のコマンドを起動する {product} のコマンドラインツールが見つかりません。{product} を再インストールしてください。"
+
+msgid "This version of Windows can't hide credential files from sandboxed commands. Install the latest Windows 11 updates, or set “Sandbox on Windows” to WSL in the sandbox settings."
+msgstr "このバージョンの Windows では、サンドボックス内のコマンドから認証情報のファイルを隠せません。Windows 11 の最新の更新プログラムをインストールするか、サンドボックスの設定で「Windows でのサンドボックス」を WSL に設定してください。"
+
+msgid "This version of Windows can't run the Windows sandbox. Update to Windows 11 24H2 or later with the latest updates, or set “Sandbox on Windows” to WSL in the sandbox settings."
+msgstr "このバージョンの Windows では Windows サンドボックスを使えません。Windows 11 24H2 以降に更新して最新の更新プログラムを適用するか、サンドボックスの設定で「Windows でのサンドボックス」を WSL に設定してください。"
 
 msgid "WSL is not installed. On Windows, agent commands run in a sandbox inside WSL 2. Open PowerShell as an administrator, run `wsl --install`, and restart the computer."
 msgstr "WSL がインストールされていません。Windows ではエージェントのコマンドを WSL 2 の中のサンドボックスで実行します。管理者として PowerShell を開いて `wsl --install` を実行し、PC を再起動してください。"

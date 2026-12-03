@@ -24,12 +24,24 @@ wsl-test = []
 # meaningful cross-compiled to a Linux target.
 remote-sandbox-test = []
 
+# Builds `native-sandbox-test-helper`, which drives the Windows-native sandbox
+# end to end (see `script/test-native-sandbox.ps1`). Off by default so normal
+# builds and the workspace test run don't produce it.
+native-test = []
+
 # Behavior test helper for the Windows WSL/Bubblewrap sandbox. Only built when
 # the `wsl-test` feature is enabled (and only meaningful on Windows).
 [[bin]]
 name = "wsl-sandbox-test-helper"
 path = "src/wsl_sandbox_test_helper.rs"
 required-features = ["wsl-test"]
+
+# End-to-end driver for the Windows-native sandbox (ADR-F107). Only built when
+# the `native-test` feature is enabled (and only meaningful on Windows).
+[[bin]]
+name = "native-sandbox-test-helper"
+path = "src/native_sandbox_test_helper.rs"
+required-features = ["native-test"]
 
 # ADR-F18 remote sandbox acceptance driver. Only built (and only meaningful) on
 # Linux, cross-compiled for the remote host's target.
@@ -87,6 +99,30 @@ tempfile.workspace = true
 [target.'cfg(target_os = "windows")'.dependencies]
 # Decompresses the bundled Linux helper while copying it into WSL (ADR-F46).
 async-compression.workspace = true
+# The Windows-native sandbox (ADR-F107): the policy travels to the launcher as
+# base64url, paths are resolved without the verbatim prefix, the policy is a
+# FlatBuffer, and the launcher is found beside the editor through `util`.
+base64.workspace = true
+dunce.workspace = true
+flatbuffers.workspace = true
+util.workspace = true
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Environment",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Pipes",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
+    "Win32_UI_Shell",
+] }
+windows-core.workspace = true
 # Names the helper's per-build directory inside WSL and verifies the copy.
 sha2.workspace = true
 # Structural WSL-installed check (registered distros under HKCU\...\Lxss)

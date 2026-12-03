@@ -2311,6 +2311,14 @@ msgid "Rules for rendering LSP semantic tokens."
 msgstr "LSP 의미 기반 토큰을 렌더링하는 규칙입니다."
 
 msgctxt "settings schema"
+msgid "Run the built-in agent's terminal commands in WSL."
+msgstr "내장 에이전트의 터미널 명령을 WSL에서 실행합니다."
+
+msgctxt "settings schema"
+msgid "Run the built-in agent's terminal commands in the Windows sandbox,\nwhich works without WSL."
+msgstr "내장 에이전트의 터미널 명령을 WSL 없이도 작동하는 Windows 샌드박스에서 실행합니다."
+
+msgctxt "settings schema"
 msgid "Save after inactivity period of `milliseconds`."
 msgstr "`milliseconds`의 비활성 기간이 지난 후 저장합니다."
 
@@ -3739,6 +3747,10 @@ msgid "Use system clipboard."
 msgstr "시스템 클립보드를 사용합니다."
 
 msgctxt "settings schema"
+msgid "Use the Windows sandbox only when WSL isn't installed."
+msgstr "WSL이 설치되어 있지 않을 때만 Windows 샌드박스를 사용합니다."
+
+msgctxt "settings schema"
 msgid "Use the current file's directory, falling back to the project directory,\nthen the first project in the workspace."
 msgstr "현재 파일의 디렉터리를 사용하며, 없으면 프로젝트 디렉터리, 그다음 작업 영역의 첫 번째 프로젝트를 사용합니다."
 
@@ -3981,6 +3993,10 @@ msgstr "true이면 버퍼에서 드래그 앤 드롭으로 텍스트 선택을 �
 msgctxt "settings schema"
 msgid "When using OpenAiChat protocol, whether thinking tokens are sent as a dedicated `reasoning_content` field or inline in message text."
 msgstr "OpenAiChat 프로토콜을 사용할 때, 사고(thinking) 토큰을 전용 `reasoning_content` 필드로 전송할지 메시지 텍스트에 인라인으로 전송할지 여부를 설정합니다."
+
+msgctxt "settings schema"
+msgid "Where the built-in agent's terminal commands run on Windows. `wsl` runs\nthem in WSL, the more complete sandbox. `native` runs them in the\nWindows sandbox, which works without WSL. The Windows sandbox needs\nWindows 11 24H2 or later with the latest updates. The Windows sandbox\ndoesn't block DNS lookups. `auto` uses the Windows sandbox only when\nWSL isn't installed. External agents and Claude Code tabs always run in\nWSL. Only the user settings file is read. Ignored on macOS and Linux.\nDefault: wsl"
+msgstr "Windows에서 내장 에이전트의 터미널 명령을 실행할 위치입니다. `wsl`은 더 완전한 샌드박스인 WSL에서 실행합니다. `native`는 WSL 없이도 작동하는 Windows 샌드박스에서 실행합니다. Windows 샌드박스에는 최신 업데이트가 설치된 Windows 11 24H2 이상이 필요합니다. Windows 샌드박스는 DNS 조회를 차단하지 않습니다. `auto`는 WSL이 설치되어 있지 않을 때만 Windows 샌드박스를 사용합니다. 외부 에이전트와 Claude Code 탭은 항상 WSL에서 실행됩니다. 사용자 설정 파일만 읽습니다. macOS와 Linux에서는 무시됩니다.\n기본값: wsl"
 
 msgctxt "settings schema"
 msgid "Where to dock the AI browser panel. Can be 'left', 'right' or 'bottom'.\n\nDefault: right"

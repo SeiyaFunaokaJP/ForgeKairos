@@ -555,6 +555,9 @@ pub struct SandboxPermissions {
     /// a Windows-hosted (DrvFs) filesystem, whose sandbox-integrity guarantees
     /// are weaker than a distro-native filesystem. Enabled by default.
     pub warn_ntfs_grants: bool,
+    /// Which sandbox runs the agent's terminal commands on Windows. Ignored
+    /// elsewhere.
+    pub windows_sandbox: settings::WindowsSandboxContent,
 }
 
 impl Default for SandboxPermissions {
@@ -570,6 +573,7 @@ impl Default for SandboxPermissions {
             warn_confusable_unicode: true,
             // The weaker-guarantee warning for Windows-hosted grants defaults on.
             warn_ntfs_grants: true,
+            windows_sandbox: settings::WindowsSandboxContent::Wsl,
         }
     }
 }
@@ -1021,6 +1025,7 @@ fn compile_sandbox_permissions(
         write_paths,
         warn_confusable_unicode: content.warn_confusable_unicode.unwrap_or(true),
         warn_ntfs_grants: content.warn_ntfs_grants.unwrap_or(true),
+        windows_sandbox: content.windows_sandbox.unwrap_or_default(),
     }
 }
 

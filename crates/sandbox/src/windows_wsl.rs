@@ -3222,6 +3222,12 @@ fn path_to_wsl(path: &Path) -> Result<PathMapping> {
     map_path_to_wsl(path)
 }
 
+/// Whether a protected path has a shape [`wrap_invocation`] can map into WSL:
+/// a drive path or a path in a distro, not a network share.
+pub(crate) fn can_map_protected_path(path: &Path) -> bool {
+    path_to_wsl_allowing_missing(path).is_ok()
+}
+
 fn path_to_wsl_allowing_missing(path: &Path) -> Result<PathMapping> {
     let path_string = path.to_string_lossy();
     if let Ok(path) = parse_distro_native_path(&path_string) {

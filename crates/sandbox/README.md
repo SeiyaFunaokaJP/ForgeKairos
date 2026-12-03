@@ -325,9 +325,11 @@ no Linux file descriptors, so everything that needs them — pinning inodes,
 Landlock rules, the network namespace — happens inside WSL, in the helper.
 
 Upstream Zed replaced its own WSL sandbox with a native one built on a Process
-Security Environment (an AppContainer). That code is kept in
-`src/windows_psec.rs` for reference but is not part of the build (the crate
-declares no `mod` for it), so it never decides how a command runs here.
+Security Environment (PSEC, an AppContainer). This fork keeps WSL as the default
+and offers the native one as an opt-in backend (ADR-F107, the
+`agent.sandbox_permissions.windows_sandbox` setting): `Sandbox::new` is always
+WSL, `Sandbox::new_native` the native one, and `Sandbox::wrap` follows whichever
+built the sandbox. See "Windows-native backend" below.
 
 `windows_wsl` copies the helper and `slirp4netns` from Zed's install directory
 into `~/.cache/forgekairos/sandbox/<key>/` in the distro (`<key>` is derived
@@ -347,6 +349,73 @@ the helper in these ways:
 
 WSL's Windows interop needs an `AF_UNIX` / `AF_VSOCK` socket, which the seccomp
 filter refuses, so a sandboxed command cannot start Windows programs.
+
+#### Windows-native backend
+
+`windows_native.rs` turns the policy into what the launcher grants, and
+`windows_psec.rs` (upstream's, adapted) encodes it as a PSEC policy and is the
+launcher. The launcher is the CLI started with `--windows-sandbox-launcher`
+(`run_windows_sandbox_launcher_if_invoked`, the first line of the CLI's `main`),
+because it must be a console program the PTY can start.
+
+- Writes: the writable roots, re-canonicalised with `dunce` and compared with
+  what was approved (`/mnt/<drive>/…` for a grant approved for WSL): the drive
+  letter without regard to case, every name below it exactly. A root that now
+  leads elsewhere is refused; one in WSL, on a network share or on a removable
+  drive is refused. Overlap checks between Windows paths compare without regard
+  to case, as NTFS does. The launcher pins each read-write path before PSEC
+  resolves it, as upstream does, and fails the launch when one can't be pinned.
+- Reads: allowed on every fixed drive, except `builtin_read_hidden_paths`
+  (`fs_deny`, all of `AppData` included), which needs `supports_fs_deny()`. A
+  protected or read-write entry inside a hidden one is dropped, so it never
+  un-hides anything.
+- Protected entries that exist are read-only. PSEC cannot protect one that does
+  not exist (a read-only entry for a missing path is still creatable), so a root
+  that would hold one is carved, as Bubblewrap's is: the root stays read-only
+  and each existing entry in it is granted, descending toward the missing
+  entries. Reparse points (junctions, symbolic links and the rest) and entries
+  that can't be inspected are not granted, and neither is a file
+  another program holds open without read sharing (PSEC refuses a policy naming
+  one, such as `NTUSER.DAT` in a carved home).
+- Environment: the command's whole environment, and the policy, travel in a
+  one-shot file in `<local application data>\<app>\sandbox-launch`, a folder
+  both sides find through the known-folder API (never from the environment).
+  Every native policy hides that folder, the wrap refuses to launch unless it is
+  hidden and no read-write entry reaches it, and no write grant may reach it or
+  hold `%TEMP%`. The launcher is given the file's name and the SHA-256 of its
+  contents, opens it without following reparse points or sharing writes,
+  checks the hash and deletes it on close; it gives the command nothing of its
+  own environment. The `Sandbox` deletes whatever no launcher read, and the
+  first native sandbox of a process sweeps files older than ten minutes. The
+  policy is in the file because a carved root can make it longer than a
+  command line may be. PSEC needs `LOCALAPPDATA` in the block and replaces it
+  (with `TEMP` and `TMP`) by the sandbox's own folder. The proxy variables come
+  from the sandbox only: they are removed from the command's environment in
+  every mode, set to the sandbox's proxy in proxy mode, and a corporate proxy
+  to chain through is read from the editor's own environment.
+- Network: blocked, or only the in-process proxy, which PSEC also sets as the
+  command's WinHTTP proxy. Its `outer_policy` is
+  `windows_native::ThisComputerRefused`: the editor-wide ceiling, plus this
+  computer's own addresses (a bind probe) and names, for every grant. The
+  proxy runs on this computer, so an "any host" grant under the ceiling is
+  limited to public addresses (`windows_native::PublicAddressesOnly`, as in
+  WSL); named hosts keep the allowlist's own refusal of local addresses. With
+  a corporate proxy, such grants are refused, before the corporate proxy is
+  asked, local IP literals, `localhost` and this computer's names; a name
+  only the corporate proxy can resolve is its to decide. An unrestricted
+  grant with no ceiling published gets the raw network.
+- Built-in protected entries the backend can't reach are left out rather than
+  failing every command: one off a fixed drive for this backend, one that
+  can't be mapped into WSL (a network share) for WSL. This is how a Documents
+  folder redirected to a share is handled; a path the caller asks to protect
+  is never left out.
+- Failures of the launcher print `zed-windows-sandbox: <code>: <detail>` and
+  exit with 126. The codes are `unsupported-windows`, `launcher-args`,
+  `env-file`, `grant-redirected`, `create-failed`, `dev-drive-filter` and
+  `start-failed`.
+
+`script/test-native-sandbox.ps1` runs the end-to-end checks
+(`native-sandbox-test-helper`, feature `native-test`).
 
 ### MacOS
 

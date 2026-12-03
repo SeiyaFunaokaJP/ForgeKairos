@@ -511,7 +511,10 @@ enum RouteFailure {
 /// re-resolving. The filter is skipped when the grant permits local addresses,
 /// which is what "allow any host" and this fork's egress policy both mean.
 /// Upstream-proxied destinations aren't resolved locally at all — the upstream
-/// does its own resolution inside the user's trusted network.
+/// does its own resolution inside the user's trusted network. A grant without
+/// local addresses is still refused, before that route, what its name alone
+/// shows to be local ([`names_a_local_destination`]): the upstream could reach
+/// the intranet or this computer.
 fn plan_route(
     host: &str,
     port: u16,
@@ -521,6 +524,11 @@ fn plan_route(
     if let Some(upstream) = &state.upstream
         && !upstream.bypasses(host, port)
     {
+        if !grant.permit_local_addresses && names_a_local_destination(host, state) {
+            return Err(RouteFailure::Denied(DenyReason::ResolvedToForbiddenIp {
+                host: host.to_string(),
+            }));
+        }
         return Ok(Route::ViaUpstream(upstream.clone()));
     }
 
@@ -549,6 +557,37 @@ fn plan_route(
         }
         Err(error) => Err(RouteFailure::Error(anyhow!(error))),
     }
+}
+
+/// Whether `host` names a destination a grant without local addresses must not
+/// reach, judged from the name alone because the upstream proxy resolves it:
+/// an IP literal the rebinding filter or a policy refuses, `localhost` and the
+/// names under it, and a name a policy knows as this computer's. A numeric
+/// name that is not a literal in the usual form (`167772160`, `0x0a.1`) is
+/// refused too, since a resolver may read it as an address. A name only the
+/// upstream can resolve is not caught here.
+fn names_a_local_destination(host: &str, state: &RuntimeState) -> bool {
+    let policies = || {
+        [state.policy.as_ref(), state.outer_policy.as_ref()]
+            .into_iter()
+            .flatten()
+    };
+    let unbracketed = host
+        .strip_prefix('[')
+        .and_then(|inner| inner.strip_suffix(']'))
+        .unwrap_or(host);
+    if let Ok(address) = unbracketed.parse::<IpAddr>() {
+        return crate::pinned_host::is_forbidden_ip(address)
+            || policies().any(|policy| policy.forbids_address(address));
+    }
+    let name = unbracketed.trim_end_matches('.').to_ascii_lowercase();
+    let last_label = name.rsplit('.').next().unwrap_or_default();
+    let numeric = !last_label.is_empty()
+        && (last_label.bytes().all(|byte| byte.is_ascii_digit()) || last_label.starts_with("0x"));
+    numeric
+        || name == "localhost"
+        || name.ends_with(".localhost")
+        || policies().any(|policy| policy.forbids_host_name(&name))
 }
 
 fn handle_connect(
@@ -1118,6 +1157,142 @@ mod tests {
                 Err(RouteFailure::Error(error)) => panic!("expected a denial, got error: {error}"),
             }
         }
+    }
+
+    /// A policy for public addresses only, as the sandbox's own: every host,
+    /// never a local address, and `203.0.113.7` / `this-pc` standing for this
+    /// computer's own public address and name.
+    struct PublicOnly;
+
+    impl crate::DestinationPolicy for PublicOnly {
+        fn evaluate(&self, _host: &str, _port: u16) -> PolicyDecision {
+            PolicyDecision::Allow {
+                permit_local_addresses: false,
+            }
+        }
+
+        fn forbids_address(&self, address: IpAddr) -> bool {
+            address == IpAddr::from([203, 0, 113, 7])
+        }
+
+        fn forbids_host_name(&self, host: &str) -> bool {
+            host == "this-pc" || host == "this-pc.corp.example"
+        }
+    }
+
+    fn with_upstream(mut state: RuntimeState) -> RuntimeState {
+        state.upstream = UpstreamProxy::parse(Some("http://corp.proxy.example:3128"), None)
+            .expect("a valid upstream");
+        state
+    }
+
+    /// N2: with a corporate upstream proxy, a grant for public addresses only
+    /// still refuses what its name shows to be local, before handing it to the
+    /// upstream, whether the policy is the inner one or the ceiling.
+    #[test]
+    fn a_public_only_grant_refuses_local_names_before_the_upstream() {
+        for outer in [false, true] {
+            let mut state = with_upstream(runtime_state(Allowlist::any()));
+            if outer {
+                state.outer_policy = Some(Arc::new(PublicOnly));
+            } else {
+                state.policy = Some(Arc::new(PublicOnly));
+            }
+            for host in [
+                "10.1.2.3",
+                "192.168.1.20",
+                "127.0.0.1",
+                "169.254.169.254",
+                "::1",
+                "[::ffff:10.0.0.1]",
+                "fd00::1",
+                "203.0.113.7",
+                "localhost",
+                "LocalHost.",
+                "printer.localhost",
+                "this-pc",
+                "THIS-PC.corp.example",
+                "167772160",
+                "0x0a.0x01.0x02.0x03",
+                "10.1",
+            ] {
+                let grant =
+                    evaluate_destination(host, 8080, &state).expect("every host is allowed");
+                match plan_route(host, 8080, &grant, &state) {
+                    Err(RouteFailure::Denied(DenyReason::ResolvedToForbiddenIp {
+                        host: denied,
+                    })) => {
+                        assert_eq!(denied, host);
+                    }
+                    Ok(Route::ViaUpstream(_)) => {
+                        panic!("{host} (outer: {outer}) was handed to the upstream")
+                    }
+                    Ok(Route::Direct(_)) => panic!("{host} (outer: {outer}) was routed direct"),
+                    Err(RouteFailure::Denied(reason)) => {
+                        panic!("{host}: unexpected deny reason {reason:?}")
+                    }
+                    Err(RouteFailure::Error(error)) => panic!("{host}: unexpected error {error}"),
+                }
+            }
+            for host in [
+                "example.com",
+                "93.184.215.14",
+                "2606:4700::1111",
+                "intranet.corp",
+            ] {
+                let grant = evaluate_destination(host, 443, &state).expect("every host is allowed");
+                assert!(
+                    matches!(
+                        plan_route(host, 443, &grant, &state),
+                        Ok(Route::ViaUpstream(_))
+                    ),
+                    "{host} (outer: {outer}) is not handed to the upstream"
+                );
+            }
+        }
+    }
+
+    /// N2: a grant that permits local addresses ("any host" without a policy
+    /// of its own) still hands every destination to the upstream, as before.
+    #[test]
+    fn a_grant_with_local_addresses_hands_local_names_to_the_upstream() {
+        let state = with_upstream(runtime_state(Allowlist::any()));
+        for host in ["10.1.2.3", "localhost"] {
+            let grant = evaluate_destination(host, 80, &state).expect("allow-any never denies");
+            assert!(grant.permit_local_addresses);
+            assert!(
+                matches!(
+                    plan_route(host, 80, &grant, &state),
+                    Ok(Route::ViaUpstream(_))
+                ),
+                "{host} is not handed to the upstream"
+            );
+        }
+    }
+
+    /// N2: under a host allowlist, a listed name that a ceiling knows as this
+    /// computer's is refused before the upstream too, as the direct route
+    /// refuses it after resolving it.
+    #[test]
+    fn an_allowlisted_name_of_this_computer_is_refused_before_the_upstream() {
+        let mut state = with_upstream(runtime_state(Allowlist::from_patterns([
+            HostPattern::parse("this-pc.corp.example").unwrap(),
+            HostPattern::parse("github.com").unwrap(),
+        ])));
+        state.outer_policy = Some(Arc::new(PublicOnly));
+        let grant = evaluate_destination("this-pc.corp.example", 80, &state).expect("listed");
+        assert!(!grant.permit_local_addresses);
+        assert!(matches!(
+            plan_route("this-pc.corp.example", 80, &grant, &state),
+            Err(RouteFailure::Denied(
+                DenyReason::ResolvedToForbiddenIp { .. }
+            ))
+        ));
+        let grant = evaluate_destination("github.com", 443, &state).expect("listed");
+        assert!(matches!(
+            plan_route("github.com", 443, &grant, &state),
+            Ok(Route::ViaUpstream(_))
+        ));
     }
 
     fn runtime_state(allowlist: Allowlist) -> RuntimeState {

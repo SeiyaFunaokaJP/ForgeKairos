@@ -61,6 +61,8 @@ pub struct SandboxWrap {
     /// enforcing proxy binds a loopback port on this host, so it can only
     /// confine local commands; a remote terminal can't reach it.
     pub is_local: bool,
+    /// Which sandbox runs a local command on Windows. Ignored elsewhere.
+    pub windows_backend: sandbox::WindowsSandboxBackend,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -99,6 +101,10 @@ pub enum SandboxCreationError {
     /// The WSL environment is unusable (`sandbox::SandboxError::WslUnavailable`):
     /// what to fix, in English for the agent and in the UI language for the card.
     WslUnavailable { english: String, display: String },
+    /// The Windows-native sandbox is unusable
+    /// (`sandbox::SandboxError::NativeUnavailable`): what to fix, in English for
+    /// the agent and in the UI language for the card.
+    NativeUnavailable { english: String, display: String },
     /// Any other failure, with a human-readable description.
     Other(String),
 }
@@ -146,6 +152,10 @@ impl From<sandbox::SandboxError> for SandboxCreationError {
                 english: message.english().to_string(),
                 display: message.display().to_string(),
             },
+            sandbox::SandboxError::NativeUnavailable(message) => Self::NativeUnavailable {
+                english: message.english().to_string(),
+                display: message.display().to_string(),
+            },
             error => Self::Other(error.to_string()),
         }
     }
@@ -176,7 +186,8 @@ impl SandboxCreationError {
                 attempts: *attempts,
             }
             .to_string(),
-            SandboxCreationError::WslUnavailable { english, .. } => english.clone(),
+            SandboxCreationError::WslUnavailable { english, .. }
+            | SandboxCreationError::NativeUnavailable { english, .. } => english.clone(),
             SandboxCreationError::Other(message) => message.clone(),
         }
     }
@@ -209,7 +220,8 @@ impl SandboxCreationError {
                  ({attempts} attempts). WSL may be slow to start. Wait a moment and try again, \
                  and if that doesn't help, restart WSL with `wsl --shutdown`."
             ),
-            SandboxCreationError::WslUnavailable { display, .. } => display.clone(),
+            SandboxCreationError::WslUnavailable { display, .. }
+            | SandboxCreationError::NativeUnavailable { display, .. } => display.clone(),
             SandboxCreationError::Other(message) => message.clone(),
         }
     }
@@ -229,6 +241,7 @@ impl SandboxCreationError {
             SandboxCreationError::SandboxProbeFailed => "installing-bubblewrap-ubuntu",
             SandboxCreationError::WslTimedOut { .. }
             | SandboxCreationError::WslUnavailable { .. } => "windows-requirements",
+            SandboxCreationError::NativeUnavailable { .. } => "windows-native",
             // Catch-all. On Windows the requirements section says how to fix
             // each of the WSL failures.
             SandboxCreationError::Other(_) => {
@@ -301,6 +314,16 @@ impl SandboxWrap {
         let policy = self
             .to_policy()
             .map_err(|error| SandboxCreationError::Other(format!("{error:#}")))?;
+        // ADR-F107: building the Windows-native sandbox only reads the
+        // filesystem, and is what refuses a grant that now leads elsewhere, so
+        // the probe builds it and the refusal reaches the user before the
+        // command is started.
+        #[cfg(target_os = "windows")]
+        if self.windows_backend == sandbox::WindowsSandboxBackend::Native {
+            return sandbox::Sandbox::new_native(policy)
+                .map(drop)
+                .map_err(SandboxCreationError::from);
+        }
         sandbox::Sandbox::can_create(&policy).map_err(SandboxCreationError::from)
     }
 
@@ -365,6 +388,25 @@ impl SandboxWrap {
             // can't be captured fails the whole construction (never created).
             let mut locations = Vec::new();
             for path in &self.writable_paths {
+                // ADR-F107: the Windows-native sandbox refuses a writable path
+                // that leads somewhere other than the path it was given, as
+                // it should for an approved grant. A worktree root is the
+                // project's own folder, followed through junctions as on
+                // macOS and Linux, so it is given as the folder it leads to.
+                #[cfg(target_os = "windows")]
+                let resolved_root =
+                    if self.windows_backend == sandbox::WindowsSandboxBackend::Native {
+                        Some(sandbox::resolve_native_grant(path).map_err(|error| {
+                            anyhow::anyhow!(error).context(format!(
+                                "cannot capture writable sandbox path `{}`",
+                                path.display()
+                            ))
+                        })?)
+                    } else {
+                        None
+                    };
+                #[cfg(target_os = "windows")]
+                let path = resolved_root.as_ref().unwrap_or(path);
                 let location = sandbox::HostFilesystemLocation::capture(path).map_err(|error| {
                     anyhow::anyhow!(error).context(format!(
                         "cannot capture writable sandbox path `{}`",
@@ -829,6 +871,58 @@ pub(crate) fn start_from_an_empty_environment(
     ("/usr/bin/env".to_string(), cleared)
 }
 
+/// ADR-F107: the shell command line and the complete environment of a command
+/// in the Windows-native sandbox, whose launcher starts the command with this
+/// environment and nothing else. It is built from nothing: the variables of
+/// [`sandbox::WINDOWS_HOST_ENVIRONMENT_INSIDE_SANDBOX`] that `host_variable`
+/// has, then what the terminal sets on every command (`zed_environment`), then
+/// `terminal.env` from settings without the variables the sandbox sets itself,
+/// then `extra_environment`. The editor's other variables (API tokens, the
+/// login shell's agent socket) never reach the command, and neither does the
+/// environment captured for the worktree. Windows compares variable names
+/// without case, so a later layer replaces an earlier `Path` as well as `PATH`.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) fn windows_native_sandboxed_command(
+    shell: String,
+    command: &str,
+    args: &[String],
+    host_variable: impl Fn(&str) -> Option<String>,
+    zed_environment: HashMap<String, String>,
+    settings_environment: &HashMap<String, String>,
+    extra_environment: HashMap<String, String>,
+) -> (String, Vec<String>, HashMap<String, String>) {
+    let (program, args) = task::ShellBuilder::new(&task::Shell::Program(shell), true)
+        .non_interactive()
+        .redirect_stdin_to_dev_null()
+        .build(Some(command.to_string()), args);
+
+    let settings_environment = settings_environment
+        .iter()
+        .filter(|(name, value)| {
+            can_forward_environment_variable(name, value)
+                && !SANDBOX_OWNED_VARIABLES
+                    .iter()
+                    .any(|owned| owned.eq_ignore_ascii_case(name))
+        })
+        .map(|(name, value)| (name.clone(), value.clone()));
+    let mut environment = HashMap::default();
+    for (name, value) in sandbox::WINDOWS_HOST_ENVIRONMENT_INSIDE_SANDBOX
+        .iter()
+        .filter_map(|name| Some((name.to_string(), host_variable(name)?)))
+        .chain(zed_environment)
+        .chain(settings_environment)
+        .chain(extra_environment)
+    {
+        // A name with `=` or a NUL can't be written into an environment block.
+        if name.is_empty() || name.contains(['=', '\0']) || value.contains('\0') {
+            continue;
+        }
+        environment.retain(|existing: &String, _| !existing.eq_ignore_ascii_case(&name));
+        environment.insert(name, value);
+    }
+    (program, args, environment)
+}
+
 /// ADR-F46: runs `(program, args)` under `env` with `environment` laid over the
 /// command's own, so that a locally sandboxed command still gets `terminal.env`
 /// from settings — inside the sandbox, where `env` runs — instead of on the
@@ -921,6 +1015,9 @@ const REMOTE_SANDBOX_FAILURE_PREFIX: &str =
 
 const WSL_SANDBOX_FAILURE_PREFIX: &str = i18n::msg!("Could not create the sandbox in WSL: ");
 
+const WINDOWS_NATIVE_SANDBOX_FAILURE_PREFIX: &str =
+    i18n::msg!("Could not create the Windows sandbox: ");
+
 /// One-line, user-facing hint appended when a remote sandbox-creation failure is
 /// surfaced: what the host needs for the sandbox helper (ADR-F18). There is no
 /// way to run the command outside the sandbox instead (ADR-F46). The name is
@@ -957,6 +1054,10 @@ impl Reader {
 enum SandboxHost {
     Remote,
     Wsl,
+    /// ADR-F107: the launcher of the Windows-native sandbox, which writes
+    /// [`sandbox::WINDOWS_NATIVE_SANDBOX_FAILURE_MARKER`] and exits with 126
+    /// when it could not start the command.
+    WindowsNative,
 }
 
 impl SandboxHost {
@@ -964,6 +1065,7 @@ impl SandboxHost {
         match self {
             SandboxHost::Remote => REMOTE_SANDBOX_FAILURE_MARKER,
             SandboxHost::Wsl => WSL_SANDBOX_FAILURE_MARKER,
+            SandboxHost::WindowsNative => sandbox::WINDOWS_NATIVE_SANDBOX_FAILURE_MARKER,
         }
     }
 
@@ -971,6 +1073,7 @@ impl SandboxHost {
         reader.text(match self {
             SandboxHost::Remote => REMOTE_SANDBOX_FAILURE_PREFIX,
             SandboxHost::Wsl => WSL_SANDBOX_FAILURE_PREFIX,
+            SandboxHost::WindowsNative => WINDOWS_NATIVE_SANDBOX_FAILURE_PREFIX,
         })
     }
 
@@ -989,6 +1092,8 @@ impl SandboxHost {
                     | "pidns-failed"
             )
             .then_some(WSL_SANDBOX_UPDATE_HINT),
+            // Each launcher failure's message already says what to do.
+            SandboxHost::WindowsNative => None,
         }
     }
 }
@@ -1073,10 +1178,13 @@ pub fn annotate_sandbox_setup_failure(output: String, exit_code: Option<u32>) ->
     if exit_code != Some(REMOTE_SANDBOX_SETUP_FAILED_EXIT_CODE) {
         return output;
     }
-    let Some((host, code)) = [SandboxHost::Remote, SandboxHost::Wsl]
-        .into_iter()
-        .find_map(|host| Some((host, sandbox_failure_code(&output, host)?)))
-    else {
+    let Some((host, code)) = [
+        SandboxHost::Remote,
+        SandboxHost::Wsl,
+        SandboxHost::WindowsNative,
+    ]
+    .into_iter()
+    .find_map(|host| Some((host, sandbox_failure_code(&output, host)?))) else {
         return output;
     };
     let reason = sandbox_failure_message_for_code(host, code, Reader::Agent);
@@ -1201,6 +1309,32 @@ fn sandbox_failure_code(output: &str, host: SandboxHost) -> Option<&str> {
 /// rather than nothing.
 fn sandbox_failure_message_for_code(host: SandboxHost, code: &str, reader: Reader) -> String {
     let reason = match (host, code) {
+        (SandboxHost::WindowsNative, "unsupported-windows") => {
+            i18n::msg!("Install the latest Windows 11 updates (24H2 or later).")
+        }
+        (SandboxHost::WindowsNative, "launcher-args") => {
+            i18n::msg!("The command-line tool received invalid arguments (internal error).")
+        }
+        (SandboxHost::WindowsNative, "env-file") => {
+            i18n::msg!("The command's environment variables couldn't be passed to the sandbox.")
+        }
+        (SandboxHost::WindowsNative, "grant-redirected") => i18n::msg!(
+            "A path allowed for writing was replaced after the approval so that it points \
+             somewhere else (through a symbolic link, for example). The command wasn't run, to be \
+             safe."
+        ),
+        (SandboxHost::WindowsNative, "create-failed") => i18n::msg!(
+            "Windows refused the request. Install the latest Windows updates and try again."
+        ),
+        (SandboxHost::WindowsNative, "dev-drive-filter") => i18n::msg!(
+            "A folder the command uses is on a Dev Drive that blocks the sandbox. List the drive's \
+             allowed filters with `fsutil devdrv query <drive>:`, add `bfs` to them with \
+             `fsutil devdrv setFiltersAllowed /volume <drive>: <filters>,bfs`, and restart \
+             Windows."
+        ),
+        (SandboxHost::WindowsNative, "start-failed") => {
+            i18n::msg!("The command couldn't be started inside the sandbox.")
+        }
         (SandboxHost::Remote, "slirp-missing") => i18n::msg!(
             "The sandbox helper (slirp4netns) is missing from `~/.zed_server/` on the remote \
              host, so network access can't be isolated. Reconnecting puts it back."
@@ -1414,6 +1548,12 @@ fn sandbox_for_wrap(
     sandbox_wrap: &SandboxWrap,
     #[cfg(target_os = "windows")] ceiling: &SandboxCeiling,
 ) -> anyhow::Result<sandbox::Sandbox> {
+    // ADR-F107: the Windows-native sandbox's proxy runs in this process and
+    // reads the live allowlist itself, as on macOS and Linux.
+    #[cfg(target_os = "windows")]
+    if sandbox_wrap.windows_backend == sandbox::WindowsSandboxBackend::Native {
+        return sandbox::Sandbox::new_native(sandbox_wrap.to_policy()?).map_err(anyhow::Error::new);
+    }
     #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
     let mut sandbox =
         sandbox::Sandbox::new(sandbox_wrap.to_policy()?).map_err(anyhow::Error::new)?;
@@ -3302,5 +3442,272 @@ mod sandboxed_spawn_tests {
         );
         assert_eq!(program, "/bin/sh");
         assert_eq!(args, ["-c", "make"]);
+    }
+}
+
+#[cfg(test)]
+mod windows_native_sandbox_tests {
+    use super::*;
+
+    /// ADR-F107: a wrap built without saying otherwise runs in WSL, the
+    /// default, so every caller that predates the Windows-native sandbox keeps
+    /// the sandbox it had.
+    #[test]
+    fn a_wrap_runs_in_wsl_by_default() {
+        assert_eq!(
+            SandboxWrap::default().windows_backend,
+            sandbox::WindowsSandboxBackend::Wsl
+        );
+        assert_eq!(
+            sandbox::WindowsSandboxBackend::default(),
+            sandbox::WindowsSandboxBackend::Wsl
+        );
+    }
+
+    /// ADR-F107: what the terminal is handed for a command in the
+    /// Windows-native sandbox is the CLI acting as the launcher, which starts
+    /// the command in PowerShell; run as given, the command can write in its
+    /// project's subfolders and nowhere else. Needs the CLI built beside the
+    /// test (`cargo build -p cli`) and a Windows that can create the sandbox;
+    /// it is skipped otherwise.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_native_wrap_runs_powershell_through_the_launcher_and_confines_writes() {
+        let test_executable = std::env::current_exe().expect("the test's own executable");
+        let cli_name = format!("{}.exe", branding::CLI_CARGO_BIN_NAME);
+        let Some((target_directory, launcher)) = test_executable.ancestors().find_map(|ancestor| {
+            let launcher = ancestor.join(&cli_name);
+            launcher
+                .is_file()
+                .then(|| (ancestor.to_path_buf(), launcher))
+        }) else {
+            eprintln!("skipped: {cli_name} isn't built");
+            return;
+        };
+        sandbox::set_windows_sandbox_launcher_path(launcher.clone());
+        if let Err(error) = sandbox::Sandbox::can_create_native() {
+            eprintln!("skipped: this Windows can't create the Windows sandbox ({error})");
+            return;
+        }
+
+        // Outside `AppData`, which the sandbox hides as a whole.
+        let project = tempfile::tempdir_in(&target_directory).expect("a project folder");
+        let outside = tempfile::tempdir_in(&target_directory).expect("another folder");
+        let project_path =
+            sandbox::resolve_native_grant(project.path()).expect("the project folder resolves");
+        std::fs::create_dir(project_path.join("src")).expect("a subfolder");
+        let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let shell = format!(r"{system_root}\System32\WindowsPowerShell\v1.0\powershell.exe");
+
+        let run = |script: String| {
+            let (program, args, environment) = windows_native_sandboxed_command(
+                shell.clone(),
+                &script,
+                &[],
+                |name| std::env::var(name).ok(),
+                HashMap::default(),
+                &HashMap::default(),
+                HashMap::default(),
+            );
+            let wrap = SandboxWrap {
+                writable_paths: vec![project.path().to_path_buf()],
+                windows_backend: sandbox::WindowsSandboxBackend::Native,
+                ..SandboxWrap::default()
+            };
+            let (program, args, wrapped_environment, sandbox) =
+                futures::executor::block_on(prepare_sandbox_wrap(
+                    program,
+                    args,
+                    Some(project_path.clone()),
+                    Some(wrap),
+                    environment,
+                    SandboxCeiling(None),
+                ))
+                .expect("the command is wrapped");
+            assert_eq!(PathBuf::from(&program), launcher);
+            assert_eq!(
+                args.first().map(String::as_str),
+                Some("--windows-sandbox-launcher")
+            );
+            assert!(args.contains(&shell), "{args:?}");
+            assert!(
+                wrapped_environment.is_empty(),
+                "the command's environment travels in the launcher's file"
+            );
+            let output = futures::executor::block_on(
+                util::command::new_command(&program)
+                    .args(&args)
+                    .current_dir(&project_path)
+                    .output(),
+            )
+            .expect("the launcher starts");
+            drop(sandbox);
+            output
+        };
+
+        let inside = project_path.join("src").join("inside.txt");
+        let output = run(format!(
+            "Set-Content -LiteralPath '{}' -Value x",
+            inside.display()
+        ));
+        assert!(
+            output.status.success() && inside.is_file(),
+            "a write in the project's subfolder: {output:?}"
+        );
+
+        let top_level = project_path.join("new.txt");
+        let outside_file = outside.path().join("outside.txt");
+        for denied in [&top_level, &outside_file] {
+            let output = run(format!(
+                "Set-Content -LiteralPath '{}' -Value x",
+                denied.display()
+            ));
+            assert!(
+                !denied.exists(),
+                "{} was written: {output:?}",
+                denied.display()
+            );
+        }
+    }
+
+    /// ADR-F107: the command a Windows-native sandbox is handed is a
+    /// PowerShell command line, and its environment holds the listed host
+    /// variables, the terminal's own, `terminal.env` and the extra variables,
+    /// and nothing else of the editor's.
+    #[test]
+    fn the_native_command_runs_in_powershell_with_only_its_own_environment() {
+        let editor_environment = HashMap::from_iter(
+            [
+                ("PATH", r"C:\Windows\system32;C:\tools"),
+                ("SystemRoot", r"C:\Windows"),
+                ("USERPROFILE", r"C:\Users\me"),
+                ("HTTPS_PROXY", "http://corporate:3128"),
+                ("OPENAI_API_KEY", "sk-secret"),
+                ("SSH_AUTH_SOCK", r"\.\pipe\openssh-ssh-agent"),
+                ("ZED_RELEASE_CHANNEL", "dev"),
+                ("GITHUB_TOKEN", "ghp_secret"),
+            ]
+            .map(|(name, value)| (name.to_string(), value.to_string())),
+        );
+        let settings_environment = HashMap::from_iter(
+            [
+                ("Path", r"C:\project\bin"),
+                ("RUST_LOG", "debug"),
+                ("TEMP", r"C:\elsewhere"),
+                ("https_proxy", "http://elsewhere:8080"),
+                ("BAD-NAME", "x"),
+            ]
+            .map(|(name, value)| (name.to_string(), value.to_string())),
+        );
+        let zed_environment = HashMap::from_iter([("ZED_TERM".to_string(), "true".to_string())]);
+        let extra_environment = HashMap::from_iter([("PAGER".to_string(), String::new())]);
+        let shell = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe".to_string();
+
+        let (program, args, environment) = windows_native_sandboxed_command(
+            shell.clone(),
+            "cargo test",
+            &[],
+            |name| editor_environment.get(name).cloned(),
+            zed_environment,
+            &settings_environment,
+            extra_environment,
+        );
+
+        assert_eq!(program, shell);
+        assert_eq!(args, ["-C", "$null | & {cargo test}"]);
+        let mut names = environment.keys().cloned().collect::<Vec<_>>();
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                "PAGER",
+                "Path",
+                "RUST_LOG",
+                "SystemRoot",
+                "USERPROFILE",
+                "ZED_TERM",
+            ]
+        );
+        assert_eq!(environment["Path"], r"C:\project\bin");
+        // M1: neither the editor's proxy (it may carry credentials) nor one
+        // from `terminal.env` reaches the command; the sandbox sets its own.
+        assert!(
+            !environment
+                .keys()
+                .any(|name| name.to_ascii_uppercase().ends_with("_PROXY")),
+            "{environment:?}"
+        );
+        for secret in [
+            "OPENAI_API_KEY",
+            "SSH_AUTH_SOCK",
+            "GITHUB_TOKEN",
+            "ZED_RELEASE_CHANNEL",
+        ] {
+            assert!(!environment.contains_key(secret), "{secret}");
+        }
+    }
+
+    /// ADR-F107: the launcher's failure line gets one explanation per code,
+    /// after the line, in English for the agent; the WSL and remote markers
+    /// are not mistaken for it, nor it for them.
+    #[test]
+    fn launcher_failures_are_explained_per_code() {
+        let codes = [
+            "unsupported-windows",
+            "launcher-args",
+            "env-file",
+            "grant-redirected",
+            "create-failed",
+            "dev-drive-filter",
+            "start-failed",
+        ];
+        let mut reasons = Vec::new();
+        for code in codes {
+            let output = format!("zed-windows-sandbox: {code}: detail\n");
+            let annotated = annotate_sandbox_setup_failure(output.clone(), Some(126));
+            let reason = annotated
+                .strip_prefix(&output)
+                .unwrap_or_else(|| panic!("{code}: the marker line stays first: {annotated}"))
+                .trim_end()
+                .to_string();
+            assert!(
+                reason.starts_with("Could not create the Windows sandbox: "),
+                "{code}: {reason}"
+            );
+            assert!(!reason.contains("Unknown reason"), "{code}: {reason}");
+            assert!(!reason.contains('\n'), "{code}: no hint follows: {reason}");
+            assert_eq!(
+                annotate_sandbox_setup_failure(annotated.clone(), Some(126)),
+                annotated,
+                "{code}: explained once"
+            );
+            reasons.push(reason);
+        }
+        reasons.sort();
+        reasons.dedup();
+        assert_eq!(reasons.len(), codes.len(), "one message per code");
+
+        let ordinary = "zed-windows-sandbox: start-failed: detail\n".to_string();
+        assert_eq!(
+            annotate_sandbox_setup_failure(ordinary.clone(), Some(1)),
+            ordinary,
+            "only exit code 126 is the launcher's"
+        );
+        let unknown = annotate_sandbox_setup_failure(
+            "zed-windows-sandbox: new-code: x\n".to_string(),
+            Some(126),
+        );
+        assert!(
+            unknown.contains("Could not create the Windows sandbox: Unknown reason (new-code)"),
+            "{unknown}"
+        );
+        assert!(
+            wsl_sandbox_setup_failure_message(Some(126), "zed-windows-sandbox: start-failed: x")
+                .is_none()
+        );
+        assert!(
+            remote_sandbox_setup_failure_message(Some(126), "zed-windows-sandbox: start-failed: x")
+                .is_none()
+        );
     }
 }

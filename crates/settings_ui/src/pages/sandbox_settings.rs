@@ -8,7 +8,7 @@ use ui::{Banner, Divider, Severity, SwitchField, ToggleState, Tooltip, prelude::
 use util::ResultExt as _;
 
 use crate::SettingsWindow;
-use crate::components::{SettingsInputField, SettingsSectionHeader};
+use crate::components::{EnumVariantDropdown, SettingsInputField, SettingsSectionHeader};
 
 const DOMAINS_DESCRIPTION: &str = i18n::msg!(
     "Each entry is an exact domain (github.com) or a leading-*. subdomain wildcard (*.npmjs.org). IP addresses and local domains are not allowed. An entry here only takes effect within the editor-wide network allowlist: a host that is not on that list stays unreachable even if you add it here."
@@ -49,6 +49,20 @@ const ENABLE_SANDBOX_DESCRIPTION: &str = i18n::msg!(
 const ENABLE_SANDBOX_LOCKED_DESCRIPTION: &str = i18n::msg!(
     "Wrap agent-run terminal commands in an OS-level sandbox. It can only be turned off while running outside the sandbox is allowed (above)."
 );
+
+/// ADR-F107: the requirements and the other limits are in the docs; the one
+/// limit named here is the one that lets data leave the sandbox.
+const WINDOWS_SANDBOX_DESCRIPTION: &str = i18n::msg!(
+    "Where the built-in agent's terminal commands run. The Windows sandbox doesn't block DNS lookups."
+);
+
+/// The labels of [`settings::WindowsSandboxContent`]'s variants, in the order
+/// of `VariantArray::VARIANTS`. The strum names ("Wsl", "Native") are the
+/// stored values, not what the user should read. "Windows" rather than
+/// "Windows Sandbox", which is the name of an unrelated Windows feature. The
+/// labels are translated under the enum's name in `_settings.po`, like the
+/// settings table's dropdowns.
+pub(crate) const WINDOWS_SANDBOX_LABELS: &[&str] = &["WSL", "Windows", "Automatic"];
 
 const WRITE_PATHS_DESCRIPTION: &str = i18n::msg!(
     "Each entry must be an absolute path and grants write access to the whole subtree, except protected Git metadata."
@@ -133,6 +147,9 @@ pub(crate) fn render_sandbox_settings_page(
             .disabled(!outside_allowed)
             .tab_index(0),
         )
+        .when(cfg!(target_os = "windows"), |this| {
+            this.child(render_windows_sandbox_choice(cx))
+        })
         .child(
             SwitchField::new(
                 "sandbox-allow-unrestricted-network",
@@ -321,6 +338,41 @@ fn render_project_thread_defaults(cx: &mut Context<SettingsWindow>) -> AnyElemen
             .on_click(cx.listener(|this, _, window, cx| {
                 this.open_current_settings_file(window, cx);
             })),
+        )
+        .into_any_element()
+}
+
+fn render_windows_sandbox_choice(cx: &mut Context<SettingsWindow>) -> AnyElement {
+    let title = i18n::t!("Sandbox on Windows");
+    let description = i18n::tr(WINDOWS_SANDBOX_DESCRIPTION);
+    h_flex()
+        .w_full()
+        .gap_4()
+        .justify_between()
+        .child(
+            v_flex()
+                .min_w_0()
+                .flex_1()
+                .gap_0p5()
+                .child(Label::new(title))
+                .child(
+                    Label::new(description)
+                        .size(LabelSize::Small)
+                        .color(Color::Muted),
+                ),
+        )
+        .child(
+            EnumVariantDropdown::new(
+                "sandbox-windows-backend",
+                project::agent_sandbox::windows_sandbox_choice(cx),
+                <settings::WindowsSandboxContent as strum::VariantArray>::VARIANTS,
+                WINDOWS_SANDBOX_LABELS,
+                |value, _window, cx| set_windows_sandbox(value, cx),
+            )
+            .title_case(false)
+            .aria_label(title)
+            .aria_description(description)
+            .tab_index(0),
         )
         .into_any_element()
 }
@@ -610,6 +662,13 @@ fn set_allow_unrestricted_network(value: bool, cx: &mut App) {
     });
 }
 
+/// ADR-F107: written to the user settings file, the only one it is read from.
+fn set_windows_sandbox(value: settings::WindowsSandboxContent, cx: &mut App) {
+    update_sandbox_permissions(cx, move |permissions| {
+        permissions.windows_sandbox = Some(value);
+    });
+}
+
 fn set_sandbox_enabled(value: bool, cx: &mut App) {
     // The UI presents an "enabled" switch, but the stored setting is the
     // inverse (`allow_unsandboxed`).
@@ -811,6 +870,83 @@ mod tests {
             );
             assert_eq!(
                 cx.update(|cx| project::agent_sandbox::unrestricted_network_allowed(cx)),
+                value
+            );
+        }
+    }
+
+    #[test]
+    fn test_windows_sandbox_labels_cover_every_variant() {
+        use strum::VariantArray as _;
+        assert_eq!(
+            WINDOWS_SANDBOX_LABELS.len(),
+            settings::WindowsSandboxContent::VARIANTS.len()
+        );
+        assert_eq!(
+            settings::WindowsSandboxContent::VARIANTS,
+            [
+                settings::WindowsSandboxContent::Wsl,
+                settings::WindowsSandboxContent::Native,
+                settings::WindowsSandboxContent::Auto,
+            ]
+        );
+    }
+
+    /// ADR-F107: the "Sandbox on Windows" dropdown writes `windows_sandbox` to the user's own
+    /// settings file, the one it is read from, so the dropdown then shows what it wrote; the
+    /// neighbouring permissions are left as they were.
+    #[gpui::test]
+    async fn test_windows_sandbox_dropdown_writes_the_user_settings_file(cx: &mut TestAppContext) {
+        use settings::WindowsSandboxContent;
+
+        let fs = fs::FakeFs::new(cx.executor());
+        cx.update(|cx| {
+            let store = SettingsStore::test(cx);
+            cx.set_global(store);
+            <dyn fs::Fs>::set_global(fs.clone(), cx);
+        });
+        fs.create_dir(
+            paths::settings_file()
+                .parent()
+                .expect("settings file has a parent directory"),
+        )
+        .await
+        .expect("settings directory can be created");
+        fs.save(
+            paths::settings_file(),
+            &r#"{ "agent": { "sandbox_permissions": { "allow_all_hosts": true } } }"#.into(),
+            language::LineEnding::Unix,
+        )
+        .await
+        .expect("settings file can be written");
+        cx.run_until_parked();
+        assert_eq!(
+            cx.update(|cx| project::agent_sandbox::windows_sandbox_choice(cx)),
+            WindowsSandboxContent::Wsl
+        );
+
+        for (value, stored) in [
+            (WindowsSandboxContent::Native, "native"),
+            (WindowsSandboxContent::Auto, "auto"),
+            (WindowsSandboxContent::Wsl, "wsl"),
+        ] {
+            cx.update(|cx| set_windows_sandbox(value, cx));
+            cx.run_until_parked();
+            let text = fs
+                .load(paths::settings_file())
+                .await
+                .expect("the settings file");
+            let written: serde_json::Value =
+                serde_json::from_str(&text).expect("the settings file is JSON");
+            let permissions = &written["agent"]["sandbox_permissions"];
+            assert_eq!(permissions["windows_sandbox"], stored, "{text}");
+            assert_eq!(
+                permissions["allow_all_hosts"],
+                serde_json::Value::Bool(true),
+                "{text}"
+            );
+            assert_eq!(
+                cx.update(|cx| project::agent_sandbox::windows_sandbox_choice(cx)),
                 value
             );
         }

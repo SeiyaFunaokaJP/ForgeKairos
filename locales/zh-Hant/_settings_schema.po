@@ -2311,6 +2311,14 @@ msgid "Rules for rendering LSP semantic tokens."
 msgstr "LSP 語意標記的轉譯規則。"
 
 msgctxt "settings schema"
+msgid "Run the built-in agent's terminal commands in WSL."
+msgstr "在 WSL 中執行內建代理的終端機命令。"
+
+msgctxt "settings schema"
+msgid "Run the built-in agent's terminal commands in the Windows sandbox,\nwhich works without WSL."
+msgstr "在 Windows 沙箱中執行內建代理的終端機命令，不需要 WSL。"
+
+msgctxt "settings schema"
 msgid "Save after inactivity period of `milliseconds`."
 msgstr "在 `milliseconds` 毫秒的閒置期後自動儲存。"
 
@@ -3739,6 +3747,10 @@ msgid "Use system clipboard."
 msgstr "使用系統剪貼簿。"
 
 msgctxt "settings schema"
+msgid "Use the Windows sandbox only when WSL isn't installed."
+msgstr "只在未安裝 WSL 時使用 Windows 沙箱。"
+
+msgctxt "settings schema"
 msgid "Use the current file's directory, falling back to the project directory,\nthen the first project in the workspace."
 msgstr "使用目前檔案的資料夾，若無法使用則改用專案資料夾，再其次為工作區中的第一個專案。"
 
@@ -3981,6 +3993,10 @@ msgstr "設為 true 時，啟用在緩衝區中拖放選取的文字。\n\n預�
 msgctxt "settings schema"
 msgid "When using OpenAiChat protocol, whether thinking tokens are sent as a dedicated `reasoning_content` field or inline in message text."
 msgstr "使用 OpenAiChat 通訊協定時，思考 Token 是以專用的 `reasoning_content` 欄位傳送，還是內嵌在訊息文字中。"
+
+msgctxt "settings schema"
+msgid "Where the built-in agent's terminal commands run on Windows. `wsl` runs\nthem in WSL, the more complete sandbox. `native` runs them in the\nWindows sandbox, which works without WSL. The Windows sandbox needs\nWindows 11 24H2 or later with the latest updates. The Windows sandbox\ndoesn't block DNS lookups. `auto` uses the Windows sandbox only when\nWSL isn't installed. External agents and Claude Code tabs always run in\nWSL. Only the user settings file is read. Ignored on macOS and Linux.\nDefault: wsl"
+msgstr "內建代理的終端機命令在 Windows 上的執行位置。`wsl` 在 WSL 中執行，這是較完整的沙箱。`native` 在 Windows 沙箱中執行，不需要 WSL。Windows 沙箱需要已安裝最新更新的 Windows 11 24H2 或更新版本。Windows 沙箱不會封鎖 DNS 查詢。`auto` 只在未安裝 WSL 時使用 Windows 沙箱。外部代理程式與 Claude Code 分頁一律在 WSL 中執行。只會讀取使用者設定檔。在 macOS 和 Linux 上會忽略。\n預設值：wsl"
 
 msgctxt "settings schema"
 msgid "Where to dock the AI browser panel. Can be 'left', 'right' or 'bottom'.\n\nDefault: right"

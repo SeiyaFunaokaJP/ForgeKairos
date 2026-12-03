@@ -2312,6 +2312,14 @@ msgid "Rules for rendering LSP semantic tokens."
 msgstr "LSP セマンティックトークンをレンダリングするためのルール。"
 
 msgctxt "settings schema"
+msgid "Run the built-in agent's terminal commands in WSL."
+msgstr "内蔵エージェントのターミナルのコマンドを WSL で実行します。"
+
+msgctxt "settings schema"
+msgid "Run the built-in agent's terminal commands in the Windows sandbox,\nwhich works without WSL."
+msgstr "内蔵エージェントのターミナルのコマンドを Windows サンドボックスで実行します。WSL がなくても使えます。"
+
+msgctxt "settings schema"
 msgid "Save after inactivity period of `milliseconds`."
 msgstr "`milliseconds` の非アクティブ期間後に保存します。"
 
@@ -3740,6 +3748,10 @@ msgid "Use system clipboard."
 msgstr "システムクリップボードを使用します。"
 
 msgctxt "settings schema"
+msgid "Use the Windows sandbox only when WSL isn't installed."
+msgstr "WSL がインストールされていないときだけ Windows サンドボックスを使います。"
+
+msgctxt "settings schema"
 msgid "Use the current file's directory, falling back to the project directory,\nthen the first project in the workspace."
 msgstr "現在のファイルのディレクトリを使用し、プロジェクトディレクトリにフォールバックし、次にワークスペース内の最初のプロジェクトにフォールバックします。"
 
@@ -3982,6 +3994,10 @@ msgstr "true の場合、バッファーでのドラッグ＆ドロップによ�
 msgctxt "settings schema"
 msgid "When using OpenAiChat protocol, whether thinking tokens are sent as a dedicated `reasoning_content` field or inline in message text."
 msgstr "OpenAiChat プロトコルを使用する場合、thinking トークンを専用の `reasoning_content` フィールドとして送信するか、メッセージテキスト内にインラインで送信するかを設定します。"
+
+msgctxt "settings schema"
+msgid "Where the built-in agent's terminal commands run on Windows. `wsl` runs\nthem in WSL, the more complete sandbox. `native` runs them in the\nWindows sandbox, which works without WSL. The Windows sandbox needs\nWindows 11 24H2 or later with the latest updates. The Windows sandbox\ndoesn't block DNS lookups. `auto` uses the Windows sandbox only when\nWSL isn't installed. External agents and Claude Code tabs always run in\nWSL. Only the user settings file is read. Ignored on macOS and Linux.\nDefault: wsl"
+msgstr "Windows で内蔵エージェントのターミナルのコマンドを実行する場所です。`wsl` は WSL で実行します。WSL のサンドボックスのほうが多くを保護します。`native` は Windows サンドボックスで実行します。WSL がなくても使えます。Windows サンドボックスには、最新の更新プログラムを適用した Windows 11 24H2 以降が必要です。Windows サンドボックスは DNS の名前解決をブロックしません。`auto` は、WSL がインストールされていないときだけ Windows サンドボックスを使います。外部エージェントと Claude Code のタブは常に WSL で実行されます。読み取るのはユーザー設定ファイルだけです。macOS と Linux では無視されます。\n既定値: wsl"
 
 msgctxt "settings schema"
 msgid "Where to dock the AI browser panel. Can be 'left', 'right' or 'bottom'.\n\nDefault: right"
