@@ -107,6 +107,15 @@ pub trait DestinationPolicy: Send + Sync + 'static {
     fn forbids_address(&self, _address: std::net::IpAddr) -> bool {
         false
     }
+
+    /// Whether `host`, a name the proxy is about to hand to an upstream proxy
+    /// without resolving it, names this computer. Asked only for a destination
+    /// that must not reach local addresses: the upstream resolves the name, so
+    /// [`Self::forbids_address`] never sees where it leads. `host` is in lower
+    /// case, without a trailing dot.
+    fn forbids_host_name(&self, _host: &str) -> bool {
+        false
+    }
 }
 
 /// What a [`DestinationPolicy`] decided about one destination.

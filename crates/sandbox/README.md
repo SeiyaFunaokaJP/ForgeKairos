@@ -393,12 +393,22 @@ because it must be a console program the PTY can start.
   from the sandbox only: they are removed from the command's environment in
   every mode, set to the sandbox's proxy in proxy mode, and a corporate proxy
   to chain through is read from the editor's own environment.
-- Network: blocked, or only the in-process proxy (`outer_policy` is the
-  editor-wide ceiling), which PSEC also sets as the command's WinHTTP proxy.
-  The proxy runs on this computer, so an "any host" grant under the ceiling is
+- Network: blocked, or only the in-process proxy, which PSEC also sets as the
+  command's WinHTTP proxy. Its `outer_policy` is
+  `windows_native::ThisComputerRefused`: the editor-wide ceiling, plus this
+  computer's own addresses (a bind probe) and names, for every grant. The
+  proxy runs on this computer, so an "any host" grant under the ceiling is
   limited to public addresses (`windows_native::PublicAddressesOnly`, as in
-  WSL); named hosts keep the allowlist's own refusal of local addresses. An
-  unrestricted grant with no ceiling published gets the raw network.
+  WSL); named hosts keep the allowlist's own refusal of local addresses. With
+  a corporate proxy, such grants are refused, before the corporate proxy is
+  asked, local IP literals, `localhost` and this computer's names; a name
+  only the corporate proxy can resolve is its to decide. An unrestricted
+  grant with no ceiling published gets the raw network.
+- Built-in protected entries the backend can't reach are left out rather than
+  failing every command: one off a fixed drive for this backend, one that
+  can't be mapped into WSL (a network share) for WSL. This is how a Documents
+  folder redirected to a share is handled; a path the caller asks to protect
+  is never left out.
 - Failures of the launcher print `zed-windows-sandbox: <code>: <detail>` and
   exit with 126. The codes are `unsupported-windows`, `launcher-args`,
   `env-file`, `grant-redirected`, `create-failed`, `dev-drive-filter` and

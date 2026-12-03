@@ -203,6 +203,9 @@ msgstr "WSL 沙箱輔助程式傳回了非 UTF-8 的標準路徑（內部錯誤�
 msgid "The Windows sandbox can only allow writes to folders on a local drive, such as `C:\\…`. `{path}` is in WSL or on a network location. To use it, set “Sandbox on Windows” to WSL."
 msgstr "Windows 沙箱只能允許寫入本機磁碟機上的資料夾，例如 `C:\\…`。`{path}` 位於 WSL 或網路位置。若要使用此資料夾，請將「Windows 上的沙箱」設為 WSL。"
 
+msgid "The Windows sandbox can't allow writes to `{path}`, because it holds files the editor uses to start sandboxed commands."
+msgstr "Windows 沙箱無法允許寫入 `{path}`，因為此資料夾包含編輯器用來啟動沙箱命令的檔案。"
+
 msgid "The agent executable was installed in {distro}, but it could not be verified. Try again."
 msgstr "已在 {distro} 中安裝代理執行檔，但無法驗證。請再試一次。"
 

@@ -203,6 +203,9 @@ msgstr "WSL 沙盒辅助程序返回了非 UTF-8 的规范路径（内部错误�
 msgid "The Windows sandbox can only allow writes to folders on a local drive, such as `C:\\…`. `{path}` is in WSL or on a network location. To use it, set “Sandbox on Windows” to WSL."
 msgstr "Windows 沙盒只能允许写入本地驱动器上的文件夹，例如 `C:\\…`。`{path}` 位于 WSL 中或网络位置上。若要使用该文件夹，请将“Windows 上的沙盒”设为 WSL。"
 
+msgid "The Windows sandbox can't allow writes to `{path}`, because it holds files the editor uses to start sandboxed commands."
+msgstr "Windows 沙盒无法允许写入 `{path}`，因为该文件夹包含编辑器用于启动沙盒命令的文件。"
+
 msgid "The agent executable was installed in {distro}, but it could not be verified. Try again."
 msgstr "智能体可执行文件已安装到 {distro}，但无法验证。请重试。"
 

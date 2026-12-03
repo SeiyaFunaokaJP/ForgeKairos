@@ -1536,6 +1536,8 @@ ok",
         );
         sandbox::set_network_ceiling(Some(Arc::new(Ceiling)));
 
+        this_computer_checks(layout, report, lan, online)?;
+
         if online {
             let restricted =
                 || unrestricted_restricted_fs(layout, restricted_hosts(&["example.com"]));
@@ -1568,6 +1570,208 @@ ok",
             );
         }
         Ok(())
+    }
+
+    /// An editor-wide ceiling that permits every host and local addresses, as
+    /// the editor's own egress allowlist does for a local model server: what
+    /// is refused below is refused by the sandbox itself.
+    struct PermissiveCeiling;
+
+    impl DestinationPolicy for PermissiveCeiling {
+        fn evaluate(&self, _host: &str, _port: u16) -> PolicyDecision {
+            PolicyDecision::Allow {
+                permit_local_addresses: true,
+            }
+        }
+    }
+
+    /// A stand-in for a corporate proxy: answers every `CONNECT` with a
+    /// tunnel whose far end replies `200 OK`, and records the request lines.
+    fn serve_upstream(listener: TcpListener, requests: Arc<std::sync::Mutex<Vec<String>>>) {
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else {
+                    continue;
+                };
+                let mut buffer = [0u8; 4096];
+                let length = match stream.read(&mut buffer) {
+                    Ok(length) => length,
+                    Err(error) => {
+                        eprintln!("test upstream: {error}");
+                        continue;
+                    }
+                };
+                let request = String::from_utf8_lossy(&buffer[..length]).into_owned();
+                let first_line = request.lines().next().unwrap_or_default().to_string();
+                requests
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .push(first_line);
+                if let Err(error) = stream
+                    .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                    .and_then(|()| stream.read(&mut buffer).map(|_| ()))
+                    .and_then(|()| {
+                        stream.write_all(
+                            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
+                        )
+                    })
+                {
+                    eprintln!("test upstream: {error}");
+                }
+            }
+        });
+    }
+
+    /// The first address this computer holds that is public, so that only the
+    /// check of this computer's own addresses can refuse it.
+    fn public_address_of_this_computer() -> Option<IpAddr> {
+        ["0.0.0.0:0", "[::]:0"]
+            .into_iter()
+            .zip(["192.0.2.1:9", "[2001:db8::1]:9"])
+            .find_map(|(local, remote)| {
+                let socket = UdpSocket::bind(local).ok()?;
+                socket.connect(remote).ok()?;
+                let address = socket.local_addr().ok()?.ip();
+                (!http_proxy::is_forbidden_ip(address)).then_some(address)
+            })
+    }
+
+    /// N2: hosts approved by name that are this computer, and local hosts
+    /// under a corporate proxy, are refused by the proxy.
+    fn this_computer_checks(
+        layout: &Layout,
+        report: &mut Report,
+        lan: Option<(IpAddr, u16)>,
+        online: bool,
+    ) -> Result<()> {
+        sandbox::set_network_ceiling(Some(Arc::new(PermissiveCeiling)));
+        let computer_name = std::env::var("COMPUTERNAME")
+            .context("Windows names the computer")?
+            .to_ascii_lowercase();
+
+        match lan {
+            Some((address, lan_port)) => {
+                let outcome = cmd_script(
+                    layout,
+                    "net-named-this-computer",
+                    &curl(&format!("http://{computer_name}:{lan_port}/")),
+                    unrestricted_restricted_fs(layout, restricted_hosts(&[&computer_name]))?,
+                )?;
+                report.record(
+                    "net.restricted.this-computer-by-name",
+                    Some(outcome.stdout.trim() == "511"),
+                    "511 (the proxy's refusal)",
+                    &format!("{} ({computer_name} at {address})", outcome.summary()),
+                );
+            }
+            None => report.record(
+                "net.restricted.this-computer-by-name",
+                None,
+                "",
+                "no LAN address here",
+            ),
+        }
+
+        // A name that resolves to this computer's public address passes the
+        // filter on local ranges; only the check of this computer's own
+        // addresses refuses it.
+        match public_address_of_this_computer().filter(|_| online) {
+            Some(address) => {
+                let listener = TcpListener::bind((address, 0))?;
+                let public_port = listener.local_addr()?.port();
+                serve(listener);
+                let name = format!("{}.sslip.io", address.to_string().replace([':', '.'], "-"));
+                let outcome = cmd_script(
+                    layout,
+                    "net-named-public-address",
+                    &curl(&format!("http://{name}:{public_port}/")),
+                    unrestricted_restricted_fs(layout, restricted_hosts(&[&name]))?,
+                )?;
+                report.record(
+                    "net.restricted.name-at-this-computers-public-address",
+                    Some(outcome.stdout.trim() == "511"),
+                    "511 (the proxy's refusal)",
+                    &format!("{} ({name})", outcome.summary()),
+                );
+            }
+            None => report.record(
+                "net.restricted.name-at-this-computers-public-address",
+                None,
+                "",
+                if online {
+                    "this computer has no public address"
+                } else {
+                    "needs -Online"
+                },
+            ),
+        }
+
+        let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let upstream = TcpListener::bind("127.0.0.1:0")?;
+        let upstream_port = upstream.local_addr()?.port();
+        serve_upstream(upstream, requests.clone());
+        // The editor's own environment names the corporate proxy. This program
+        // runs one check at a time, so nothing reads the environment meanwhile.
+        unsafe { std::env::set_var("HTTPS_PROXY", format!("http://127.0.0.1:{upstream_port}")) };
+        let result = (|| -> Result<()> {
+            let capped = || unrestricted_restricted_fs(layout, SandboxNetPolicy::Unrestricted);
+            for (id, host) in [
+                (
+                    "net.capped.upstream.private-address",
+                    "10.1.2.3".to_string(),
+                ),
+                (
+                    "net.capped.upstream.this-computer-by-name",
+                    computer_name.clone(),
+                ),
+                ("net.capped.upstream.localhost", "localhost".to_string()),
+            ] {
+                let outcome = cmd_script(
+                    layout,
+                    &id.replace('.', "-"),
+                    &curl(&format!("http://{host}:8080/")),
+                    capped()?,
+                )?;
+                let reached_upstream = requests
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .iter()
+                    .any(|line| line.to_ascii_lowercase().contains(&host));
+                report.record(
+                    id,
+                    Some(outcome.stdout.trim() == "511" && !reached_upstream),
+                    "511, and the corporate proxy never asked",
+                    &format!(
+                        "{} (asked the corporate proxy: {reached_upstream})",
+                        outcome.summary()
+                    ),
+                );
+            }
+            let outcome = cmd_script(
+                layout,
+                "net-capped-upstream-public-host",
+                &curl("http://example.com/"),
+                capped()?,
+            )?;
+            let reached_upstream = requests
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .iter()
+                .any(|line| line.starts_with("CONNECT example.com:80"));
+            report.record(
+                "net.capped.upstream.public-host",
+                Some(outcome.stdout.trim() == "200" && reached_upstream),
+                "200 through the corporate proxy",
+                &format!(
+                    "{} (asked the corporate proxy: {reached_upstream})",
+                    outcome.summary()
+                ),
+            );
+            Ok(())
+        })();
+        unsafe { std::env::remove_var("HTTPS_PROXY") };
+        sandbox::set_network_ceiling(Some(Arc::new(Ceiling)));
+        result
     }
 
     fn unrestricted_restricted_fs(

@@ -832,9 +832,14 @@ const PROTECTS_NOT_YET_EXISTING_PATHS: bool = cfg!(target_os = "macos");
 /// ([`protected_paths::absent_worktree_git_directories`]): the caller's own
 /// entry for it cannot be captured before it exists, and every route to this
 /// function would otherwise have to remember not to drop it.
+///
+/// On Windows a built-in entry that `backend` cannot reach is left out (see
+/// [`builtin_entry_is_reachable`]); `backend` is ignored elsewhere.
 fn add_builtin_protected_paths(
     requested: Vec<HostFilesystemLocation>,
     writable_paths: &[HostFilesystemLocation],
+    #[cfg_attr(not(target_os = "windows"), expect(unused_variables))]
+    backend: WindowsSandboxBackend,
 ) -> Result<ProtectedSetup, SandboxError> {
     let Some(home) = protected_paths::home_dir_from_environment() else {
         return Err(SandboxError::Other(
@@ -856,6 +861,8 @@ fn add_builtin_protected_paths(
             builtin_paths.push(git_directory);
         }
     }
+    #[cfg(target_os = "windows")]
+    let builtin_paths = reachable_builtin_protected_paths(builtin_paths, backend);
     let requested_count = requested.len();
     let setup = merge_protected_paths(requested, writable_paths, builtin_paths)?;
 
@@ -867,6 +874,47 @@ fn add_builtin_protected_paths(
         setup.missing.len()
     );
     Ok(setup)
+}
+
+/// `builtin_paths` without the entries `backend` cannot reach (see
+/// [`builtin_entry_is_reachable`]).
+#[cfg(target_os = "windows")]
+fn reachable_builtin_protected_paths(
+    builtin_paths: Vec<PathBuf>,
+    backend: WindowsSandboxBackend,
+) -> Vec<PathBuf> {
+    builtin_paths
+        .into_iter()
+        .filter(|path| {
+            let reachable = builtin_entry_is_reachable(path, backend);
+            if !reachable {
+                log::info!(
+                    "[sandbox] not protecting {} ({backend:?} sandbox commands can't reach it)",
+                    path.display()
+                );
+            }
+            reachable
+        })
+        .collect()
+}
+
+/// Whether a command in `backend` could reach the built-in entry `path` at
+/// all, so that it has to be protected.
+///
+/// A known folder Windows keeps on a network share (folder redirection) puts
+/// entries such as `\\server\share\Documents\PowerShell` into the built-in set.
+/// Neither backend can protect such a path, and failing every command over it
+/// would make the sandbox unusable for that account. Neither backend lets a
+/// command reach it either: the Windows sandbox reads and writes fixed drives
+/// only, and WSL sees Windows files only through the drive mounts. Only
+/// built-in entries are left out this way; a path the caller asked to protect
+/// that cannot be protected still refuses the command.
+#[cfg(target_os = "windows")]
+fn builtin_entry_is_reachable(path: &Path, backend: WindowsSandboxBackend) -> bool {
+    match backend {
+        WindowsSandboxBackend::Native => windows_native::is_on_fixed_drive(path),
+        WindowsSandboxBackend::Wsl => windows_wsl::can_map_protected_path(path),
+    }
 }
 
 /// The protected set for one command: what exists and can be enforced object by
@@ -1333,6 +1381,84 @@ mod builtin_protected_paths_tests {
             ]
         };
         assert_eq!(setup.missing, expected_missing);
+    }
+
+    /// N1: a Documents folder redirected to a network share puts its PowerShell
+    /// folders into the built-in set as UNC paths. Neither backend can capture
+    /// or map one, so before they were left out every command failed. They are
+    /// left out for both backends now, while the home's own entries stay; a
+    /// caller that names such a path itself still cannot have it protected.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn the_powershell_profiles_of_a_documents_folder_on_a_network_share_are_left_out() {
+        let home = Path::new(r"C:\Users\me");
+        let documents = Path::new(r"\\server\share\me\Documents");
+        let moved = protected_paths::powershell_profile_directories(Some(documents));
+        let builtin = protected_paths::local_builtin_protected_paths(home, &moved);
+        for path in &moved {
+            assert!(builtin.contains(path), "{} is not built in", path.display());
+            assert!(
+                HostFilesystemLocation::capture(path).is_err(),
+                "{} can be captured",
+                path.display()
+            );
+            assert!(
+                !windows_wsl::can_map_protected_path(path),
+                "{} can be mapped into WSL",
+                path.display()
+            );
+        }
+
+        for backend in [WindowsSandboxBackend::Wsl, WindowsSandboxBackend::Native] {
+            let reachable = reachable_builtin_protected_paths(builtin.clone(), backend);
+            for path in &moved {
+                assert!(
+                    !reachable.contains(path),
+                    "{backend:?} keeps {}",
+                    path.display()
+                );
+            }
+            for path in [
+                home.join(r"Documents\PowerShell"),
+                home.join(r"Documents\WindowsPowerShell"),
+                home.join(".ssh"),
+            ] {
+                assert!(
+                    reachable.contains(&path),
+                    "{backend:?} drops {}",
+                    path.display()
+                );
+            }
+            assert_eq!(
+                reachable.len(),
+                builtin.len() - moved.len(),
+                "{backend:?} drops more than the network share"
+            );
+            merge_protected_paths(Vec::new(), &[], reachable)
+                .unwrap_or_else(|error| panic!("{backend:?} fails the command: {error}"));
+        }
+    }
+
+    /// N1: the Windows sandbox reads fixed drives only, so it also leaves out a
+    /// built-in entry on any other drive; WSL maps every drive letter.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn only_the_windows_sandbox_leaves_out_entries_off_a_fixed_drive() {
+        let Some(letter) = (b'A'..=b'Z').find(|letter| !windows_psec::is_fixed_drive(*letter))
+        else {
+            return;
+        };
+        let elsewhere = PathBuf::from(format!(r"{}:\Documents\PowerShell", char::from(letter)));
+        let on_fixed = PathBuf::from(r"C:\Users\me\.ssh");
+        let paths = vec![elsewhere, on_fixed.clone()];
+        assert_eq!(
+            reachable_builtin_protected_paths(paths.clone(), WindowsSandboxBackend::Native),
+            [on_fixed]
+        );
+        assert_eq!(
+            reachable_builtin_protected_paths(paths.clone(), WindowsSandboxBackend::Wsl),
+            paths
+        );
     }
 
     #[test]
@@ -1955,7 +2081,11 @@ impl Sandbox {
             SandboxFsPolicy::Unrestricted {
                 protected_paths, ..
             } => {
-                let protected = add_builtin_protected_paths(protected_paths, &[])?;
+                let protected = add_builtin_protected_paths(
+                    protected_paths,
+                    &[],
+                    WindowsSandboxBackend::Native,
+                )?;
                 let native_fs = windows_native::native_fs_input(
                     true,
                     &[],
@@ -1991,7 +2121,11 @@ impl Sandbox {
                     &writable_paths,
                     &protected_paths,
                 )?;
-                let protected = add_builtin_protected_paths(protected_paths, &writable_paths)?;
+                let protected = add_builtin_protected_paths(
+                    protected_paths,
+                    &writable_paths,
+                    WindowsSandboxBackend::Native,
+                )?;
                 let native_fs = windows_native::native_fs_input(
                     false,
                     &writable_paths,
@@ -2291,7 +2425,8 @@ impl Sandbox {
                 // keys or let the command rewrite this fork's own settings —
                 // same rule the SSH-remote helper applies under
                 // `--allow-fs-write` (ADR-F18).
-                let protected = add_builtin_protected_paths(protected_paths, &[])?;
+                let protected =
+                    add_builtin_protected_paths(protected_paths, &[], WindowsSandboxBackend::Wsl)?;
                 FsSetup {
                     allow_fs_write: true,
                     writable_paths: Vec::new(),
@@ -2316,7 +2451,11 @@ impl Sandbox {
                     &writable_paths,
                     &protected_paths,
                 )?;
-                let protected = add_builtin_protected_paths(protected_paths, &writable_paths)?;
+                let protected = add_builtin_protected_paths(
+                    protected_paths,
+                    &writable_paths,
+                    WindowsSandboxBackend::Wsl,
+                )?;
                 check_readable_paths(&readable_paths)?;
                 FsSetup {
                     allow_fs_write: false,
@@ -2625,7 +2764,7 @@ impl Sandbox {
                 // `Allowlist::any()`, so the ceiling is all that remains. Read
                 // per proxy so a policy published (or withdrawn) after this
                 // process started still applies.
-                outer_policy: network_ceiling(),
+                outer_policy: self.proxy_ceiling(),
             };
             #[cfg(target_os = "linux")]
             let handle = ProxyHandle::spawn_unix_temp(config);
@@ -2638,6 +2777,18 @@ impl Sandbox {
             self.proxy = Some(handle);
         }
         Ok(())
+    }
+
+    /// The ceiling of a proxy this sandbox spawns: the editor-wide one, and in
+    /// the Windows-native sandbox also this computer's own addresses and names
+    /// (see [`windows_native::ThisComputerRefused`]).
+    fn proxy_ceiling(&self) -> Option<Arc<dyn DestinationPolicy>> {
+        let ceiling = network_ceiling();
+        #[cfg(target_os = "windows")]
+        if matches!(self.backend, WindowsBackendState::Native(_)) {
+            return Some(Arc::new(windows_native::ThisComputerRefused { ceiling }));
+        }
+        ceiling
     }
 
     /// Return the protected paths for the enforcement layer. Even with broad

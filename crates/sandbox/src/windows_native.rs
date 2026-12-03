@@ -85,6 +85,12 @@ pub(crate) fn is_local_drive_path(path: &Path) -> bool {
     drive_letter(path).is_some() && path.has_root()
 }
 
+/// Whether `path` is an absolute path on a fixed drive: one the Windows
+/// sandbox lets a command read at all (see `windows_psec::policy_paths`).
+pub(crate) fn is_on_fixed_drive(path: &Path) -> bool {
+    is_local_drive_path(path) && drive_letter(path).is_some_and(windows_psec::is_fixed_drive)
+}
+
 /// The drive path `/mnt/<drive>/<rest>` names in WSL, which is how a grant
 /// approved for the WSL sandbox is stored.
 pub(crate) fn drive_path_from_wsl_mount(path: &Path) -> Option<PathBuf> {
@@ -757,7 +763,8 @@ pub(crate) fn take_environment_file(
 /// sandbox, such a grant reaches public addresses only. Loopback, link-local
 /// and private ranges are refused by the proxy's rebinding filter, whether
 /// named directly or through a name that resolves to them; the addresses this
-/// computer holds are refused too, whatever their range.
+/// computer holds are refused too, whatever their range, by
+/// [`ThisComputerRefused`] around every proxy of this sandbox.
 pub(crate) struct PublicAddressesOnly;
 
 impl http_proxy::DestinationPolicy for PublicAddressesOnly {
@@ -766,10 +773,87 @@ impl http_proxy::DestinationPolicy for PublicAddressesOnly {
             permit_local_addresses: false,
         }
     }
+}
+
+/// The ceiling around every proxy of the Windows-native sandbox: the
+/// editor-wide one when it is published, and in any case this computer's own
+/// addresses and names. The proxy runs on this computer, so a host approved by
+/// name that resolves to one of its addresses would reach whatever listens
+/// there, as `127.0.0.1` would. Under a corporate proxy the names are refused
+/// as well, because that proxy resolves them.
+pub(crate) struct ThisComputerRefused {
+    pub(crate) ceiling: Option<std::sync::Arc<dyn http_proxy::DestinationPolicy>>,
+}
+
+impl http_proxy::DestinationPolicy for ThisComputerRefused {
+    fn evaluate(&self, host: &str, port: u16) -> http_proxy::PolicyDecision {
+        match &self.ceiling {
+            Some(ceiling) => ceiling.evaluate(host, port),
+            // Ceilings are ANDed with the command's own decision, so this
+            // waives nothing.
+            None => http_proxy::PolicyDecision::Allow {
+                permit_local_addresses: true,
+            },
+        }
+    }
 
     fn forbids_address(&self, address: std::net::IpAddr) -> bool {
         is_an_address_of_this_computer(address)
+            || self
+                .ceiling
+                .as_ref()
+                .is_some_and(|ceiling| ceiling.forbids_address(address))
     }
+
+    fn forbids_host_name(&self, host: &str) -> bool {
+        is_a_name_of_this_computer(host)
+            || self
+                .ceiling
+                .as_ref()
+                .is_some_and(|ceiling| ceiling.forbids_host_name(host))
+    }
+}
+
+/// Whether `host` (lower case) is one of the names Windows gives this
+/// computer: its NetBIOS name, its DNS host name, and its fully qualified DNS
+/// name, as set and as they take effect at the next restart. One that can't be
+/// read is left out.
+fn is_a_name_of_this_computer(host: &str) -> bool {
+    use windows::Win32::System::SystemInformation::{
+        COMPUTER_NAME_FORMAT, ComputerNameDnsFullyQualified, ComputerNameDnsHostname,
+        ComputerNameNetBIOS, ComputerNamePhysicalDnsFullyQualified,
+        ComputerNamePhysicalDnsHostname, ComputerNamePhysicalNetBIOS, GetComputerNameExW,
+    };
+
+    let name_of = |format: COMPUTER_NAME_FORMAT| -> Option<String> {
+        let mut length = 0u32;
+        // The first call only reports the length the name needs.
+        if unsafe { GetComputerNameExW(format, None, &mut length) }.is_ok() || length == 0 {
+            return None;
+        }
+        let mut buffer = vec![0u16; length as usize];
+        unsafe {
+            GetComputerNameExW(
+                format,
+                Some(windows::core::PWSTR(buffer.as_mut_ptr())),
+                &mut length,
+            )
+        }
+        .ok()?;
+        let name = String::from_utf16(buffer.get(..length as usize)?).ok()?;
+        (!name.is_empty()).then(|| name.to_ascii_lowercase())
+    };
+    [
+        ComputerNameNetBIOS,
+        ComputerNameDnsHostname,
+        ComputerNameDnsFullyQualified,
+        ComputerNamePhysicalNetBIOS,
+        ComputerNamePhysicalDnsHostname,
+        ComputerNamePhysicalDnsFullyQualified,
+    ]
+    .into_iter()
+    .filter_map(name_of)
+    .any(|name| name == host)
 }
 
 /// Whether this computer holds `address`: binding a socket to it succeeds only
@@ -1207,5 +1291,79 @@ mod tests {
                 permit_local_addresses: false
             }
         ));
+    }
+
+    /// N2: the ceiling around every proxy of this sandbox refuses this
+    /// computer's own addresses and names, with or without an editor-wide
+    /// ceiling, and otherwise decides as that ceiling does.
+    #[test]
+    fn every_proxy_refuses_the_addresses_and_names_of_this_computer() {
+        use http_proxy::{DestinationPolicy as _, PolicyDecision};
+        use std::sync::Arc;
+
+        struct OnlyExampleCom;
+        impl http_proxy::DestinationPolicy for OnlyExampleCom {
+            fn evaluate(&self, host: &str, _port: u16) -> PolicyDecision {
+                if host == "example.com" {
+                    PolicyDecision::Allow {
+                        permit_local_addresses: true,
+                    }
+                } else {
+                    PolicyDecision::Deny(http_proxy::DenyReason::HostNotInAllowlist {
+                        host: host.to_string(),
+                    })
+                }
+            }
+
+            fn forbids_address(&self, address: std::net::IpAddr) -> bool {
+                address == std::net::IpAddr::from([192, 0, 2, 9])
+            }
+        }
+
+        // The address this computer would send from, read without sending
+        // anything.
+        let outbound = std::net::UdpSocket::bind("0.0.0.0:0")
+            .and_then(|socket| {
+                socket.connect("192.0.2.1:9")?;
+                socket.local_addr()
+            })
+            .map(|address| address.ip())
+            .ok()
+            .filter(|address| !address.is_unspecified());
+        let computer_name = std::env::var("COMPUTERNAME")
+            .expect("Windows names the computer")
+            .to_ascii_lowercase();
+
+        for ceiling in [
+            None,
+            Some(Arc::new(OnlyExampleCom) as Arc<dyn http_proxy::DestinationPolicy>),
+        ] {
+            let with_ceiling = ceiling.is_some();
+            let policy = ThisComputerRefused { ceiling };
+            assert!(policy.forbids_address("127.0.0.1".parse().unwrap()));
+            if let Some(outbound) = outbound {
+                assert!(
+                    policy.forbids_address(outbound),
+                    "{outbound} is this computer's"
+                );
+            }
+            assert!(!policy.forbids_address("192.0.2.1".parse().unwrap()));
+            assert_eq!(
+                policy.forbids_address("192.0.2.9".parse().unwrap()),
+                with_ceiling
+            );
+            assert!(policy.forbids_host_name(&computer_name));
+            assert!(!policy.forbids_host_name("example.com"));
+            assert!(matches!(
+                policy.evaluate("example.com", 443),
+                PolicyDecision::Allow {
+                    permit_local_addresses: true
+                }
+            ));
+            assert_eq!(
+                matches!(policy.evaluate("example.org", 443), PolicyDecision::Deny(_)),
+                with_ceiling
+            );
+        }
     }
 }

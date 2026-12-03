@@ -203,6 +203,9 @@ msgstr "Das WSL-Sandbox-Hilfsprogramm hat einen kanonischen Pfad zurückgegeben,
 msgid "The Windows sandbox can only allow writes to folders on a local drive, such as `C:\\…`. `{path}` is in WSL or on a network location. To use it, set “Sandbox on Windows” to WSL."
 msgstr "Die Windows-Sandbox kann Schreibzugriff nur für Ordner auf einem lokalen Laufwerk erlauben, z. B. `C:\\…`. `{path}` befindet sich in WSL oder an einem Netzwerkspeicherort. Um diesen Ordner zu verwenden, setzen Sie „Sandbox unter Windows“ auf WSL."
 
+msgid "The Windows sandbox can't allow writes to `{path}`, because it holds files the editor uses to start sandboxed commands."
+msgstr "Die Windows-Sandbox kann keinen Schreibzugriff auf `{path}` erlauben, weil dieser Ordner Dateien enthält, mit denen der Editor Befehle in der Sandbox startet."
+
 msgid "The agent executable was installed in {distro}, but it could not be verified. Try again."
 msgstr "Die ausführbare Datei des Agenten wurde in {distro} installiert, konnte aber nicht überprüft werden. Versuchen Sie es erneut."
 

@@ -203,6 +203,9 @@ msgstr "O auxiliar do sandbox do WSL retornou um caminho canônico que não est�
 msgid "The Windows sandbox can only allow writes to folders on a local drive, such as `C:\\…`. `{path}` is in WSL or on a network location. To use it, set “Sandbox on Windows” to WSL."
 msgstr "O sandbox do Windows só pode permitir gravações em pastas de uma unidade local, como `C:\\…`. `{path}` está no WSL ou em um local de rede. Para usar essa pasta, defina “Sandbox no Windows” como WSL."
 
+msgid "The Windows sandbox can't allow writes to `{path}`, because it holds files the editor uses to start sandboxed commands."
+msgstr "O sandbox do Windows não pode permitir gravações em `{path}`, porque essa pasta contém arquivos que o editor usa para iniciar comandos no sandbox."
+
 msgid "The agent executable was installed in {distro}, but it could not be verified. Try again."
 msgstr "O executável do agente foi instalado em {distro}, mas não foi possível verificá-lo. Tente novamente."
 

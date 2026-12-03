@@ -203,6 +203,9 @@ msgstr "WSL 샌드박스 도우미가 UTF-8이 아닌 정규 경로를 반환했
 msgid "The Windows sandbox can only allow writes to folders on a local drive, such as `C:\\…`. `{path}` is in WSL or on a network location. To use it, set “Sandbox on Windows” to WSL."
 msgstr "Windows 샌드박스는 `C:\\…` 같은 로컬 드라이브의 폴더에만 쓰기를 허용할 수 있습니다. `{path}`은(는) WSL 또는 네트워크 위치에 있습니다. 이 폴더를 사용하려면 'Windows에서 사용할 샌드박스'를 WSL로 설정하세요."
 
+msgid "The Windows sandbox can't allow writes to `{path}`, because it holds files the editor uses to start sandboxed commands."
+msgstr "Windows 샌드박스는 `{path}`에 쓰기를 허용할 수 없습니다. 이 폴더에는 편집기가 샌드박스에서 명령을 시작할 때 사용하는 파일이 있습니다."
+
 msgid "The agent executable was installed in {distro}, but it could not be verified. Try again."
 msgstr "{distro}에 에이전트 실행 파일을 설치했지만 확인하지 못했습니다. 다시 시도하세요."
 

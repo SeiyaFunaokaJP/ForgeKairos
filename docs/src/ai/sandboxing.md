@@ -479,7 +479,7 @@ Sandboxed terminal commands:
 - reach the network only through Zed's HTTP/HTTPS proxy. The proxy allows only the approved hosts (or any public host,
   when you approve unrestricted network access), and of those only what your editor-wide network allowlist also permits
 - can't reach services on this computer or on your local network, directly or through the proxy, even with unrestricted
-  network access
+  network access. If Zed is set up to use a proxy server, that server decides which internal hosts a command can reach
 - can't make any other connections
 - are stopped, along with every process they started, when the command finishes
 

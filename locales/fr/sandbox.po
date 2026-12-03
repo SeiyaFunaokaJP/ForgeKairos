@@ -203,6 +203,9 @@ msgstr "L'utilitaire de bac à sable WSL a renvoyé un chemin canonique qui n'es
 msgid "The Windows sandbox can only allow writes to folders on a local drive, such as `C:\\…`. `{path}` is in WSL or on a network location. To use it, set “Sandbox on Windows” to WSL."
 msgstr "Le bac à sable Windows ne peut autoriser l'écriture que dans des dossiers d'un lecteur local, comme `C:\\…`. `{path}` se trouve dans WSL ou sur un emplacement réseau. Pour utiliser ce dossier, réglez « Bac à sable sous Windows » sur WSL."
 
+msgid "The Windows sandbox can't allow writes to `{path}`, because it holds files the editor uses to start sandboxed commands."
+msgstr "Le bac à sable Windows ne peut pas autoriser l'écriture dans `{path}`, car ce dossier contient des fichiers que l'éditeur utilise pour lancer les commandes dans le bac à sable."
+
 msgid "The agent executable was installed in {distro}, but it could not be verified. Try again."
 msgstr "L'exécutable de l'agent a été installé dans {distro}, mais il n'a pas pu être vérifié. Réessayez."
 
