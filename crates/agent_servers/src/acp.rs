@@ -3245,7 +3245,8 @@ fn sandbox_error_reason_ja(error: &sandbox::SandboxError) -> (Option<String>, Op
             None,
         ),
         // Already the explanation of what to fix, in the UI language.
-        sandbox::SandboxError::WslUnavailable(message) => {
+        sandbox::SandboxError::WslUnavailable(message)
+        | sandbox::SandboxError::NativeUnavailable(message) => {
             (Some(message.display().to_string()), None)
         }
         sandbox::SandboxError::BridgeExecutableUnavailable(detail) => (
@@ -4247,6 +4248,7 @@ fn plan_remote_agent(
         protected_paths: git_dirs,
         allow_fs_write: false,
         is_local: false,
+        windows_backend: sandbox::WindowsSandboxBackend::Wsl,
     };
     let readable_paths = sandbox_command
         .readable_paths
@@ -20428,6 +20430,7 @@ fn agent_terminal_launch(
         protected_paths: acp_thread::sandbox_git_dirs(project, cx),
         allow_fs_write: standing.allow_fs_write_all,
         is_local: project.is_local(),
+        windows_backend: sandbox::WindowsSandboxBackend::Wsl,
     };
     // ADR-F92: with the limits taken off, the WSL commands could write to the
     // whole PC through its drives, so while running outside the sandbox is

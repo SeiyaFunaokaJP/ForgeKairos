@@ -2244,6 +2244,7 @@ chmod 700 "$1" "$2" 2>/dev/null || true
             // The proxy that would confine it runs on the host, inside the
             // helper, not in this process.
             is_local: false,
+            windows_backend: sandbox::WindowsSandboxBackend::Wsl,
         };
         // ADR-F46: the helper's own process is given no environment; everything
         // the CLI gets travels in the helper's own argv through `--setenv`, and

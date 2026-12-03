@@ -421,6 +421,7 @@ fn linux_sandbox_error_offers_retry(error: &acp_thread::SandboxCreationError) ->
         | acp_thread::SandboxCreationError::SandboxProbeFailed => true,
         acp_thread::SandboxCreationError::WslTimedOut { .. }
         | acp_thread::SandboxCreationError::WslUnavailable { .. }
+        | acp_thread::SandboxCreationError::NativeUnavailable { .. }
         | acp_thread::SandboxCreationError::Other(_) => false,
     }
 }
@@ -909,6 +910,7 @@ async fn run_terminal_tool(
             network: network_request_to_sandbox_network_access(&effective.network),
             allow_fs_write: effective.allow_fs_write_all,
             is_local: is_local_project,
+            windows_backend: sandbox::WindowsSandboxBackend::Wsl,
         };
 
         // ADR-F18: the sandbox for a remote Linux project is built on the

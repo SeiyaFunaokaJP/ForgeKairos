@@ -1756,6 +1756,9 @@ pub enum SandboxError {
     /// Windows sandboxing through WSL is unavailable. The explanation of what to
     /// fix, for the user and, in English, for the agent.
     WslUnavailable(i18n::Bilingual),
+    /// The Windows-native sandbox is unavailable on this host. The explanation
+    /// of what to fix, for the user and, in English, for the agent.
+    NativeUnavailable(i18n::Bilingual),
     /// The requested sandbox policy is not supported on this platform.
     UnsupportedPolicy(String),
     /// The sandbox request is invalid (e.g. a malformed allowed-domain).
@@ -1791,6 +1794,7 @@ impl fmt::Display for SandboxError {
                 "failed to resolve sandbox bridge executable: {message}"
             ),
             SandboxError::WslUnavailable(message) => write!(formatter, "{message}"),
+            SandboxError::NativeUnavailable(message) => write!(formatter, "{message}"),
             SandboxError::UnsupportedPolicy(message) => write!(formatter, "{message}"),
             SandboxError::InvalidRequest(message) => write!(formatter, "{message}"),
             SandboxError::Io(message) => write!(formatter, "{message}"),
@@ -1800,6 +1804,114 @@ impl fmt::Display for SandboxError {
 }
 
 impl std::error::Error for SandboxError {}
+
+/// Which sandbox runs a local command on Windows. Defined on every platform so
+/// that callers can carry the choice without `cfg`; elsewhere it is ignored.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
+pub enum WindowsSandboxBackend {
+    /// Bubblewrap inside WSL (ADR-F46).
+    #[default]
+    Wsl,
+    /// The Windows-native sandbox, started through the CLI launcher.
+    Native,
+}
+
+/// The prefix the Windows-native sandbox launcher writes before each of its
+/// own failures, so they can be told apart from the command's output.
+pub const WINDOWS_NATIVE_SANDBOX_FAILURE_MARKER: &str = "zed-windows-sandbox: ";
+
+/// The variables of the host environment a command in the Windows-native
+/// sandbox still receives. Every other variable of the editor's own
+/// environment is withheld. The proxy variables are listed only so that a
+/// corporate upstream proxy can be chained before the sandbox's own proxy
+/// replaces them.
+pub const WINDOWS_HOST_ENVIRONMENT_INSIDE_SANDBOX: &[&str] = &[
+    "SystemRoot",
+    "windir",
+    "SystemDrive",
+    "ComSpec",
+    "PATHEXT",
+    "PATH",
+    "OS",
+    "PROCESSOR_ARCHITECTURE",
+    "PROCESSOR_IDENTIFIER",
+    "PROCESSOR_LEVEL",
+    "PROCESSOR_REVISION",
+    "NUMBER_OF_PROCESSORS",
+    "ProgramData",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "ProgramW6432",
+    "CommonProgramFiles",
+    "CommonProgramFiles(x86)",
+    "CommonProgramW6432",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "USERNAME",
+    "USERDOMAIN",
+    "COMPUTERNAME",
+    "PUBLIC",
+    "ALLUSERSPROFILE",
+    "APPDATA",
+    "PSModulePath",
+    "HTTPS_PROXY",
+    "HTTP_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+];
+
+#[cfg(target_os = "windows")]
+const NATIVE_SANDBOX_STUB_MESSAGE: &str =
+    "TEMPORARY STUB: the Windows-native sandbox is not implemented yet";
+
+#[cfg(target_os = "windows")]
+impl Sandbox {
+    /// Create a Windows-native sandbox for `policy`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SandboxError::UnsupportedPolicy`] for a policy the
+    /// Windows-native sandbox cannot enforce.
+    pub fn new_native(policy: SandboxPolicy) -> Result<Self, SandboxError> {
+        let _ = policy;
+        Err(SandboxError::UnsupportedPolicy(
+            NATIVE_SANDBOX_STUB_MESSAGE.to_string(),
+        ))
+    }
+
+    /// Check whether the Windows-native sandbox can be created on this host.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SandboxError::NativeUnavailable`] with the fix when it cannot.
+    pub fn can_create_native() -> Result<(), SandboxError> {
+        Err(SandboxError::UnsupportedPolicy(
+            NATIVE_SANDBOX_STUB_MESSAGE.to_string(),
+        ))
+    }
+
+    /// Which backend this sandbox wraps commands with.
+    pub fn backend(&self) -> WindowsSandboxBackend {
+        // TEMPORARY STUB: always WSL until the native backend is stored here.
+        WindowsSandboxBackend::Wsl
+    }
+}
+
+/// Resolve a requested write grant to the local-drive folder the
+/// Windows-native sandbox would grant.
+///
+/// # Errors
+///
+/// Returns [`SandboxError::InvalidRequest`] for a path in WSL or on a network
+/// location, and [`SandboxError::Io`] for a path that does not exist.
+#[cfg(target_os = "windows")]
+pub fn resolve_native_grant(path: &Path) -> Result<PathBuf, SandboxError> {
+    let _ = path;
+    Err(SandboxError::UnsupportedPolicy(
+        NATIVE_SANDBOX_STUB_MESSAGE.to_string(),
+    ))
+}
 
 /// Resolved filesystem setup derived from [`SandboxFsPolicy`].
 struct FsSetup {

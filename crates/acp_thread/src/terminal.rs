@@ -61,6 +61,8 @@ pub struct SandboxWrap {
     /// enforcing proxy binds a loopback port on this host, so it can only
     /// confine local commands; a remote terminal can't reach it.
     pub is_local: bool,
+    /// Which sandbox runs a local command on Windows. Ignored elsewhere.
+    pub windows_backend: sandbox::WindowsSandboxBackend,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -99,6 +101,10 @@ pub enum SandboxCreationError {
     /// The WSL environment is unusable (`sandbox::SandboxError::WslUnavailable`):
     /// what to fix, in English for the agent and in the UI language for the card.
     WslUnavailable { english: String, display: String },
+    /// The Windows-native sandbox is unusable
+    /// (`sandbox::SandboxError::NativeUnavailable`): what to fix, in English for
+    /// the agent and in the UI language for the card.
+    NativeUnavailable { english: String, display: String },
     /// Any other failure, with a human-readable description.
     Other(String),
 }
@@ -146,6 +152,10 @@ impl From<sandbox::SandboxError> for SandboxCreationError {
                 english: message.english().to_string(),
                 display: message.display().to_string(),
             },
+            sandbox::SandboxError::NativeUnavailable(message) => Self::NativeUnavailable {
+                english: message.english().to_string(),
+                display: message.display().to_string(),
+            },
             error => Self::Other(error.to_string()),
         }
     }
@@ -176,7 +186,8 @@ impl SandboxCreationError {
                 attempts: *attempts,
             }
             .to_string(),
-            SandboxCreationError::WslUnavailable { english, .. } => english.clone(),
+            SandboxCreationError::WslUnavailable { english, .. }
+            | SandboxCreationError::NativeUnavailable { english, .. } => english.clone(),
             SandboxCreationError::Other(message) => message.clone(),
         }
     }
@@ -209,7 +220,8 @@ impl SandboxCreationError {
                  ({attempts} attempts). WSL may be slow to start. Wait a moment and try again, \
                  and if that doesn't help, restart WSL with `wsl --shutdown`."
             ),
-            SandboxCreationError::WslUnavailable { display, .. } => display.clone(),
+            SandboxCreationError::WslUnavailable { display, .. }
+            | SandboxCreationError::NativeUnavailable { display, .. } => display.clone(),
             SandboxCreationError::Other(message) => message.clone(),
         }
     }
@@ -229,6 +241,7 @@ impl SandboxCreationError {
             SandboxCreationError::SandboxProbeFailed => "installing-bubblewrap-ubuntu",
             SandboxCreationError::WslTimedOut { .. }
             | SandboxCreationError::WslUnavailable { .. } => "windows-requirements",
+            SandboxCreationError::NativeUnavailable { .. } => "windows-native",
             // Catch-all. On Windows the requirements section says how to fix
             // each of the WSL failures.
             SandboxCreationError::Other(_) => {
