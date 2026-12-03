@@ -6,19 +6,20 @@ use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _, OwnedHandle};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use crate::{FsSetup, HostFilesystemLocation};
+use crate::WINDOWS_NATIVE_SANDBOX_FAILURE_MARKER;
+use crate::windows_native::{self, PsecFsInput};
 
 use anyhow::{Context as _, Result, anyhow, ensure};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flatbuffers::{FlatBufferBuilder, ForwardsUOffset, VOffsetT, Vector};
 use windows::Win32::Foundation::{
-    ERROR_ACCESS_DENIED, ERROR_INVALID_DRIVE, HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation,
-    TRUE,
+    ERROR_ACCESS_DENIED, ERROR_INVALID_DRIVE, ERROR_SHARING_VIOLATION, HANDLE, HANDLE_FLAG_INHERIT,
+    SetHandleInformation, TRUE,
 };
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_LIST_DIRECTORY, FILE_NAME_NORMALIZED,
-    FILE_SHARE_READ, FILE_SHARE_WRITE, GetFinalPathNameByHandleW, OPEN_EXISTING,
+    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, GetFinalPathNameByHandleW, OPEN_EXISTING,
 };
 use windows::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
 use windows::Win32::System::Console::{
@@ -28,9 +29,7 @@ use windows::Win32::System::Console::{
 use windows::Win32::System::Diagnostics::Debug::{
     GetErrorMode, SEM_NOGPFAULTERRORBOX, SetErrorMode, THREAD_ERROR_MODE,
 };
-use windows::Win32::System::Environment::{
-    FreeEnvironmentStringsW, GetCommandLineW, GetEnvironmentStringsW,
-};
+use windows::Win32::System::Environment::GetCommandLineW;
 use windows::Win32::System::JobObjects::{
     JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_UILIMIT_READCLIPBOARD,
     JOB_OBJECT_UILIMIT_WRITECLIPBOARD, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
@@ -49,7 +48,7 @@ use windows::Win32::System::Threading::{
 use windows::Win32::System::WindowsProgramming::{DRIVE_FIXED, PROC_THREAD_ATTRIBUTE_INPUT};
 use windows_core::{BOOL, HRESULT, PCSTR, PCWSTR, PWSTR};
 
-/// Argv flag that makes the Zed CLI act as the PSEC launcher.
+/// Argv flag that makes the CLI act as the PSEC launcher.
 pub(crate) const LAUNCHER_FLAG: &str = "--windows-sandbox-launcher";
 
 /// Vtable offset of the spec's `fs_read_write` field, which the launcher also
@@ -68,7 +67,7 @@ pub(crate) enum NetworkAccess {
 }
 
 /// Turn the crate's filesystem/network intent into a PSEC 1.0 policy.
-pub(crate) fn build_spec(fs: &FsSetup, network: NetworkAccess) -> Result<Vec<u8>> {
+pub(crate) fn build_spec(fs: &PsecFsInput, network: NetworkAccess) -> Result<Vec<u8>> {
     let paths = policy_paths(fs);
     log::debug!("[sandbox] PSEC policy: {paths:?}, network {network:?}");
     encode_spec(&paths, network)
@@ -76,44 +75,46 @@ pub(crate) fn build_spec(fs: &FsSetup, network: NetworkAccess) -> Result<Vec<u8>
 
 /// The paths a PSEC policy grants or denies.
 #[derive(Debug, Default)]
-struct PolicyPaths {
-    read_write: Vec<PathBuf>,
-    read_only: Vec<PathBuf>,
-    denied: Vec<PathBuf>,
+pub(crate) struct PolicyPaths {
+    pub(crate) read_write: Vec<PathBuf>,
+    pub(crate) read_only: Vec<PathBuf>,
+    pub(crate) denied: Vec<PathBuf>,
 }
 
 /// The paths that enforce `fs`. In PSEC the most specific path wins.
-fn policy_paths(fs: &FsSetup) -> PolicyPaths {
-    let paths = |locations: &[HostFilesystemLocation]| -> Vec<PathBuf> {
-        locations
-            .iter()
-            .map(|location| location.windows_canonical_path().to_path_buf())
-            .collect()
-    };
-    let writable = paths(&fs.writable_paths);
-    let protected = paths(&fs.protected_paths);
-    let denied = paths(&fs.paths_disallowing_reads);
-    let allowing = paths(&fs.paths_allowing_reads);
+fn policy_paths(fs: &PsecFsInput) -> PolicyPaths {
+    policy_paths_on(fs, &fixed_drive_roots())
+}
+
+fn policy_paths_on(fs: &PsecFsInput, roots: &[PathBuf]) -> PolicyPaths {
+    // NTFS compares names case-insensitively, so these comparisons do too.
     let is_within = |path: &Path, ancestors: &[PathBuf]| {
-        ancestors.iter().any(|ancestor| path.starts_with(ancestor))
+        ancestors
+            .iter()
+            .any(|ancestor| windows_native::path_is_within(path, ancestor))
     };
 
-    let roots = fixed_drive_roots();
-    let mut read_write: Vec<PathBuf> = if fs.allow_fs_write {
+    let granted: Vec<PathBuf> = if fs.allow_fs_write {
         // A read-write grant on a volume root doesn't apply to anything inside it.
         roots
             .iter()
             .flat_map(|root| top_level_directories(root))
             .collect()
     } else {
-        writable.clone()
+        fs.writable.clone()
     };
-    // Reads are allowed everywhere. Like Bubblewrap, PSEC can only protect a path
-    // that exists when the environment is created.
+    // PSEC can only protect a path that exists when the environment is created,
+    // so a grant that holds a protected entry that isn't there yet is replaced
+    // by what it holds, leaving the grant's own folder read-only.
+    let kept_as_they_are: Vec<PathBuf> = fs.protected.iter().chain(&fs.denied).cloned().collect();
+    let mut read_write =
+        windows_native::carve_read_write(&granted, &fs.carve_targets, &kept_as_they_are);
+    // Reads are allowed everywhere.
     let mut read_only: Vec<PathBuf> = roots
-        .into_iter()
+        .iter()
+        .cloned()
         .chain(
-            protected
+            fs.protected
                 .iter()
                 .filter(|path| !matches!(path.try_exists(), Ok(false)))
                 .cloned(),
@@ -121,8 +122,8 @@ fn policy_paths(fs: &FsSetup) -> PolicyPaths {
         .collect();
 
     // A path allowing reads gets the access the rest of the policy gives it.
-    for path in &allowing {
-        if (fs.allow_fs_write || is_within(path, &writable)) && !is_within(path, &protected) {
+    for path in &fs.allowing {
+        if (fs.allow_fs_write || is_within(path, &fs.writable)) && !is_within(path, &fs.protected) {
             read_write.push(path.clone());
         } else {
             read_only.push(path.clone());
@@ -131,13 +132,13 @@ fn policy_paths(fs: &FsSetup) -> PolicyPaths {
 
     // A grant inside a denied path would override the deny, unless a path allowing
     // reads covers it.
-    let is_hidden = |path: &PathBuf| is_within(path, &denied) && !is_within(path, &allowing);
+    let is_hidden = |path: &PathBuf| is_within(path, &fs.denied) && !is_within(path, &fs.allowing);
     read_write.retain(|path| !is_hidden(path));
     read_only.retain(|path| !is_hidden(path));
     PolicyPaths {
         read_write,
         read_only,
-        denied,
+        denied: fs.denied.clone(),
     }
 }
 
@@ -145,7 +146,7 @@ fn policy_paths(fs: &FsSetup) -> PolicyPaths {
 ///
 /// The layout follows the PSEC FlatBuffers schema:
 /// <https://github.com/microsoft/mxc/blob/main/external/windows-sdk/ProcessSecurityEnvironment.fbs>.
-fn encode_spec(paths: &PolicyPaths, network: NetworkAccess) -> Result<Vec<u8>> {
+pub(crate) fn encode_spec(paths: &PolicyPaths, network: NetworkAccess) -> Result<Vec<u8>> {
     // Vtable offsets (`4 + 2 * field index`) and enum values from the schema.
     const VERSION: VOffsetT = 4;
     const CAPABILITIES: VOffsetT = 6;
@@ -250,20 +251,24 @@ fn encode_spec(paths: &PolicyPaths, network: NetworkAccess) -> Result<Vec<u8>> {
     Ok(builder.finished_data().to_vec())
 }
 
-/// Wrap `program args` so it runs through the launcher under `spec`.
+/// Wrap `program args` so it runs through the launcher under the policy and
+/// with the environment in the file `environment_token` names. The policy
+/// travels in the file because a carved grant can make it longer than a
+/// command line may be.
 pub(crate) fn wrap_invocation(
-    spec: &[u8],
+    environment_token: String,
     program: String,
     args: Vec<String>,
 ) -> Result<(String, Vec<String>)> {
     let launcher = launcher_path()?;
     let launcher = launcher
         .to_str()
-        .ok_or_else(|| anyhow!("Zed CLI path is not valid UTF-8: {}", launcher.display()))?
+        .ok_or_else(|| anyhow!("the CLI path is not valid UTF-8: {}", launcher.display()))?
         .to_string();
     let mut launcher_args = Vec::with_capacity(args.len() + 4);
     launcher_args.push(LAUNCHER_FLAG.to_string());
-    launcher_args.push(URL_SAFE_NO_PAD.encode(spec));
+    launcher_args.push(POLICY_IN_FILE.to_string());
+    launcher_args.push(environment_token);
     launcher_args.push(program);
     launcher_args.extend(args);
     Ok((launcher, launcher_args))
@@ -272,7 +277,7 @@ pub(crate) fn wrap_invocation(
 /// The launcher an embedding application named with [`set_launcher_path`].
 static LAUNCHER_PATH: OnceLock<PathBuf> = OnceLock::new();
 
-/// Use `path` as the launcher instead of the Zed CLI, for an application that
+/// Use `path` as the launcher instead of the CLI, for an application that
 /// embeds this crate and ships its own console program. That program must call
 /// [`run_launcher_if_invoked`] first thing in `main`. Only the first call has
 /// any effect.
@@ -280,7 +285,7 @@ pub fn set_launcher_path(path: PathBuf) {
     LAUNCHER_PATH.get_or_init(|| path);
 }
 
-fn launcher_path() -> Result<PathBuf> {
+pub(crate) fn launcher_path() -> Result<PathBuf> {
     if let Some(launcher) = LAUNCHER_PATH.get() {
         return Ok(dunce::simplified(launcher).to_path_buf());
     }
@@ -288,22 +293,105 @@ fn launcher_path() -> Result<PathBuf> {
     // in the CLI executable.
     let launcher = util::get_zed_cli_path()
         .context("in a development build, run `cargo build -p cli`")
-        .context("could not find the Zed CLI, which starts sandboxed commands")?;
+        .context("could not find the CLI, which starts sandboxed commands")?;
     Ok(dunce::simplified(&launcher).to_path_buf())
 }
 
-pub(crate) fn check_available() -> Result<()> {
-    check_version_supported()?;
-    launcher_path()?;
-    Ok(())
-}
-
-fn check_version_supported() -> Result<()> {
+pub(crate) fn check_version_supported() -> Result<()> {
     ensure!(
         exports()?.supports_version(1, 0)?,
         "this Windows build does not support Process Security Environment 1.0"
     );
     Ok(())
+}
+
+/// Whether the drive with this letter is a fixed (local, non-removable) drive.
+pub(crate) fn is_fixed_drive(letter: u8) -> bool {
+    let root = wide(&format!("{}:\\", char::from(letter.to_ascii_uppercase())));
+    unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) == DRIVE_FIXED }
+}
+
+/// Whether another program holds `path` open without letting others read it,
+/// as Windows does its registry hives. PSEC fails to create an environment
+/// that names such a path.
+pub(crate) fn is_held_without_read_sharing(path: &Path) -> bool {
+    let wide_path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    match unsafe {
+        CreateFileW(
+            PCWSTR(wide_path.as_ptr()),
+            FILE_LIST_DIRECTORY.0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            None,
+            OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS,
+            None,
+        )
+    } {
+        Ok(handle) => {
+            drop(unsafe { OwnedHandle::from_raw_handle(handle.0) });
+            false
+        }
+        Err(error) => error.code() == ERROR_SHARING_VIOLATION.to_hresult(),
+    }
+}
+
+/// What a launcher failure is about, printed after
+/// [`WINDOWS_NATIVE_SANDBOX_FAILURE_MARKER`] so that the editor can explain it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum LauncherCode {
+    UnsupportedWindows,
+    LauncherArgs,
+    EnvFile,
+    GrantRedirected,
+    CreateFailed,
+    DevDriveFilter,
+    StartFailed,
+}
+
+impl LauncherCode {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::UnsupportedWindows => "unsupported-windows",
+            Self::LauncherArgs => "launcher-args",
+            Self::EnvFile => "env-file",
+            Self::GrantRedirected => "grant-redirected",
+            Self::CreateFailed => "create-failed",
+            Self::DevDriveFilter => "dev-drive-filter",
+            Self::StartFailed => "start-failed",
+        }
+    }
+}
+
+#[derive(Debug)]
+struct LauncherFailure {
+    code: LauncherCode,
+    error: anyhow::Error,
+}
+
+impl LauncherFailure {
+    /// The line the launcher prints: one line, so that the editor can find it
+    /// in the command's output.
+    fn line(&self) -> String {
+        let detail = format!("{:#}", self.error).replace(['\r', '\n'], " ");
+        format!(
+            "{WINDOWS_NATIVE_SANDBOX_FAILURE_MARKER}{}: {}",
+            self.code.as_str(),
+            detail.trim()
+        )
+    }
+}
+
+trait LauncherResultExt<T> {
+    fn or_fail(self, code: LauncherCode) -> Result<T, LauncherFailure>;
+}
+
+impl<T, E: Into<anyhow::Error>> LauncherResultExt<T> for Result<T, E> {
+    fn or_fail(self, code: LauncherCode) -> Result<T, LauncherFailure> {
+        self.map_err(|error| LauncherFailure {
+            code,
+            error: error.into(),
+        })
+    }
 }
 
 /// If this process was started as the launcher, run the sandboxed command and
@@ -314,38 +402,172 @@ pub fn run_launcher_if_invoked() {
     }
     let exit_code = match unsafe { GetCommandLineW().to_string() }
         .context("the command line is not valid UTF-16")
+        .or_fail(LauncherCode::LauncherArgs)
         .and_then(|command_line| run_launcher(&command_line, None))
     {
         Ok(exit_code) => exit_code as i32,
-        Err(error) => {
-            eprintln!("zed: failed to start the sandboxed command: {error:#}");
+        Err(failure) => {
+            eprintln!("{}", failure.line());
             126
         }
     };
     std::process::exit(exit_code);
 }
 
-/// Run the command after `<launcher> <flag> <spec> ` under the encoded spec, in
-/// `current_directory` or else the launcher's own.
-fn run_launcher(command_line: &str, current_directory: Option<&Path>) -> Result<u32> {
-    let (_, rest) = command_line
-        .split_once(LAUNCHER_FLAG)
-        .context("missing launcher flag")?;
-    let (spec, command) = rest
-        .trim_start()
-        .split_once(' ')
-        .context("missing sandboxed command")?;
-    let spec = URL_SAFE_NO_PAD
-        .decode(spec)
-        .context("malformed sandbox policy")?;
+/// The spec argument that says the policy is in the environment file.
+const POLICY_IN_FILE: &str = "-";
+
+/// The parts of the launcher's command line: `<flag> <spec> <environment token>
+/// <command>`, where the command is the rest of the line verbatim, so that the
+/// quoting of whoever started the launcher is kept. The spec is the policy in
+/// base64url, or [`POLICY_IN_FILE`].
+struct LauncherArguments<'a> {
+    spec: &'a str,
+    environment_token: &'a str,
+    command: &'a str,
+}
+
+impl<'a> LauncherArguments<'a> {
+    fn parse(command_line: &'a str) -> Result<Self> {
+        let (_, rest) = command_line
+            .split_once(LAUNCHER_FLAG)
+            .context("missing launcher flag")?;
+        let (spec, rest) = rest
+            .trim_start()
+            .split_once(' ')
+            .context("missing environment token")?;
+        let (environment_token, command) = rest
+            .trim_start()
+            .split_once(' ')
+            .context("missing sandboxed command")?;
+        let command = command.trim_start();
+        ensure!(!command.is_empty(), "missing sandboxed command");
+        Ok(Self {
+            spec,
+            environment_token,
+            command,
+        })
+    }
+}
+
+/// The token that makes the launcher pass on its own environment; only the
+/// tests in this module use it.
+#[cfg(test)]
+const INHERIT_ENVIRONMENT_TOKEN: &str = "-";
+
+/// What the launcher reads from the environment file: the policy, when the
+/// file carries one, and the command's environment block.
+struct LaunchInput {
+    policy: Option<Vec<u8>>,
+    environment_block: Vec<u16>,
+}
+
+/// Read the file the token names, which is deleted whether or not it can be
+/// read.
+fn take_launch_input(environment_token: &str) -> Result<LaunchInput> {
+    #[cfg(test)]
+    if environment_token == INHERIT_ENVIRONMENT_TOKEN {
+        return Ok(LaunchInput {
+            policy: None,
+            environment_block: inherited_environment_block()?,
+        });
+    }
+    let (policy, mut variables) = windows_native::take_environment_file(environment_token)?;
+    // PSEC refuses to start a command whose environment has no `LOCALAPPDATA`
+    // (`ERROR_ENVVAR_NOT_FOUND`): it replaces the value with the sandbox's own
+    // folder, as it does `TEMP` and `TMP`, so the value given here is never seen.
+    if !variables
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case(PSEC_REPLACED_VARIABLE))
+        && let Some(value) = std::env::var_os(PSEC_REPLACED_VARIABLE)
+    {
+        variables.push((
+            PSEC_REPLACED_VARIABLE.to_string(),
+            value.to_string_lossy().into_owned(),
+        ));
+    }
+    Ok(LaunchInput {
+        policy: (!policy.is_empty()).then_some(policy),
+        environment_block: environment_block(variables),
+    })
+}
+
+const PSEC_REPLACED_VARIABLE: &str = "LOCALAPPDATA";
+
+/// The variables as a `CREATE_UNICODE_ENVIRONMENT` block, sorted by name
+/// without regard to case as Windows expects, one entry per name.
+fn environment_block(mut variables: Vec<(String, String)>) -> Vec<u16> {
+    variables.sort_by(|(left, _), (right, _)| {
+        left.to_uppercase()
+            .cmp(&right.to_uppercase())
+            .then_with(|| left.cmp(right))
+    });
+    variables.dedup_by(|later, earlier| later.0.eq_ignore_ascii_case(&earlier.0));
+    let mut block = Vec::new();
+    for (name, value) in variables {
+        block.extend(format!("{name}={value}").encode_utf16());
+        block.push(0);
+    }
+    if block.is_empty() {
+        block.push(0);
+    }
+    block.push(0);
+    block
+}
+
+#[cfg(test)]
+fn inherited_environment_block() -> Result<Vec<u16>> {
+    use windows::Win32::System::Environment::{FreeEnvironmentStringsW, GetEnvironmentStringsW};
+    let block = unsafe { GetEnvironmentStringsW() };
+    let mut copy = Vec::new();
+    let mut index = 0usize;
+    loop {
+        let unit = unsafe { *block.0.add(index) };
+        let next = unsafe { *block.0.add(index + 1) };
+        copy.push(unit);
+        if unit == 0 && next == 0 {
+            copy.push(0);
+            break;
+        }
+        index += 1;
+    }
+    unsafe { FreeEnvironmentStringsW(block) }.context("failed to free the environment block")?;
+    Ok(copy)
+}
+
+/// Run the command after `<launcher> <flag> <spec> <environment token> ` under
+/// the encoded spec, in `current_directory` or else the launcher's own.
+fn run_launcher(
+    command_line: &str,
+    current_directory: Option<&Path>,
+) -> Result<u32, LauncherFailure> {
+    let arguments = LauncherArguments::parse(command_line).or_fail(LauncherCode::LauncherArgs)?;
+    // Taken first, so that the file holding the environment is gone whatever
+    // fails after this.
+    let LaunchInput {
+        policy,
+        environment_block,
+    } = take_launch_input(arguments.environment_token).or_fail(LauncherCode::EnvFile)?;
+    let spec = if arguments.spec == POLICY_IN_FILE {
+        policy
+            .context("the environment file carries no sandbox policy")
+            .or_fail(LauncherCode::EnvFile)?
+    } else {
+        URL_SAFE_NO_PAD
+            .decode(arguments.spec)
+            .context("malformed sandbox policy")
+            .or_fail(LauncherCode::LauncherArgs)?
+    };
+    check_version_supported().or_fail(LauncherCode::UnsupportedWindows)?;
 
     // Ctrl+C reaches every process attached to the console.
-    // The launcher shouldn't exit on Ctrl+C so that it can report its exit code to Zed.
+    // The launcher shouldn't exit on Ctrl+C so that it can report its exit code.
     unsafe extern "system" fn ignore_console_control(_: u32) -> BOOL {
         TRUE
     }
     unsafe { SetConsoleCtrlHandler(Some(ignore_console_control), true) }
-        .context("failed to install the console control handler")?;
+        .context("failed to install the console control handler")
+        .or_fail(LauncherCode::StartFailed)?;
 
     // Disable Windows Error Reporting inside the sandbox, since it doesn't complete properly there.
     unsafe { SetErrorMode(THREAD_ERROR_MODE(GetErrorMode()) | SEM_NOGPFAULTERRORBOX) };
@@ -355,9 +577,34 @@ fn run_launcher(command_line: &str, current_directory: Option<&Path>) -> Result<
     // we open each folder (without sharing DELETE access, so it can't be renamed) and check it still
     // resolves to the same path. The handles stay open until the environment exists.
     let pinned_folders = pin_read_write_folders(&spec)?;
-    let environment = SecurityEnvironment::create(&spec)?;
+    let environment = SecurityEnvironment::create(&spec).map_err(|error| {
+        let code = if error
+            .downcast_ref::<windows::core::Error>()
+            .is_some_and(|error| error.code() == ERROR_INVALID_DRIVE.to_hresult())
+        {
+            LauncherCode::DevDriveFilter
+        } else {
+            LauncherCode::CreateFailed
+        };
+        LauncherFailure { code, error }
+    })?;
     drop(pinned_folders);
 
+    start_and_wait(
+        &environment,
+        arguments.command,
+        &environment_block,
+        current_directory,
+    )
+    .or_fail(LauncherCode::StartFailed)
+}
+
+fn start_and_wait(
+    environment: &SecurityEnvironment,
+    command: &str,
+    environment_block: &[u16],
+    current_directory: Option<&Path>,
+) -> Result<u32> {
     // PSEC launch doesn't copy standard handles into the child by default, so pass them explicitly.
     let std_handles = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE]
         .map(|kind| unsafe { GetStdHandle(kind) }.unwrap_or_default());
@@ -381,7 +628,7 @@ fn run_launcher(command_line: &str, current_directory: Option<&Path>) -> Result<
         InitializeProcThreadAttributeList(Some(attribute_list), attribute_count, None, &mut size)
     }
     .context("failed to initialize the process attribute list")?;
-    unsafe {
+    let attached = unsafe {
         UpdateProcThreadAttribute(
             attribute_list,
             0,
@@ -393,8 +640,11 @@ fn run_launcher(command_line: &str, current_directory: Option<&Path>) -> Result<
             None,
         )
     }
-    .context("failed to attach the process security environment")?;
-    if !inherited_handles.is_empty() {
+    .context("failed to attach the process security environment")
+    .and_then(|()| {
+        if inherited_handles.is_empty() {
+            return Ok(());
+        }
         unsafe {
             UpdateProcThreadAttribute(
                 attribute_list,
@@ -406,7 +656,11 @@ fn run_launcher(command_line: &str, current_directory: Option<&Path>) -> Result<
                 None,
             )
         }
-        .context("failed to set the inherited handle list")?;
+        .context("failed to set the inherited handle list")
+    });
+    if let Err(error) = attached {
+        unsafe { DeleteProcThreadAttributeList(attribute_list) };
+        return Err(error);
     }
 
     let startup_info = STARTUPINFOEXW {
@@ -435,10 +689,9 @@ fn run_launcher(command_line: &str, current_directory: Option<&Path>) -> Result<
     }
 
     let mut process_information = PROCESS_INFORMATION::default();
-    // A PSEC launch builds a fresh environment unless it's given one, which would
-    // drop everything Zed set for the command, such as the proxy variables. PSEC
-    // still replaces `TEMP`, `TMP` and `LOCALAPPDATA` with the sandbox's own.
-    let environment_block = unsafe { GetEnvironmentStringsW() };
+    // The command gets the environment it was given and nothing of the
+    // launcher's own. PSEC still replaces `TEMP`, `TMP` and `LOCALAPPDATA` with
+    // the sandbox's own.
     let current_directory = current_directory.map(|directory| {
         directory
             .as_os_str()
@@ -454,7 +707,7 @@ fn run_launcher(command_line: &str, current_directory: Option<&Path>) -> Result<
             None,
             !inherited_handles.is_empty(),
             creation_flags | CREATE_UNICODE_ENVIRONMENT,
-            Some(environment_block.0.cast_const().cast()),
+            Some(environment_block.as_ptr().cast()),
             current_directory
                 .as_ref()
                 .map_or(PCWSTR::null(), |directory| PCWSTR(directory.as_ptr())),
@@ -463,8 +716,6 @@ fn run_launcher(command_line: &str, current_directory: Option<&Path>) -> Result<
         )
     };
     unsafe { DeleteProcThreadAttributeList(attribute_list) };
-    unsafe { FreeEnvironmentStringsW(environment_block) }
-        .context("failed to free the environment block")?;
     created.with_context(|| format!("failed to start `{command}` in the sandbox"))?;
     let process = unsafe { OwnedHandle::from_raw_handle(process_information.hProcess.0) };
     let _thread = unsafe { OwnedHandle::from_raw_handle(process_information.hThread.0) };
@@ -502,14 +753,17 @@ impl flatbuffers::Verifiable for SpecTable<'_> {
     }
 }
 
-fn pin_read_write_folders(spec: &[u8]) -> Result<Vec<OwnedHandle>> {
-    let root = flatbuffers::root::<SpecTable>(spec).context("malformed sandbox policy")?;
+fn pin_read_write_folders(spec: &[u8]) -> Result<Vec<OwnedHandle>, LauncherFailure> {
+    let root = flatbuffers::root::<SpecTable>(spec)
+        .context("malformed sandbox policy")
+        .or_fail(LauncherCode::LauncherArgs)?;
     let paths = unsafe { root.0.get::<PathVector>(FS_READ_WRITE, None) };
     paths
         .into_iter()
         .flatten()
         .filter_map(|path| pin_folder(path).transpose())
-        .collect()
+        .collect::<Result<Vec<_>>>()
+        .or_fail(LauncherCode::GrantRedirected)
 }
 
 /// Open `path` so that neither it nor any folder above it can be renamed or
@@ -528,7 +782,15 @@ fn pin_folder(path: &str) -> Result<Option<OwnedHandle>> {
         )
     } {
         Ok(handle) => unsafe { OwnedHandle::from_raw_handle(handle.0) },
-        Err(error) if error.code() == ERROR_ACCESS_DENIED.to_hresult() => return Ok(None),
+        // Something that exists but can't be opened here, such as a file another
+        // program holds open without sharing (the registry hive in a carved home).
+        Err(error)
+            if error.code() == ERROR_ACCESS_DENIED.to_hresult()
+                || error.code() == ERROR_SHARING_VIOLATION.to_hresult() =>
+        {
+            log::warn!("[sandbox] could not pin the write grant `{path}`: {error}");
+            return Ok(None);
+        }
         Err(error) => {
             return Err(error).with_context(|| format!("failed to open the write grant `{path}`"));
         }
@@ -576,12 +838,8 @@ fn fixed_drive_roots() -> Vec<PathBuf> {
     let drives = unsafe { GetLogicalDrives() };
     (0..26u8)
         .filter(|index| drives & (1 << index) != 0)
-        .map(|index| format!("{}:\\", char::from(b'A' + index)))
-        .filter(|root| {
-            let root = wide(root);
-            unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) == DRIVE_FIXED }
-        })
-        .map(PathBuf::from)
+        .filter(|index| is_fixed_drive(b'A' + index))
+        .map(|index| PathBuf::from(format!("{}:\\", char::from(b'A' + index))))
         .filter(|root| psec_can_use_drive(root))
         .collect()
 }
@@ -769,13 +1027,16 @@ impl SecurityEnvironment {
         };
         status.ok().with_context(|| {
             if status == ERROR_INVALID_DRIVE.to_hresult() {
-                "CreateProcessSecurityEnvironment failed. If a path is on a Dev Drive, add `bfs` \
-                 to that volume's allowed filters (check existing filters with \
-                 `fsutil devdrv query <drive>:`, pass them together with `bfs` to \
-                 `fsutil devdrv setFiltersAllowed /volume <drive>: ...`, then remount the volume \
-                 or reboot)"
+                i18n::t!(
+                    "CreateProcessSecurityEnvironment failed. If a path is on a Dev Drive, add `bfs` \
+                     to that volume's allowed filters (check existing filters with \
+                     `fsutil devdrv query <drive>:`, pass them together with `bfs` to \
+                     `fsutil devdrv setFiltersAllowed /volume <drive>: ...`, then remount the volume \
+                     or reboot)"
+                )
+                .to_string()
             } else {
-                "CreateProcessSecurityEnvironment failed"
+                "CreateProcessSecurityEnvironment failed".to_string()
             }
         })?;
         Ok(Self(handle))
@@ -794,20 +1055,53 @@ impl Drop for SecurityEnvironment {
 mod tests {
     use super::*;
 
-    /// Run `cmd /c <script>` through the launcher in-process. Returns `None`
-    /// (skipping the test) when this host has no PSEC support.
+    fn psec_available() -> bool {
+        match check_version_supported() {
+            Ok(()) => true,
+            Err(error) => {
+                eprintln!("skipping PSEC test: {error:#}");
+                false
+            }
+        }
+    }
+
+    /// Run `cmd /c <script>` through the launcher in-process, with the
+    /// launcher's own environment. Returns `None` (skipping the test) when this
+    /// host has no PSEC support.
     fn run_sandboxed(spec: &[u8], script: &str) -> Option<u32> {
-        if let Err(error) = check_version_supported() {
-            eprintln!("skipping PSEC test: {error:#}");
+        run_sandboxed_with(
+            spec,
+            INHERIT_ENVIRONMENT_TOKEN,
+            script,
+            &std::env::temp_dir(),
+        )
+    }
+
+    fn run_sandboxed_with(
+        spec: &[u8],
+        environment_token: &str,
+        script: &str,
+        current_directory: &Path,
+    ) -> Option<u32> {
+        if !psec_available() {
             return None;
         }
         let command_line = format!(
-            "zed.exe {LAUNCHER_FLAG} {} cmd.exe /c {script}",
+            "zed.exe {LAUNCHER_FLAG} {} {environment_token} cmd.exe /c {script}",
             URL_SAFE_NO_PAD.encode(spec)
         );
-        // The tests' working directory may be on a drive left out of the sandbox.
-        let current_directory = std::env::temp_dir();
-        Some(run_launcher(&command_line, Some(&current_directory)).expect("launcher failed"))
+        Some(
+            run_launcher(&command_line, Some(current_directory))
+                .map_err(|failure| failure.line())
+                .expect("launcher failed"),
+        )
+    }
+
+    fn canonical(paths: &[&Path]) -> Vec<PathBuf> {
+        paths
+            .iter()
+            .map(|path| dunce::canonicalize(path).unwrap())
+            .collect()
     }
 
     fn fs_setup(
@@ -816,19 +1110,14 @@ mod tests {
         protected_paths: &[&Path],
         paths_disallowing_reads: &[&Path],
         paths_allowing_reads: &[&Path],
-    ) -> FsSetup {
-        let capture = |paths: &[&Path]| {
-            paths
-                .iter()
-                .map(|path| HostFilesystemLocation::capture(path).unwrap())
-                .collect()
-        };
-        FsSetup {
+    ) -> PsecFsInput {
+        PsecFsInput {
             allow_fs_write,
-            writable_paths: capture(writable_paths),
-            protected_paths: capture(protected_paths),
-            paths_disallowing_reads: capture(paths_disallowing_reads),
-            paths_allowing_reads: capture(paths_allowing_reads),
+            writable: canonical(writable_paths),
+            protected: canonical(protected_paths),
+            denied: canonical(paths_disallowing_reads),
+            allowing: canonical(paths_allowing_reads),
+            carve_targets: Vec::new(),
         }
     }
 
@@ -980,8 +1269,7 @@ mod tests {
         reason = "blocking on `mklink` is fine in a test"
     )]
     fn launcher_rejects_a_write_grant_that_is_now_a_junction() {
-        if let Err(error) = check_version_supported() {
-            eprintln!("skipping PSEC test: {error:#}");
+        if !psec_available() {
             return;
         }
         let layout = Layout::new();
@@ -1002,11 +1290,23 @@ mod tests {
         };
         let spec = encode_spec(&paths, NetworkAccess::None).unwrap();
         let command_line = format!(
-            "zed.exe {LAUNCHER_FLAG} {} cmd.exe /c exit 0",
+            "zed.exe {LAUNCHER_FLAG} {} {INHERIT_ENVIRONMENT_TOKEN} cmd.exe /c exit 0",
             URL_SAFE_NO_PAD.encode(spec)
         );
-        let error = run_launcher(&command_line, None).unwrap_err();
-        assert!(format!("{error:#}").contains("was redirected"), "{error:#}");
+        let failure = run_launcher(&command_line, None).unwrap_err();
+        assert_eq!(failure.code, LauncherCode::GrantRedirected);
+        assert!(
+            failure.line().contains("was redirected"),
+            "{}",
+            failure.line()
+        );
+        assert!(
+            failure
+                .line()
+                .starts_with("zed-windows-sandbox: grant-redirected: "),
+            "{}",
+            failure.line()
+        );
     }
 
     #[test]
@@ -1120,5 +1420,306 @@ mod tests {
         assert!(paths.read_only.contains(&config));
         assert!(!paths.read_only.contains(&other_git));
         assert_eq!(paths.denied, [home]);
+    }
+
+    /// R3: a protected entry that isn't there can't be protected by PSEC, so the
+    /// root holding it is carved: nothing new can be created directly in it,
+    /// while what it already holds stays writable.
+    #[test]
+    fn a_missing_protected_entry_cannot_be_created_in_a_carved_root() {
+        let root = tempfile::tempdir().unwrap();
+        let project = dunce::canonicalize(root.path()).unwrap();
+        std::fs::create_dir(project.join("src")).unwrap();
+        std::fs::write(project.join("top.txt"), "top").unwrap();
+        let fs = PsecFsInput {
+            carve_targets: vec![project.join(".claude")],
+            ..fs_setup(false, &[&project], &[], &[], &[])
+        };
+        let paths = policy_paths(&fs);
+        assert!(!paths.read_write.contains(&project), "{paths:?}");
+        assert!(paths.read_write.contains(&project.join("src")), "{paths:?}");
+        let spec = build_spec(&fs, NetworkAccess::None).unwrap();
+
+        let Some(exit_code) =
+            run_sandboxed(&spec, &format!(r"mkdir {}\.claude", project.display()))
+        else {
+            return;
+        };
+        assert_ne!(exit_code, 0, "the missing `.claude` must not be creatable");
+        assert!(!project.join(".claude").exists());
+        assert_ne!(
+            run_sandboxed(&spec, &format!(r"echo x> {}\.mcp.json", project.display())),
+            Some(0),
+            "nothing new can be created at the top of a carved root"
+        );
+        assert_eq!(
+            run_sandboxed(&spec, &format!(r"echo x>> {}\top.txt", project.display())),
+            Some(0),
+            "an existing top-level file stays writable"
+        );
+        assert_eq!(
+            run_sandboxed(
+                &spec,
+                &format!(r"echo x> {}\src\new.txt", project.display())
+            ),
+            Some(0),
+            "an existing subfolder stays writable"
+        );
+    }
+
+    /// R4: a protected path inside a hidden one stays hidden — the
+    /// `AppData\Roaming\GitHub CLI\hosts.yml` case.
+    #[test]
+    fn a_protected_path_inside_a_hidden_one_stays_unreadable() {
+        let root = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(root.path()).unwrap();
+        let app_data = root.join("AppData");
+        let github = app_data.join(r"Roaming\GitHub CLI");
+        std::fs::create_dir_all(&github).unwrap();
+        std::fs::write(github.join("hosts.yml"), "oauth_token: secret").unwrap();
+        let project = root.join("project");
+        std::fs::create_dir(&project).unwrap();
+        let fs = fs_setup(false, &[&project], &[&github], &[&app_data], &[]);
+        let paths = policy_paths(&fs);
+        assert!(!paths.read_only.contains(&github), "{paths:?}");
+        let spec = build_spec(&fs, NetworkAccess::None).unwrap();
+
+        let Some(exit_code) = run_sandboxed(
+            &spec,
+            &format!("type \"{}\"", github.join("hosts.yml").display()),
+        ) else {
+            return;
+        };
+        assert_ne!(exit_code, 0, "hosts.yml must not be readable");
+    }
+
+    /// R5: the command's environment is the file's and nothing of the
+    /// launcher's own, and the file is gone once the launcher has read it.
+    #[test]
+    fn the_command_sees_only_the_environment_file() {
+        if !psec_available() {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let project = dunce::canonicalize(root.path()).unwrap();
+        let fs = fs_setup(false, &[&project], &[], &[], &[]);
+        let spec = build_spec(&fs, NetworkAccess::None).unwrap();
+        let mut variables = std::collections::HashMap::new();
+        for name in ["SystemRoot", "ComSpec", "PATH", "PATHEXT"] {
+            if let Some(value) = std::env::var_os(name) {
+                variables.insert(name.to_string(), value.to_string_lossy().into_owned());
+            }
+        }
+        variables.insert("SANDBOX_GREETING".to_string(), "hello world".to_string());
+        assert!(
+            std::env::var_os("CARGO_MANIFEST_DIR").is_some(),
+            "cargo sets this for the test process"
+        );
+        let file = windows_native::EnvironmentFile::write(&spec, &variables).unwrap();
+        let path = file.path().to_path_buf();
+        assert!(path.exists());
+        let listing = project.join("environment.txt");
+
+        let command_line = format!(
+            "zed.exe {LAUNCHER_FLAG} {POLICY_IN_FILE} {} cmd.exe /c set > {}",
+            file.token().unwrap(),
+            listing.display()
+        );
+        let exit_code = run_launcher(&command_line, Some(&project))
+            .map_err(|failure| failure.line())
+            .expect("launcher failed");
+        assert_eq!(exit_code, 0);
+        assert!(!path.exists(), "the launcher deletes the environment file");
+        let listing = std::fs::read_to_string(&listing).unwrap();
+        let names: Vec<&str> = listing
+            .lines()
+            .filter_map(|line| line.split_once('=').map(|(name, _)| name))
+            .collect();
+        eprintln!("environment inside the sandbox: {names:?}");
+        for replaced in ["LOCALAPPDATA", "TEMP"] {
+            let host = std::env::var(replaced).unwrap();
+            let inside = listing
+                .lines()
+                .find_map(|line| line.strip_prefix(&format!("{replaced}=")))
+                .unwrap_or_default();
+            assert!(
+                !inside.is_empty() && !inside.eq_ignore_ascii_case(&host),
+                "PSEC gives the command its own {replaced}, not `{inside}`"
+            );
+        }
+        assert!(
+            listing.contains("SANDBOX_GREETING=hello world"),
+            "{listing}"
+        );
+        for absent in ["CARGO_MANIFEST_DIR", "USERNAME", "RUST_TEST_THREADS"] {
+            assert!(
+                !names.iter().any(|name| name.eq_ignore_ascii_case(absent)),
+                "{absent} leaked into the sandbox: {listing}"
+            );
+        }
+        let allowed = [
+            "SystemRoot",
+            "ComSpec",
+            "PATH",
+            "PATHEXT",
+            "SANDBOX_GREETING",
+            "TEMP",
+            "TMP",
+            "LOCALAPPDATA",
+            "PROMPT",
+        ];
+        for name in &names {
+            assert!(
+                allowed
+                    .iter()
+                    .any(|allowed| allowed.eq_ignore_ascii_case(name)),
+                "unexpected variable `{name}` inside the sandbox: {listing}"
+            );
+        }
+    }
+
+    /// A launcher that fails after reading the environment file has still
+    /// deleted it.
+    #[test]
+    fn the_environment_file_is_deleted_when_the_launch_fails() {
+        let variables =
+            std::collections::HashMap::from([("SECRET".to_string(), "value".to_string())]);
+        let file = windows_native::EnvironmentFile::write(&[], &variables).unwrap();
+        let path = file.path().to_path_buf();
+        let command_line = format!(
+            "zed.exe {LAUNCHER_FLAG} !!not-a-policy!! {} cmd.exe /c exit 0",
+            file.token().unwrap()
+        );
+        let failure = run_launcher(&command_line, None).unwrap_err();
+        assert_eq!(
+            failure.code,
+            LauncherCode::LauncherArgs,
+            "{}",
+            failure.line()
+        );
+        assert!(
+            !path.exists(),
+            "the environment file must not outlive the launcher"
+        );
+
+        let command_line = format!("zed.exe {LAUNCHER_FLAG} AAAA bm90LWEtZmlsZQ cmd.exe /c exit 0");
+        let failure = run_launcher(&command_line, None).unwrap_err();
+        assert_eq!(failure.code, LauncherCode::EnvFile, "{}", failure.line());
+
+        let file = windows_native::EnvironmentFile::write(&[], &variables).unwrap();
+        let command_line = format!(
+            "zed.exe {LAUNCHER_FLAG} {POLICY_IN_FILE} {} cmd.exe /c exit 0",
+            file.token().unwrap()
+        );
+        let failure = run_launcher(&command_line, None).unwrap_err();
+        assert_eq!(failure.code, LauncherCode::EnvFile, "{}", failure.line());
+    }
+
+    /// PSEC accepts `fs_deny` and `fs_read_only` entries that don't exist. A
+    /// missing read-only entry can still be created, which is why a missing
+    /// protected entry needs the carve; a missing denied one cannot.
+    #[test]
+    fn missing_paths_in_a_policy() {
+        if !psec_available() {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let project = dunce::canonicalize(root.path()).unwrap();
+        let paths = PolicyPaths {
+            read_write: vec![project.clone()],
+            read_only: vec![project.join("missing-read-only")],
+            denied: vec![project.join("missing-denied")],
+        };
+        let spec = encode_spec(&paths, NetworkAccess::None).unwrap();
+        assert!(SecurityEnvironment::create(&spec).is_ok());
+        assert_eq!(
+            run_sandboxed(
+                &spec,
+                &format!(r"mkdir {}\missing-read-only", project.display()),
+            ),
+            Some(0),
+            "a missing read-only entry is creatable"
+        );
+        assert!(project.join("missing-read-only").exists());
+        assert_ne!(
+            run_sandboxed(
+                &spec,
+                &format!(r"mkdir {}\missing-denied", project.display()),
+            ),
+            Some(0),
+            "a missing denied entry is not creatable"
+        );
+        assert!(!project.join("missing-denied").exists());
+    }
+
+    /// The real home's `AppData` is hidden whole; PSEC's own per-command temp
+    /// folder, which lies inside it, must stay writable.
+    #[test]
+    fn the_command_temp_folder_stays_writable_when_app_data_is_hidden() {
+        if !psec_available() {
+            return;
+        }
+        let Some(home) = std::env::var_os("USERPROFILE").map(PathBuf::from) else {
+            return;
+        };
+        let app_data = dunce::canonicalize(home.join("AppData")).unwrap();
+        let secret_directory = tempfile::tempdir().unwrap();
+        let secret_directory = dunce::canonicalize(secret_directory.path()).unwrap();
+        if !windows_native::path_is_within(&secret_directory, &app_data) {
+            eprintln!("skipping: the temp folder is not inside AppData");
+            return;
+        }
+        let secret = secret_directory.join("secret.txt");
+        std::fs::write(&secret, "secret").unwrap();
+        let fs = PsecFsInput {
+            denied: vec![app_data],
+            ..fs_setup(false, &[], &[], &[], &[])
+        };
+        let spec = build_spec(&fs, NetworkAccess::None).unwrap();
+        let windows = PathBuf::from(r"C:\Windows");
+        assert_eq!(
+            run_sandboxed_with(
+                &spec,
+                INHERIT_ENVIRONMENT_TOKEN,
+                r"echo x> %TEMP%\t.txt",
+                &windows
+            ),
+            Some(0),
+            "the per-command temp folder must stay writable"
+        );
+        assert_ne!(
+            run_sandboxed_with(
+                &spec,
+                INHERIT_ENVIRONMENT_TOKEN,
+                &format!("type {}", secret.display()),
+                &windows
+            ),
+            Some(0),
+            "a file in AppData must not be readable"
+        );
+    }
+
+    #[test]
+    fn launcher_arguments_keep_the_command_verbatim() {
+        let arguments = LauncherArguments::parse(
+            r#""C:\a b\cli.exe" --windows-sandbox-launcher c3BlYw token "C:\x y\p.exe" "a b" c"#,
+        )
+        .unwrap();
+        assert_eq!(arguments.spec, "c3BlYw");
+        assert_eq!(arguments.environment_token, "token");
+        assert_eq!(arguments.command, r#""C:\x y\p.exe" "a b" c"#);
+        assert!(LauncherArguments::parse("cli.exe --windows-sandbox-launcher spec token").is_err());
+    }
+
+    #[test]
+    fn the_environment_block_is_sorted_and_has_one_entry_per_name() {
+        let block = environment_block(vec![
+            ("b".to_string(), "2".to_string()),
+            ("A".to_string(), "1".to_string()),
+            ("B".to_string(), "3".to_string()),
+        ]);
+        let text = String::from_utf16(&block).unwrap();
+        assert_eq!(text, "A=1\0B=3\0\0");
+        assert_eq!(environment_block(Vec::new()), [0, 0]);
     }
 }
