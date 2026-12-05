@@ -217,10 +217,12 @@ pub(crate) fn confirm_and_pack_refs(
         .counts_before_packing
         .remove(&repository_id);
     let message = pack_refs_confirmation_message(repository.read(cx).loose_refs);
+    let detail = crate::command_confirmation::GitCommands::one(git::repository::pack_refs_args())
+        .appended_to(pack_refs_confirmation_detail(), cx);
     let answer = window.prompt(
         PromptLevel::Info,
         &message,
-        Some(pack_refs_confirmation_detail()),
+        Some(&detail),
         &[i18n::tc!("pack refs", "Pack"), i18n::t!("Cancel")],
         cx,
     );

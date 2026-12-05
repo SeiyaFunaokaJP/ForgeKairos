@@ -1,5 +1,6 @@
 pub use crate::commit_context_menu::{CopyCommitSha, CopyCommitTag, OpenCommitView};
 use crate::{
+    command_confirmation::{GitCommands, squash_commands},
     commit_context_menu::{CommitContextMenuData, CommitContextMenuSource, commit_context_menu},
     commit_tooltip::CommitAvatar,
     commit_view::{CommitView, CommitViewOptions},
@@ -913,12 +914,13 @@ fn undo_rewrite(
     }
     let short_old: String = old_head.chars().take(git::SHORT_SHA_LENGTH).collect();
     let short_new: String = new_head.chars().take(git::SHORT_SHA_LENGTH).collect();
+    let commands = GitCommands::one(git::repository::reset_args(&old_head, ResetMode::Hard));
     let confirmation = window.prompt(
         gpui::PromptLevel::Warning,
         i18n::t!("Go back to the state before the reorder?"),
-        Some(&i18n::t!(
+        Some(&commands.appended_to(&i18n::t!(
             "This throws away the current tip {short_new} and goes back to {short_old} (git reset --hard).\nThe commits the reorder made can then only be found through the reflog."
-        )),
+        ), cx)),
         &[i18n::tc!("git prompt", "Go Back"), i18n::t!("Cancel")],
         cx,
     );
@@ -5756,10 +5758,11 @@ impl GitGraph {
             "Adds the changes of the {count} picked commit to the tip of the current branch as a new commit (cherry-pick).",
             "Adds the changes of the {count} picked commits to the tip of the current branch as new commits (cherry-pick)."
         );
+        let commands = GitCommands::one(git::repository::cherry_pick_args(&shas, false));
         let confirmation = window.prompt(
             gpui::PromptLevel::Info,
             i18n::t!("Cherry-pick the selected commits onto the current branch?"),
-            Some(&detail),
+            Some(&commands.appended_to(&detail, cx)),
             &[i18n::tc!("git prompt", "Cherry-Pick"), i18n::t!("Cancel")],
             cx,
         );
@@ -5799,6 +5802,7 @@ impl GitGraph {
         };
         let newest_sha = newest.data.sha.to_string();
         let oldest_sha = oldest.data.sha.to_string();
+        let oldest_is_root = oldest.data.parents.is_empty();
         if self.worktree_is_dirty(cx) {
             self.report_dirty_worktree(i18n::tc!("git result", "Squash"), cx);
             return;
@@ -5824,10 +5828,17 @@ impl GitGraph {
             "The {count} commit becomes one, and its SHA changes (squash).\nMessage after squashing: {first_line}",
             "The {count} commits become one, and each SHA changes (squash).\nMessage after squashing: {first_line}"
         );
+        let commands = squash_commands(
+            &oldest_sha,
+            oldest_is_root,
+            &newest_sha,
+            &message,
+            repository.read(cx).current_branch_name().as_deref(),
+        );
         let confirmation = window.prompt(
             gpui::PromptLevel::Warning,
             i18n::t!("Squash the selected commits into one?"),
-            Some(&detail),
+            Some(&commands.appended_to(&detail, cx)),
             &[i18n::tc!("git prompt", "Squash"), i18n::t!("Cancel")],
             cx,
         );
@@ -6045,10 +6056,23 @@ impl GitGraph {
             "After the rewrite there will be {count} commit, with a new SHA.\nThe rewrite applies to the current branch \"{branch}\". The work happens on a temporary branch \"{scratch_branch}\", and \"{branch}\" is moved there at the end (the temporary branch is deleted once it succeeds).\nIf the branch was already pushed, it needs a force push afterwards.",
             "After the rewrite there will be {count} commits, each with a new SHA.\nThe rewrite applies to the current branch \"{branch}\". The work happens on a temporary branch \"{scratch_branch}\", and \"{branch}\" is moved there at the end (the temporary branch is deleted once it succeeds).\nIf the branch was already pushed, it needs a force push afterwards."
         );
+        let commands = match git::repository::rewrite_range_commands(
+            &format!("{oldest_sha}^"),
+            &groups,
+            &newest_sha,
+            &branch,
+            &scratch_branch,
+        ) {
+            Ok(commands) => GitCommands::new(commands.into_iter().map(|command| command.args)),
+            Err(error) => {
+                self.report_refused(format!("{error:#}"), cx);
+                return;
+            }
+        };
         let confirmation = window.prompt(
             gpui::PromptLevel::Warning,
             i18n::t!("Rewrite the selected commits like this?"),
-            Some(&detail),
+            Some(&commands.appended_to(&detail, cx)),
             &[i18n::tc!("git prompt", "Rewrite"), i18n::t!("Cancel")],
             cx,
         );
@@ -6301,10 +6325,13 @@ impl GitGraph {
         match action {
             GraphDropAction::CherryPickOntoHead { shas, branch } => {
                 let (title, detail) = cherry_pick_drop_prompt(&shas, &branch, false);
+                let pick_shas = shas.iter().map(|sha| sha.to_string()).collect::<Vec<_>>();
+                let commands =
+                    GitCommands::one(git::repository::cherry_pick_args(&pick_shas, false));
                 let confirmation = window.prompt(
                     gpui::PromptLevel::Info,
                     &title,
-                    Some(&detail),
+                    Some(&commands.appended_to(&detail, cx)),
                     &[i18n::tc!("git prompt", "Cherry-Pick"), i18n::t!("Cancel")],
                     cx,
                 );
@@ -6327,10 +6354,15 @@ impl GitGraph {
             }
             GraphDropAction::CherryPickAfterSwitch { shas, branch } => {
                 let (title, detail) = cherry_pick_drop_prompt(&shas, &branch, true);
+                let pick_shas = shas.iter().map(|sha| sha.to_string()).collect::<Vec<_>>();
+                let commands = GitCommands::new(git::repository::switch_branch_commands(
+                    &branch, false, true,
+                ))
+                .then(git::repository::cherry_pick_args(&pick_shas, false));
                 let confirmation = window.prompt(
                     gpui::PromptLevel::Warning,
                     &title,
-                    Some(&detail),
+                    Some(&commands.appended_to(&detail, cx)),
                     &[
                         i18n::tc!("git prompt", "Switch and Cherry-Pick"),
                         i18n::t!("Cancel"),
@@ -6377,10 +6409,14 @@ impl GitGraph {
                 let detail = i18n::t!(
                     "Resets the current branch {branch} to {short_sha}.\n- Undo Commits Only (--soft): the changes stay staged\n- Unstage Too (--mixed): the changes stay in the working tree\n- Discard Everything (--hard): uncommitted changes are lost too"
                 );
+                let commands = GitCommands::new(
+                    [ResetMode::Soft, ResetMode::Mixed, ResetMode::Hard]
+                        .map(|mode| git::repository::reset_args(&sha.to_string(), mode)),
+                );
                 let choice = window.prompt(
                     gpui::PromptLevel::Warning,
                     &i18n::t!("Reset {branch} to this commit?"),
-                    Some(&detail),
+                    Some(&commands.appended_to(&detail, cx)),
                     &[
                         i18n::t!("Undo Commits Only (--soft)"),
                         i18n::t!("Unstage Too (--mixed)"),
@@ -6428,10 +6464,14 @@ impl GitGraph {
                 let detail = i18n::t!(
                     "{branch}, which is not checked out, will point to {short_sha}. The working tree does not change."
                 );
+                let commands = GitCommands::one(git::repository::update_ref_args(
+                    &format!("refs/heads/{branch}"),
+                    &sha.to_string(),
+                ));
                 let confirmation = window.prompt(
                     gpui::PromptLevel::Warning,
                     &i18n::t!("Move {branch} to this commit?"),
-                    Some(&detail),
+                    Some(&commands.appended_to(&detail, cx)),
                     &[i18n::tc!("git prompt", "Move"), i18n::t!("Cancel")],
                     cx,
                 );

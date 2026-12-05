@@ -1,3 +1,4 @@
+use crate::command_confirmation::{GitCommands, confirm_git_commands};
 use crate::git_terms::{PanelOperation, panel_operation_help};
 use crate::git_timestamp::format_git_timestamp;
 use fuzzy::StringMatchCandidate;
@@ -279,7 +280,13 @@ impl StashListDelegate {
             return;
         };
 
+        let commands =
+            GitCommands::one(git::repository::stash_entry_args("drop", Some(stash_index)));
+        let confirmed = confirm_git_commands(&commands, window, cx);
         cx.spawn(async move |_, cx| {
+            if !confirmed.await {
+                return Ok(());
+            }
             repo.update(cx, |repo, cx| repo.stash_drop(Some(stash_index), cx))
                 .await??;
             Ok(())
@@ -316,7 +323,13 @@ impl StashListDelegate {
             return;
         };
 
+        let commands =
+            GitCommands::one(git::repository::stash_entry_args("pop", Some(stash_index)));
+        let confirmed = confirm_git_commands(&commands, window, cx);
         cx.spawn(async move |_, cx| {
+            if !confirmed.await {
+                return Ok(());
+            }
             repo.update(cx, |repo, cx| repo.stash_pop(Some(stash_index), cx))
                 .await?;
             Ok(())
@@ -332,7 +345,15 @@ impl StashListDelegate {
             return;
         };
 
+        let commands = GitCommands::one(git::repository::stash_entry_args(
+            "apply",
+            Some(stash_index),
+        ));
+        let confirmed = confirm_git_commands(&commands, window, cx);
         cx.spawn(async move |_, cx| {
+            if !confirmed.await {
+                return Ok(());
+            }
             repo.update(cx, |repo, cx| repo.stash_apply(Some(stash_index), cx))
                 .await?;
             Ok(())

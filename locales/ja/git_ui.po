@@ -197,6 +197,9 @@ msgstr "追跡中を修正"
 msgid "Another remote operation is running. Push again once it has finished."
 msgstr "別のリモート操作を実行中です。終わってからもう一度プッシュしてください。"
 
+msgid "Another remote operation is running. Try again once it has finished."
+msgstr "別のリモート操作を実行中です。終わってからもう一度実行してください。"
+
 msgid "Applied the patch file with a 3-way merge and staged it."
 msgstr "パッチファイルを 3-way マージで適用し、ステージしました。"
 
@@ -2100,11 +2103,18 @@ msgstr "この内容で書き換える…"
 msgid "Rewrite the selected commits like this?"
 msgstr "選択したコミットをこの内容で書き換えますか?"
 
+msgid "Run"
+msgstr "実行"
+
 msgid "Run `git fetch --unshallow` to download the full history"
 msgstr "`git fetch --unshallow` を実行して完全な履歴をダウンロードします"
 
 msgid "Run `git fetch --unshallow` to download the full history, then show this commit's changes."
 msgstr "`git fetch --unshallow` を実行して完全な履歴をダウンロードし、このコミットの変更を表示します。"
+
+msgid "Run this Git command?"
+msgid_plural "Run these Git commands?"
+msgstr[0] "次の Git コマンドを実行しますか?"
 
 msgid "Runs git pack-refs --all. The branches and tags themselves do not change. With tens of thousands of them it takes about a minute, and other Git operations wait meanwhile."
 msgstr "git pack-refs --all を実行します。ブランチ・タグの中身は変わりません。数万個あると 1 分ほどかかり、その間ほかの Git の操作は待たされます。"
@@ -3090,6 +3100,9 @@ msgstr "{branch} は別のワークツリー ({path}) でチェックアウト�
 
 msgid "{branch}, which is not checked out, will point to {short_sha}. The working tree does not change."
 msgstr "チェックアウトしていない {branch} が {short_sha} を指すようになります。作業ツリーは変わりません。"
+
+msgid "{button} runs:"
+msgstr "「{button}」で実行するコマンド:"
 
 msgid "{count} Changed File"
 msgid_plural "{count} Changed Files"

@@ -206,6 +206,9 @@ msgstr "Modifier avec les fichiers suivis (amend)"
 msgid "Another remote operation is running. Push again once it has finished."
 msgstr "Une autre opération distante est en cours. Envoyez à nouveau une fois qu'elle sera terminée."
 
+msgid "Another remote operation is running. Try again once it has finished."
+msgstr "Une autre opération distante est en cours. Réessayez une fois qu'elle sera terminée."
+
 msgid "Applied the patch file with a 3-way merge and staged it."
 msgstr "Le fichier patch a été appliqué avec une fusion à 3 voies et indexé."
 
@@ -2131,11 +2134,19 @@ msgstr "Réécrire l'historique…"
 msgid "Rewrite the selected commits like this?"
 msgstr "Réécrire les validations sélectionnées de cette façon ?"
 
+msgid "Run"
+msgstr "Exécuter"
+
 msgid "Run `git fetch --unshallow` to download the full history"
 msgstr "Exécutez `git fetch --unshallow` pour télécharger l'historique complet"
 
 msgid "Run `git fetch --unshallow` to download the full history, then show this commit's changes."
 msgstr "Exécutez `git fetch --unshallow` pour télécharger l'historique complet, puis afficher les modifications de cette validation."
+
+msgid "Run this Git command?"
+msgid_plural "Run these Git commands?"
+msgstr[0] "Exécuter cette commande Git ?"
+msgstr[1] "Exécuter ces commandes Git ?"
 
 msgid "Runs git pack-refs --all. The branches and tags themselves do not change. With tens of thousands of them it takes about a minute, and other Git operations wait meanwhile."
 msgstr "Exécute git pack-refs --all. Les branches et étiquettes elles-mêmes ne changent pas. Avec plusieurs dizaines de milliers d'entre elles, cela prend environ une minute, et les autres opérations Git attendent pendant ce temps."
@@ -3134,6 +3145,9 @@ msgstr "{branch} est extraite dans une autre arborescence de travail ({path}) : 
 
 msgid "{branch}, which is not checked out, will point to {short_sha}. The working tree does not change."
 msgstr "{branch}, qui n'est pas extraite, pointera vers {short_sha}. La copie de travail ne change pas."
+
+msgid "{button} runs:"
+msgstr "« {button} » exécute :"
 
 msgid "{count} Changed File"
 msgid_plural "{count} Changed Files"

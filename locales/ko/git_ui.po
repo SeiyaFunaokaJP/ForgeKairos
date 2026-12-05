@@ -200,6 +200,9 @@ msgstr "추적된 변경 사항으로 커밋 수정"
 msgid "Another remote operation is running. Push again once it has finished."
 msgstr "다른 원격 작업이 실행 중입니다. 완료된 후 다시 푸시하세요."
 
+msgid "Another remote operation is running. Try again once it has finished."
+msgstr "다른 원격 작업이 실행 중입니다. 완료된 후 다시 시도하세요."
+
 msgid "Applied the patch file with a 3-way merge and staged it."
 msgstr "3-way 병합으로 패치 파일을 적용하고 스테이징했습니다."
 
@@ -2103,11 +2106,18 @@ msgstr "기록 다시 쓰기…"
 msgid "Rewrite the selected commits like this?"
 msgstr "선택한 커밋을 이렇게 다시 쓰시겠습니까?"
 
+msgid "Run"
+msgstr "실행"
+
 msgid "Run `git fetch --unshallow` to download the full history"
 msgstr "`git fetch --unshallow`를 실행하여 전체 기록을 다운로드합니다"
 
 msgid "Run `git fetch --unshallow` to download the full history, then show this commit's changes."
 msgstr "`git fetch --unshallow`를 실행하여 전체 기록을 다운로드한 다음 이 커밋의 변경 사항을 표시합니다."
+
+msgid "Run this Git command?"
+msgid_plural "Run these Git commands?"
+msgstr[0] "다음 Git 명령을 실행하시겠습니까?"
 
 msgid "Runs git pack-refs --all. The branches and tags themselves do not change. With tens of thousands of them it takes about a minute, and other Git operations wait meanwhile."
 msgstr "git pack-refs --all을 실행합니다. 브랜치와 태그 자체는 변경되지 않습니다. 수만 개가 있으면 1분 정도 걸리며, 그동안 다른 Git 작업은 대기합니다."
@@ -3093,6 +3103,9 @@ msgstr "{branch}이(가) 다른 워크트리({path})에서 체크아웃되어 �
 
 msgid "{branch}, which is not checked out, will point to {short_sha}. The working tree does not change."
 msgstr "체크아웃되지 않은 {branch}이(가) {short_sha}을(를) 가리키게 됩니다. 작업 트리는 변경되지 않습니다."
+
+msgid "{button} runs:"
+msgstr "'{button}'을(를) 선택하면 실행되는 명령:"
 
 msgid "{count} Changed File"
 msgid_plural "{count} Changed Files"

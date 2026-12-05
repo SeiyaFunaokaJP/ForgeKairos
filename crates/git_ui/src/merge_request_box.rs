@@ -1,3 +1,6 @@
+use crate::command_confirmation::{
+    GitCommands, confirm_git_commands, merge_request_build_commands,
+};
 use crate::{
     branch_diff::RefComparison,
     git_graph::{CommitReveal, DraggedCommit, GitGraph},
@@ -658,6 +661,15 @@ struct StrandedBuild {
 /// at the merge request's commit, which the merge-request branch keeps.
 fn can_leave_stranded(stranded: &StrandedBuild, head_sha: Option<&str>) -> bool {
     head_sha == Some(stranded.merge_request_sha.as_str())
+}
+
+fn stranded_branch_moved_message(stranded: &StrandedBuild) -> String {
+    i18n::t!(
+        "The scratch branch \"{}\" has moved away from the commit of the MR branch \"{}\", so it is not deleted. Check its contents, then switch to \"{}\" yourself.",
+        stranded.scratch_branch,
+        stranded.merge_request_branch,
+        stranded.origin_branch
+    )
 }
 
 /// Where a repository's boxes are kept: its path, and for a remote project the machine as well
@@ -1740,6 +1752,10 @@ impl MergeRequestBox {
             detail.push('\n');
             detail.push_str(note);
         }
+        // A build the commands refuse is refused again, with the same reason, once it runs.
+        if let Some(commands) = merge_request_build_commands(build).log_err() {
+            detail = commands.appended_to(&detail, cx);
+        }
         let confirmation = window.prompt(
             PromptLevel::Info,
             &title,
@@ -1924,12 +1940,44 @@ impl MergeRequestBox {
             origin_branch: pending.origin_branch.clone(),
             scratch_branch: pending.scratch_branch.clone(),
         };
-        let receiver = repository.update(cx, |repository, cx| {
-            repository.finish_merge_request_branch(continuation, cx)
-        });
+        let commands = match git::repository::merge_request_finish_commands(
+            &continuation.base_sha,
+            &continuation.message,
+            &continuation.merge_request_branch,
+            continuation.recreate,
+            &continuation.origin_branch,
+            &continuation.scratch_branch,
+        ) {
+            Ok(finish) => GitCommands::new(
+                finish
+                    .fold_and_point
+                    .into_iter()
+                    .chain(finish.return_to_origin),
+            ),
+            Err(error) => {
+                self.report_error(format!("{error:#}"), cx);
+                return;
+            }
+        };
+        let confirmed = confirm_git_commands(&commands, window, cx);
         self.building = true;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
+            if !confirmed.await {
+                this.update(cx, |this, cx| {
+                    this.building = false;
+                    cx.notify();
+                })
+                .ok();
+                return;
+            }
+            let Ok(receiver) = cx.update(|_, cx| {
+                repository.update(cx, |repository, cx| {
+                    repository.finish_merge_request_branch(continuation, cx)
+                })
+            }) else {
+                return;
+            };
             let result = receiver.await;
             this.update_in(cx, |this, window, cx| {
                 this.building = false;
@@ -2029,6 +2077,13 @@ impl MergeRequestBox {
             pending.scratch_branch,
             pending.origin_branch
         );
+        let detail = match git::repository::rewrite_cleanup_commands(
+            &pending.origin_branch,
+            &pending.scratch_branch,
+        ) {
+            Ok(commands) => GitCommands::new(commands).appended_to(&detail, cx),
+            Err(_) => detail,
+        };
         let confirmation = window.prompt(
             PromptLevel::Warning,
             i18n::t!("Stop creating the MR branch?"),
@@ -2092,7 +2147,7 @@ impl MergeRequestBox {
 
     /// Takes the user back from the scratch branch of a build that made the merge-request branch
     /// but could not switch back on its own.
-    fn leave_stranded(&mut self, cx: &mut Context<Self>) {
+    fn leave_stranded(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(stranded), Some(repository), Some(work_directory_abs_path)) = (
             self.stranded.clone(),
             self.repository(cx),
@@ -2108,23 +2163,45 @@ impl MergeRequestBox {
         // `branch -D` is final, so anything committed on the scratch branch since would go with
         // it.
         if !can_leave_stranded(&stranded, head_sha.as_deref()) {
-            self.report_error(
-                i18n::t!(
-                    "The scratch branch \"{}\" has moved away from the commit of the MR branch \"{}\", so it is not deleted. Check its contents, then switch to \"{}\" yourself.",
-                    stranded.scratch_branch, stranded.merge_request_branch, stranded.origin_branch
-                ),
-                cx,
-            );
+            self.report_error(stranded_branch_moved_message(&stranded), cx);
             return;
         }
-        let receiver = repository.update(cx, |repository, cx| {
-            repository.leave_rewrite_scratch_branch(
-                stranded.origin_branch.clone(),
-                stranded.scratch_branch.clone(),
-                cx,
-            )
-        });
+        let commands = match git::repository::rewrite_cleanup_commands(
+            &stranded.origin_branch,
+            &stranded.scratch_branch,
+        ) {
+            Ok(commands) => GitCommands::new(commands),
+            Err(error) => {
+                self.report_error(format!("{error:#}"), cx);
+                return;
+            }
+        };
+        let confirmed = confirm_git_commands(&commands, window, cx);
         cx.spawn(async move |this, cx| {
+            if !confirmed.await {
+                return;
+            }
+            // The scratch branch can move while the confirmation is open.
+            let head_sha = repository.read_with(cx, |repository, _| {
+                repository
+                    .head_commit
+                    .as_ref()
+                    .map(|commit| commit.sha.to_string())
+            });
+            if !can_leave_stranded(&stranded, head_sha.as_deref()) {
+                this.update(cx, |this, cx| {
+                    this.report_error(stranded_branch_moved_message(&stranded), cx);
+                })
+                .ok();
+                return;
+            }
+            let receiver = repository.update(cx, |repository, cx| {
+                repository.leave_rewrite_scratch_branch(
+                    stranded.origin_branch.clone(),
+                    stranded.scratch_branch.clone(),
+                    cx,
+                )
+            });
             let result = receiver.await;
             this.update(cx, |this, cx| {
                 match result {
@@ -2191,8 +2268,8 @@ impl MergeRequestBox {
                     )
                     .style(ButtonStyle::Filled)
                     .label_size(LabelSize::Small)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.leave_stranded(cx);
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.leave_stranded(window, cx);
                     })),
                 )
                 .into_any_element(),
@@ -3455,6 +3532,52 @@ mod tests {
         assert!(can_leave_stranded(&stranded, Some(&oid(1).to_string())));
         assert!(!can_leave_stranded(&stranded, Some(&oid(2).to_string())));
         assert!(!can_leave_stranded(&stranded, None));
+    }
+
+    /// `branch -D` is final, so the scratch branch is checked again once the user answers: it can
+    /// move while the confirmation is open.
+    #[gpui::test]
+    async fn test_going_back_rechecks_the_scratch_branch_after_the_confirmation(
+        cx: &mut TestAppContext,
+    ) {
+        let (fs, _workspace, graph, mut cx) = setup("dev-stranded", cx).await;
+        let merge_request_box = open_box(&graph, &mut cx);
+        fs.set_head_for_repo(dot_git(), &[], oid(1).to_string());
+        cx.run_until_parked();
+
+        merge_request_box.update_in(&mut cx, |merge_request_box, window, cx| {
+            merge_request_box.stranded = Some(StrandedBuild {
+                scratch_branch: merge_request_scratch_branch_name(&oid(1).to_string()),
+                origin_branch: "dev-stranded".to_string(),
+                merge_request_branch: "mr/dev-stranded".to_string(),
+                merge_request_sha: oid(1).to_string(),
+            });
+            merge_request_box.leave_stranded(window, cx);
+        });
+        cx.run_until_parked();
+        fs.set_head_for_repo(dot_git(), &[], oid(2).to_string());
+        cx.run_until_parked();
+        crate::command_confirmation::accept_git_commands(&cx);
+        cx.run_until_parked();
+
+        let ran_branch_commands = fs
+            .with_git_state(dot_git(), false, |state| {
+                state
+                    .run_command_log
+                    .iter()
+                    .filter(|(args, _)| {
+                        args.first().is_some_and(|subcommand| {
+                            subcommand == "branch" || subcommand == "switch"
+                        })
+                    })
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+            .unwrap();
+        assert!(ran_branch_commands.is_empty(), "{ran_branch_commands:?}");
+        merge_request_box.read_with(&cx, |merge_request_box, _| {
+            assert!(merge_request_box.stranded.is_some());
+        });
     }
 
     #[test]

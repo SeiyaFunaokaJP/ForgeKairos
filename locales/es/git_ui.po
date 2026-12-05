@@ -206,6 +206,9 @@ msgstr "Enmendar cambios con seguimiento"
 msgid "Another remote operation is running. Push again once it has finished."
 msgstr "Hay otra operación remota en ejecución. Vuelva a hacer push cuando termine."
 
+msgid "Another remote operation is running. Try again once it has finished."
+msgstr "Hay otra operación remota en ejecución. Vuelva a intentarlo cuando termine."
+
 msgid "Applied the patch file with a 3-way merge and staged it."
 msgstr "Se aplicó el archivo de parche con una fusión de 3 vías y se preparó."
 
@@ -2131,11 +2134,19 @@ msgstr "Reescribir el historial…"
 msgid "Rewrite the selected commits like this?"
 msgstr "¿Reescribir así los commits seleccionados?"
 
+msgid "Run"
+msgstr "Ejecutar"
+
 msgid "Run `git fetch --unshallow` to download the full history"
 msgstr "Ejecute `git fetch --unshallow` para descargar el historial completo"
 
 msgid "Run `git fetch --unshallow` to download the full history, then show this commit's changes."
 msgstr "Ejecute `git fetch --unshallow` para descargar el historial completo y, a continuación, mostrar los cambios de este commit."
+
+msgid "Run this Git command?"
+msgid_plural "Run these Git commands?"
+msgstr[0] "¿Ejecutar este comando de Git?"
+msgstr[1] "¿Ejecutar estos comandos de Git?"
 
 msgid "Runs git pack-refs --all. The branches and tags themselves do not change. With tens of thousands of them it takes about a minute, and other Git operations wait meanwhile."
 msgstr "Ejecuta git pack-refs --all. Las ramas y etiquetas en sí no cambian. Con decenas de miles de ellas tarda alrededor de un minuto y, mientras tanto, las demás operaciones de Git esperan."
@@ -3134,6 +3145,9 @@ msgstr "{branch} tiene checkout en otro worktree ({path}), así que no se puede 
 
 msgid "{branch}, which is not checked out, will point to {short_sha}. The working tree does not change."
 msgstr "{branch}, que no tiene checkout, apuntará a {short_sha}. El árbol de trabajo no cambia."
+
+msgid "{button} runs:"
+msgstr "«{button}» ejecuta:"
 
 msgid "{count} Changed File"
 msgid_plural "{count} Changed Files"

@@ -200,6 +200,9 @@ msgstr "修正已跟踪的更改"
 msgid "Another remote operation is running. Push again once it has finished."
 msgstr "另一个远程操作正在运行。请在其完成后再次推送。"
 
+msgid "Another remote operation is running. Try again once it has finished."
+msgstr "另一个远程操作正在运行。请在其完成后重试。"
+
 msgid "Applied the patch file with a 3-way merge and staged it."
 msgstr "已使用三方合并应用补丁文件并暂存。"
 
@@ -2103,11 +2106,18 @@ msgstr "改写历史记录…"
 msgid "Rewrite the selected commits like this?"
 msgstr "要这样改写选中的提交吗？"
 
+msgid "Run"
+msgstr "运行"
+
 msgid "Run `git fetch --unshallow` to download the full history"
 msgstr "运行 `git fetch --unshallow` 以下载完整历史记录"
 
 msgid "Run `git fetch --unshallow` to download the full history, then show this commit's changes."
 msgstr "运行 `git fetch --unshallow` 以下载完整历史记录，然后显示此提交的更改。"
+
+msgid "Run this Git command?"
+msgid_plural "Run these Git commands?"
+msgstr[0] "要运行以下 Git 命令吗？"
 
 msgid "Runs git pack-refs --all. The branches and tags themselves do not change. With tens of thousands of them it takes about a minute, and other Git operations wait meanwhile."
 msgstr "运行 git pack-refs --all。分支和标签本身不会改变。若有数万个，大约需要一分钟，期间其他 Git 操作会等待。"
@@ -3093,6 +3103,9 @@ msgstr "{branch} 已在另一个工作树（{path}）中签出，因此无法移
 
 msgid "{branch}, which is not checked out, will point to {short_sha}. The working tree does not change."
 msgstr "未签出的 {branch} 将指向 {short_sha}。工作树不会改变。"
+
+msgid "{button} runs:"
+msgstr "“{button}”会运行："
 
 msgid "{count} Changed File"
 msgid_plural "{count} Changed Files"

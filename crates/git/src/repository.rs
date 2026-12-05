@@ -2105,6 +2105,331 @@ pub fn rebase_onto_args(new_base: &str, upstream: &str, branch: Option<&str>) ->
     args
 }
 
+/// `git commit` as [`GitRepository::commit`] runs it.
+pub fn commit_args(
+    message: &str,
+    name_and_email: Option<(&str, &str)>,
+    options: CommitOptions,
+) -> Vec<String> {
+    let mut args = vec![
+        "commit".to_string(),
+        "--quiet".to_string(),
+        "-m".to_string(),
+        message.to_string(),
+        "--cleanup=strip".to_string(),
+    ];
+    if options.amend {
+        args.push("--amend".to_string());
+    }
+    if options.signoff {
+        args.push("--signoff".to_string());
+    }
+    if options.allow_empty {
+        args.push("--allow-empty".to_string());
+    }
+    if options.no_verify {
+        args.push("--no-verify".to_string());
+    }
+    if let Some((name, email)) = name_and_email {
+        args.extend(["--author".to_string(), format!("{name} <{email}>")]);
+    }
+    args
+}
+
+/// `git push [<flag>] <remote> <branch>:<remote branch>`.
+pub fn push_args(
+    branch_name: &str,
+    remote_branch_name: &str,
+    remote_name: &str,
+    options: Option<PushOptions>,
+) -> Vec<String> {
+    let mut args = vec!["push".to_string()];
+    args.extend(options.map(|options| options.flag().to_string()));
+    args.push(remote_name.to_string());
+    args.push(format!("{branch_name}:{remote_branch_name}"));
+    args
+}
+
+/// `git pull [--rebase] <remote> [<branch>]`.
+pub fn pull_args(branch_name: Option<&str>, remote_name: &str, rebase: bool) -> Vec<String> {
+    let mut args = vec!["pull".to_string()];
+    if rebase {
+        args.push("--rebase".to_string());
+    }
+    args.push(remote_name.to_string());
+    args.extend(branch_name.map(str::to_string));
+    args
+}
+
+/// `git fetch <remote>`, `git fetch --all` or `git fetch --unshallow`.
+pub fn fetch_args(fetch_options: &FetchOptions) -> Vec<String> {
+    vec!["fetch".to_string(), fetch_options.to_string()]
+}
+
+/// `git reset --soft|--mixed|--hard <commit>`.
+pub fn reset_args(commit: &str, mode: ResetMode) -> Vec<String> {
+    let mode_flag = match mode {
+        ResetMode::Mixed => "--mixed",
+        ResetMode::Soft => "--soft",
+        ResetMode::Hard => "--hard",
+    };
+    vec![
+        "reset".to_string(),
+        mode_flag.to_string(),
+        commit.to_string(),
+    ]
+}
+
+/// `git update-index --add --remove -- <paths>`, which stages exactly `paths`.
+pub fn stage_paths_args(paths: &[RepoPath]) -> Vec<String> {
+    let mut args = vec![
+        "update-index".to_string(),
+        "--add".to_string(),
+        "--remove".to_string(),
+        "--".to_string(),
+    ];
+    args.extend(paths.iter().map(|path| path.as_unix_str().to_string()));
+    args
+}
+
+/// `git switch -c <name> [<base>]`, or `git checkout -b` for a git without `switch`.
+pub fn create_branch_args(name: &str, base: Option<&str>, switch_supported: bool) -> Vec<String> {
+    let mut args = if switch_supported {
+        vec!["switch".to_string(), "-c".to_string(), name.to_string()]
+    } else {
+        vec!["checkout".to_string(), "-b".to_string(), name.to_string()]
+    };
+    args.extend(base.map(str::to_string));
+    args
+}
+
+/// `git branch <name> <committish>`, which creates the branch without switching to it.
+pub fn create_branch_at_args(name: &str, committish: &str) -> Vec<String> {
+    vec![
+        "branch".to_string(),
+        name.to_string(),
+        committish.to_string(),
+    ]
+}
+
+/// `git checkout <branch>`.
+pub fn checkout_branch_args(branch: &str) -> Vec<String> {
+    vec!["checkout".to_string(), branch.to_string()]
+}
+
+/// `git branch --track <branch> <remote branch>`, which creates `branch` following the remote one.
+pub fn track_branch_args(branch: &str, remote_branch: &str) -> Vec<String> {
+    vec![
+        "branch".to_string(),
+        "--track".to_string(),
+        branch.to_string(),
+        remote_branch.to_string(),
+    ]
+}
+
+/// `git branch --set-upstream-to <remote branch> <branch>`; before git 1.8 only
+/// `--set-upstream` exists, and it takes the branch first.
+pub fn set_upstream_args(
+    branch: &str,
+    remote_branch: &str,
+    set_upstream_to_supported: bool,
+) -> Vec<String> {
+    if set_upstream_to_supported {
+        vec![
+            "branch".to_string(),
+            "--set-upstream-to".to_string(),
+            remote_branch.to_string(),
+            branch.to_string(),
+        ]
+    } else {
+        vec![
+            "branch".to_string(),
+            "--set-upstream".to_string(),
+            branch.to_string(),
+            remote_branch.to_string(),
+        ]
+    }
+}
+
+/// The commands [`GitRepository::change_branch`] runs to switch to `name`, a local branch or (with
+/// `is_remote`) a remote-tracking one such as `origin/main`, as a current git runs them.
+/// `local_branch_exists` says whether the local branch a remote one maps to is already there.
+pub fn switch_branch_commands(
+    name: &str,
+    is_remote: bool,
+    local_branch_exists: bool,
+) -> Vec<Vec<String>> {
+    if !is_remote {
+        return vec![checkout_branch_args(name)];
+    }
+    let Some((_, branch_name)) = name.split_once('/') else {
+        return vec![checkout_branch_args(name)];
+    };
+    let upstream = if local_branch_exists {
+        set_upstream_args(branch_name, name, true)
+    } else {
+        track_branch_args(branch_name, name)
+    };
+    vec![upstream, checkout_branch_args(branch_name)]
+}
+
+/// `git branch -m <branch> <new name>`.
+pub fn rename_branch_args(branch: &str, new_name: &str) -> Vec<String> {
+    vec![
+        "branch".to_string(),
+        "-m".to_string(),
+        branch.to_string(),
+        new_name.to_string(),
+    ]
+}
+
+/// `git branch -d|-D|-dr|-Dr <name>`.
+pub fn delete_branch_args(is_remote_tracking_ref: bool, name: &str, force: bool) -> Vec<String> {
+    vec![
+        "branch".to_string(),
+        delete_branch_flag(is_remote_tracking_ref, force).to_string(),
+        name.to_string(),
+    ]
+}
+
+/// `git stash push --quiet --include-untracked [--message <message>] --`, which the paths to stash
+/// follow, or `git stash push --quiet --staged [--message <message>]` for what is staged.
+pub fn stash_push_args(staged: bool, message: Option<&str>) -> Vec<String> {
+    let mut args = vec![
+        "stash".to_string(),
+        "push".to_string(),
+        "--quiet".to_string(),
+    ];
+    args.push(
+        if staged {
+            "--staged"
+        } else {
+            "--include-untracked"
+        }
+        .to_string(),
+    );
+    if let Some(message) = message {
+        args.extend(["--message".to_string(), message.to_string()]);
+    }
+    if !staged {
+        args.push("--".to_string());
+    }
+    args
+}
+
+/// `git stash pop|apply|drop [stash@{<index>}]`.
+pub fn stash_entry_args(subcommand: &str, index: Option<usize>) -> Vec<String> {
+    let mut args = vec!["stash".to_string(), subcommand.to_string()];
+    if let Some(index) = index {
+        args.push(format!("stash@{{{}}}", index));
+    }
+    args
+}
+
+/// `git merge <committish>`.
+pub fn merge_args(committish: &str) -> Vec<String> {
+    vec!["merge".to_string(), committish.to_string()]
+}
+
+/// `git cherry-pick [-n] <sha>…`.
+pub fn cherry_pick_args(shas: &[String], no_commit: bool) -> Vec<String> {
+    let mut args = vec!["cherry-pick".to_string()];
+    if no_commit {
+        args.push("-n".to_string());
+    }
+    args.extend(shas.iter().cloned());
+    args
+}
+
+/// `git revert [-n] <sha>…`.
+pub fn revert_args(shas: &[String], no_commit: bool) -> Vec<String> {
+    let mut args = vec!["revert".to_string()];
+    if no_commit {
+        args.push("-n".to_string());
+    }
+    args.extend(shas.iter().cloned());
+    args
+}
+
+/// `git checkout --detach <committish>`.
+pub fn checkout_detached_args(committish: &str) -> Vec<String> {
+    vec![
+        "checkout".to_string(),
+        "--detach".to_string(),
+        committish.to_string(),
+    ]
+}
+
+/// `git tag [-a -m <message>] <name> <committish>`.
+pub fn create_tag_args(name: &str, committish: &str, message: Option<&str>) -> Vec<String> {
+    let mut args = vec!["tag".to_string()];
+    if let Some(message) = message {
+        args.extend(["-a".to_string(), "-m".to_string(), message.to_string()]);
+    }
+    args.extend([name.to_string(), committish.to_string()]);
+    args
+}
+
+/// `git tag -d <name>`.
+pub fn delete_tag_args(name: &str) -> Vec<String> {
+    vec!["tag".to_string(), "-d".to_string(), name.to_string()]
+}
+
+/// `git pack-refs --all`.
+pub fn pack_refs_args() -> Vec<String> {
+    vec!["pack-refs".to_string(), "--all".to_string()]
+}
+
+/// The flags of [`sequencer_step_args`].
+pub const SEQUENCER_CONTINUE: &str = "--continue";
+pub const SEQUENCER_SKIP: &str = "--skip";
+pub const SEQUENCER_ABORT: &str = "--abort";
+
+/// `git <cherry-pick|revert|rebase> --continue|--skip|--abort`.
+pub fn sequencer_step_args(kind: SequencerKind, flag: &str) -> Vec<String> {
+    vec![kind.subcommand().to_string(), flag.to_string()]
+}
+
+/// `git commit --amend --only -m <message>`: rewords HEAD without taking in what is staged.
+pub fn amend_message_args(message: &str) -> Vec<String> {
+    vec![
+        "commit".to_string(),
+        "--amend".to_string(),
+        "--only".to_string(),
+        "-m".to_string(),
+        message.to_string(),
+    ]
+}
+
+/// `git update-ref <ref> <commit> ''`, which creates `ref` and refuses one that already exists.
+pub fn create_ref_args(ref_name: &str, commit: &str) -> Vec<String> {
+    vec![
+        "update-ref".to_string(),
+        ref_name.to_string(),
+        commit.to_string(),
+        String::new(),
+    ]
+}
+
+/// `git update-ref <ref> <commit>`, which points `ref` at `commit`.
+pub fn update_ref_args(ref_name: &str, commit: &str) -> Vec<String> {
+    vec![
+        "update-ref".to_string(),
+        ref_name.to_string(),
+        commit.to_string(),
+    ]
+}
+
+/// `git commit-tree <tree> [-p <parent>] -m <message>`, which prints the new commit's SHA.
+pub fn commit_tree_args(tree: &str, parent: Option<&str>, message: &str) -> Vec<String> {
+    let mut args = vec!["commit-tree".to_string(), tree.to_string()];
+    if let Some(parent) = parent {
+        args.extend(["-p".to_string(), parent.to_string()]);
+    }
+    args.extend(["-m".to_string(), message.to_string()]);
+    args
+}
+
 /// Which uncommitted changes a fixup folds into the commit it targets.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FixupChanges {
@@ -2270,6 +2595,9 @@ pub fn fixup_left_unfolded(subjects_after: &str) -> bool {
 pub struct FixupTarget {
     /// The full SHA the caller's SHA resolved to.
     pub sha: String,
+    /// The full SHA of its parent, which the rebase starts from; `None` for the repository's first
+    /// commit, which the rebase takes with `--root`.
+    pub parent: Option<String>,
     pub subject: String,
     /// The current branch's upstream already has the commit, so folding into it rewrites pushed
     /// history.
@@ -3225,17 +3553,14 @@ pub enum RefEdit {
 impl RefEdit {
     fn into_args(self) -> Vec<OsString> {
         match self {
-            Self::Create { ref_name, commit } => {
-                vec![
-                    "update-ref".into(),
-                    ref_name.into(),
-                    commit.into(),
-                    "".into(),
-                ]
-            }
-            Self::Update { ref_name, commit } => {
-                vec!["update-ref".into(), ref_name.into(), commit.into()]
-            }
+            Self::Create { ref_name, commit } => create_ref_args(&ref_name, &commit)
+                .into_iter()
+                .map(OsString::from)
+                .collect(),
+            Self::Update { ref_name, commit } => update_ref_args(&ref_name, &commit)
+                .into_iter()
+                .map(OsString::from)
+                .collect(),
             Self::Delete { ref_name } => {
                 vec!["update-ref".into(), "-d".into(), ref_name.into()]
             }
@@ -3617,14 +3942,8 @@ impl GitRepository for RealGitRepository {
         let git = self.git_binary_in_worktree();
         async move {
             let git = git?;
-            let mode_flag = match mode {
-                ResetMode::Mixed => "--mixed",
-                ResetMode::Soft => "--soft",
-                ResetMode::Hard => "--hard",
-            };
-
             let output = git
-                .build_command(&["reset", mode_flag, &commit])
+                .build_command(&reset_args(&commit, mode))
                 .await
                 .envs(env.iter())
                 .output()
@@ -4517,7 +4836,7 @@ impl GitRepository for RealGitRepository {
                     .await
                     .is_ok()
                 {
-                    git_binary.run(&["checkout", &name]).await?;
+                    git_binary.run(&checkout_branch_args(&name)).await?;
                     return anyhow::Ok(());
                 }
 
@@ -4542,23 +4861,22 @@ impl GitRepository for RealGitRepository {
                         .await
                         .is_ok()
                     {
-                        let set_upstream_args = if GitFeature::SetUpstreamTo
-                            .is_supported_by(git_binary.version().await)
-                        {
-                            ["branch", "--set-upstream-to", name.as_str(), branch_name]
-                        } else {
-                            // Before git 1.8 only `--set-upstream` exists, and it takes the
-                            // branch first.
-                            ["branch", "--set-upstream", branch_name, name.as_str()]
-                        };
-                        git_binary.run(&set_upstream_args).await?;
+                        let set_upstream_to_supported =
+                            GitFeature::SetUpstreamTo.is_supported_by(git_binary.version().await);
+                        git_binary
+                            .run(&set_upstream_args(
+                                branch_name,
+                                &name,
+                                set_upstream_to_supported,
+                            ))
+                            .await?;
                     } else {
                         git_binary
-                            .run(&["branch", "--track", branch_name, &name])
+                            .run(&track_branch_args(branch_name, &name))
                             .await?;
                     }
 
-                    git_binary.run(&["checkout", branch_name]).await?;
+                    git_binary.run(&checkout_branch_args(branch_name)).await?;
                     return anyhow::Ok(());
                 }
 
@@ -4583,17 +4901,15 @@ impl GitRepository for RealGitRepository {
                         "Create branch"
                     ))
                     .await?;
-                let mut args =
-                    if GitFeature::SwitchAndRestore.is_supported_by(git_binary.version().await) {
-                        vec!["switch", "-c", &name]
-                    } else {
-                        vec!["checkout", "-b", &name]
-                    };
-                if let Some(base) = base_branch.as_deref() {
-                    args.push(base);
-                }
-
-                git_binary.run(&args).await?;
+                let switch_supported =
+                    GitFeature::SwitchAndRestore.is_supported_by(git_binary.version().await);
+                git_binary
+                    .run(&create_branch_args(
+                        &name,
+                        base_branch.as_deref(),
+                        switch_supported,
+                    ))
+                    .await?;
                 anyhow::Ok(())
             })
             .boxed()
@@ -4606,7 +4922,7 @@ impl GitRepository for RealGitRepository {
             .spawn(async move {
                 let git_binary = git_binary?;
                 git_binary
-                    .run(&["branch", "-m", &branch, &new_name])
+                    .run(&rename_branch_args(&branch, &new_name))
                     .await?;
                 anyhow::Ok(())
             })
@@ -4624,8 +4940,9 @@ impl GitRepository for RealGitRepository {
         self.executor
             .spawn(async move {
                 let git_binary = git_binary?;
-                let flag = delete_branch_flag(is_remote, force);
-                git_binary.run(&["branch", flag, &name]).await?;
+                git_binary
+                    .run(&delete_branch_args(is_remote, &name, force))
+                    .await?;
                 anyhow::Ok(())
             })
             .boxed()
@@ -4784,10 +5101,9 @@ impl GitRepository for RealGitRepository {
                 let git = git?;
                 if !paths.is_empty() {
                     let output = git
-                        .build_command(&["update-index", "--add", "--remove", "--"])
+                        .build_command(&stage_paths_args(&paths))
                         .await
                         .envs(env.iter())
-                        .args(paths.iter().map(|p| p.as_unix_str()))
                         .output()
                         .await?;
                     anyhow::ensure!(
@@ -4843,13 +5159,8 @@ impl GitRepository for RealGitRepository {
                 let git = git?;
                 let version = git.version().await;
                 let stash = if GitFeature::StashPushWithUntrackedPaths.is_supported_by(version) {
-                    let mut args = vec!["stash", "push", "--quiet", "--include-untracked"];
-                    if let Some(message) = message.as_deref() {
-                        args.extend_from_slice(&["--message", message]);
-                    }
-                    args.push("--");
                     StashCommand {
-                        args: args.into_iter().map(String::from).collect(),
+                        args: stash_push_args(false, message.as_deref()),
                         with_requested_paths: true,
                     }
                 } else {
@@ -4896,12 +5207,8 @@ impl GitRepository for RealGitRepository {
                 )?;
                 // `--staged` cannot be expressed as a pathspec: a partially staged
                 // file would otherwise have its unstaged hunks stashed too.
-                let mut args = vec!["stash", "push", "--quiet", "--staged"];
-                if let Some(message) = message.as_deref() {
-                    args.extend_from_slice(&["--message", message]);
-                }
                 let output = git
-                    .build_command(&args)
+                    .build_command(&stash_push_args(true, message.as_deref()))
                     .await
                     .envs(env.iter())
                     .output()
@@ -4926,12 +5233,8 @@ impl GitRepository for RealGitRepository {
         self.executor
             .spawn(async move {
                 let git = git?;
-                let mut args = vec!["stash".to_string(), "pop".to_string()];
-                if let Some(index) = index {
-                    args.push(format!("stash@{{{}}}", index));
-                }
                 let output = git
-                    .build_command(&args)
+                    .build_command(&stash_entry_args("pop", index))
                     .await
                     .envs(env.iter())
                     .output()
@@ -4956,12 +5259,8 @@ impl GitRepository for RealGitRepository {
         self.executor
             .spawn(async move {
                 let git = git?;
-                let mut args = vec!["stash".to_string(), "apply".to_string()];
-                if let Some(index) = index {
-                    args.push(format!("stash@{{{}}}", index));
-                }
                 let output = git
-                    .build_command(&args)
+                    .build_command(&stash_entry_args("apply", index))
                     .await
                     .envs(env.iter())
                     .output()
@@ -4986,12 +5285,8 @@ impl GitRepository for RealGitRepository {
         self.executor
             .spawn(async move {
                 let git = git?;
-                let mut args = vec!["stash".to_string(), "drop".to_string()];
-                if let Some(index) = index {
-                    args.push(format!("stash@{{{}}}", index));
-                }
                 let output = git
-                    .build_command(&args)
+                    .build_command(&stash_entry_args("drop", index))
                     .await
                     .envs(env.iter())
                     .output()
@@ -5022,34 +5317,17 @@ impl GitRepository for RealGitRepository {
             let git = git?;
             git.ensure_hooks_are_disabled_if_untrusted(i18n::tc!("git result", "Commit"))
                 .await?;
-            let (mut cmd, untrusted_overrides) = git
-                .build_command_with_overrides(&[], &["commit", "--quiet", "-m"])
-                .await;
+            let args = commit_args(
+                message.as_str(),
+                name_and_email
+                    .as_ref()
+                    .map(|(name, email)| (name.as_ref(), email.as_ref())),
+                options,
+            );
+            let (mut cmd, untrusted_overrides) = git.build_command_with_overrides(&[], &args).await;
             cmd.envs(env.iter())
-                .arg(message.as_str())
-                .arg("--cleanup=strip")
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
-
-            if options.amend {
-                cmd.arg("--amend");
-            }
-
-            if options.signoff {
-                cmd.arg("--signoff");
-            }
-
-            if options.allow_empty {
-                cmd.arg("--allow-empty");
-            }
-
-            if options.no_verify {
-                cmd.arg("--no-verify");
-            }
-
-            if let Some((name, email)) = name_and_email {
-                cmd.arg("--author").arg(&format!("{name} <{email}>"));
-            }
 
             git.run_with_askpass(askpass, &env, cmd).await?;
 
@@ -5124,11 +5402,9 @@ impl GitRepository for RealGitRepository {
                     i18n::tc!("git result", "Force push (--force-with-lease)"),
                 )?;
             }
-            git.run_remote_command(Some(askpass), &env, &["push"], |command| {
+            let args = push_args(&branch_name, &remote_branch_name, &remote_name, options);
+            git.run_remote_command(Some(askpass), &env, &args, |command| {
                 command
-                    .args(options.map(PushOptions::flag))
-                    .arg(remote_name)
-                    .arg(format!("{}:{}", branch_name, remote_branch_name))
                     .stdin(Stdio::null())
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped());
@@ -5167,16 +5443,9 @@ impl GitRepository for RealGitRepository {
             .with_identity(identity);
             git.ensure_transports_are_restricted_if_untrusted(i18n::tc!("git result", "Pull"))
                 .await?;
-            git.run_remote_command(Some(askpass), &env, &["pull"], |command| {
-                if rebase {
-                    command.arg("--rebase");
-                }
-
-                command
-                    .arg(remote_name)
-                    .args(branch_name)
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::piped());
+            let args = pull_args(branch_name.as_deref(), &remote_name, rebase);
+            git.run_remote_command(Some(askpass), &env, &args, |command| {
+                command.stdout(Stdio::piped()).stderr(Stdio::piped());
             })
             .await
         }
@@ -5192,7 +5461,7 @@ impl GitRepository for RealGitRepository {
     ) -> BoxFuture<'_, Result<RemoteCommandOutput>> {
         let working_directory = self.command_directory();
         let git_directory = self.path();
-        let remote_name = format!("{}", fetch_options);
+        let args = fetch_args(&fetch_options);
         let git_binary_path = self.system_git_binary_path.clone();
         let executor = cx.background_executor().clone();
         let is_trusted = self.is_trusted();
@@ -5211,7 +5480,7 @@ impl GitRepository for RealGitRepository {
             .with_identity(identity);
             git.ensure_transports_are_restricted_if_untrusted(i18n::tc!("git result", "Fetch"))
                 .await?;
-            git.run_remote_command(askpass, &env, &["fetch", &remote_name], |command| {
+            git.run_remote_command(askpass, &env, &args, |command| {
                 command.stdout(Stdio::piped()).stderr(Stdio::piped());
             })
             .await
