@@ -1074,6 +1074,9 @@ msgstr "Todos los commits posteriores a {short} obtienen un SHA nuevo."
 msgid "Every commit of the development branch is checked ({} placed / {} excluded)"
 msgstr "Se comprobaron todos los commits de la rama de desarrollo ({} colocados / {} excluidos)"
 
+msgid "Every uncommitted change and every commit the remote does not have is lost."
+msgstr "Se pierden todos los cambios sin commit y todos los commits que no tiene el remoto."
+
 msgid "Every uncommitted change is lost."
 msgstr "Se pierden todos los cambios sin commit."
 
@@ -1159,9 +1162,6 @@ msgstr "Se obtuvo el historial de commits que faltaba"
 
 msgid "Fetches the remote, then makes the current branch the same as the remote branch"
 msgstr "Hace fetch del remoto y después deja la rama actual igual que la rama remota"
-
-msgid "Fetches {remote_name}, then runs git reset --hard {target_ref}.\nEvery uncommitted change and every commit the remote does not have is lost."
-msgstr "Hace fetch de {remote_name} y después ejecuta git reset --hard {target_ref}.\nSe pierden todos los cambios sin commit y todos los commits que no tiene el remoto."
 
 msgid "Files from another repository cannot go into this graph's commits."
 msgstr "Los archivos de otro repositorio no pueden entrar en los commits de este grafo."
@@ -1398,8 +1398,8 @@ msgstr "Más información"
 msgid "Leaves out merge commits (yes, no, only)"
 msgstr "Omite los commits de fusión (yes, no, only)"
 
-msgid "Leaves the current tip {short_new} and goes back to {short_old} (git reset --soft).\nThe folded changes stay as staged changes."
-msgstr "Deja el extremo actual {short_new} y vuelve a {short_old} (git reset --soft).\nLos cambios incorporados quedan como cambios preparados."
+msgid "Leaves the current tip {short_new} and goes back to {short_old}.\nThe folded changes stay as staged changes."
+msgstr "Deja el extremo actual {short_new} y vuelve a {short_old}.\nLos cambios incorporados quedan como cambios preparados."
 
 msgid "Left: {} / Right: {}"
 msgstr "Izquierda: {} / Derecha: {}"
@@ -2154,9 +2154,6 @@ msgstr "Ejecuta git pack-refs --all. Las ramas y etiquetas en sí no cambian. Co
 msgid "Runs git remote add."
 msgstr "Ejecuta git remote add."
 
-msgid "Runs git reset {flag} {short}.\n{kept}"
-msgstr "Ejecuta git reset {flag} {short}.\n{kept}"
-
 msgid "Same contents as on the development branch."
 msgstr "Mismo contenido que en la rama de desarrollo."
 
@@ -2595,12 +2592,6 @@ msgstr "La caja está vacía. Arrastre commits a ella."
 msgid "The changes of {short} are undone, and every commit after it gets a new SHA.\nIf the branch was pushed, it needs a force push afterwards."
 msgstr "Se deshacen los cambios de {short} y todos los commits posteriores obtienen un SHA nuevo.\nSi ya se hizo push de la rama, después será necesario un push forzado."
 
-msgid "The changes stay in the working tree."
-msgstr "Los cambios permanecen en el árbol de trabajo."
-
-msgid "The changes stay staged."
-msgstr "Los cambios quedan preparados."
-
 msgid "The commit {} is not in the graph. Refresh the graph and try again."
 msgstr "El commit {} no está en el grafo. Actualice el grafo e inténtelo de nuevo."
 
@@ -2795,11 +2786,17 @@ msgstr "Este archivo también cambió en la base, así que las diferencias inclu
 msgid "This is the tip of the current branch. There is nothing to pick."
 msgstr "Este es el extremo de la rama actual. No hay nada que aplicar."
 
+msgid "This push overwrites {branch_name} on the remote.\nIf others pushed commits since the last fetch, the push stops without overwriting them."
+msgstr "Este push sobrescribe {branch_name} en el remoto.\nSi otros enviaron commits desde el último fetch, el push se detiene sin sobrescribirlos."
+
+msgid "This push overwrites {branch_name} on the remote.\nWithout a lease, commits others pushed since the last fetch are lost as well."
+msgstr "Este push sobrescribe {branch_name} en el remoto.\nSin lease, también se pierden los commits que otros enviaron desde el último fetch."
+
 msgid "This remote host's server does not support git accounts ({reason}); update it to pick one. The project commits and pushes as git is configured on the host."
 msgstr "El servidor de este host remoto no admite cuentas de Git ({reason}); actualícelo para poder elegir una. El proyecto hace commit y push según la configuración de git del host."
 
-msgid "This throws away the current tip {short_new} and goes back to {short_old} (git reset --hard).\nThe commits the reorder made can then only be found through the reflog."
-msgstr "Esto descarta el extremo actual {short_new} y vuelve a {short_old} (git reset --hard).\nA partir de entonces, los commits que creó la reordenación solo se pueden encontrar mediante el reflog."
+msgid "This throws away the current tip {short_new} and goes back to {short_old}.\nThe commits the reorder made can then only be found through the reflog."
+msgstr "Esto descarta el extremo actual {short_new} y vuelve a {short_old}.\nA partir de entonces, los commits que creó la reordenación solo se pueden encontrar mediante el reflog."
 
 msgid "This will update your most recent commit."
 msgstr "Esto actualizará el commit más reciente."
@@ -3116,12 +3113,6 @@ msgstr "p. ej. v1.2"
 msgid "file:src/"
 msgstr "file:src/"
 
-msgid "git push --force overwrites {branch_name} on the remote.\nWithout a lease, commits others pushed since the last fetch are lost as well."
-msgstr "git push --force sobrescribe {branch_name} en el remoto.\nSin lease, también se pierden los commits que otros enviaron desde el último fetch."
-
-msgid "git push --force-with-lease overwrites {branch_name} on the remote.\nIf others pushed commits since the last fetch, it stops without overwriting them."
-msgstr "git push --force-with-lease sobrescribe {branch_name} en el remoto.\nSi otros enviaron commits desde el último fetch, se detiene sin sobrescribirlos."
-
 msgid "keep the changes staged"
 msgstr "mantener los cambios preparados"
 
@@ -3279,8 +3270,8 @@ msgstr "{reason}."
 msgid "{}\nHowever, {}"
 msgstr "{}\nSin embargo, {}"
 
-msgid "{}\nRuns git {} --abort. If no rebase is running, git refuses; if one is, whatever was partly resolved is lost."
-msgstr "{}\nEjecuta git {} --abort. Si no hay ningún rebase en curso, git lo rechaza; si lo hay, se pierde todo lo que se resolvió parcialmente."
+msgid "{}\nIf no rebase is running, git refuses; if one is, whatever was partly resolved is lost."
+msgstr "{}\nSi no hay ningún rebase en curso, git lo rechaza; si lo hay, se pierde todo lo que se resolvió parcialmente."
 
 msgid "{} Excluded"
 msgstr "{} excluidos"

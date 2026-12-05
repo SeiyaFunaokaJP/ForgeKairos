@@ -676,8 +676,7 @@ fn confirm_and_create_branch(
     let create_and_switch_label = i18n::t!("Create and Switch");
     let create_only_label = i18n::t!("Create Only");
     let create_and_switch =
-        GitCommands::one(git::repository::create_branch_args(&name, Some(&sha), true))
-            .then(git::repository::checkout_branch_args(&name));
+        GitCommands::one(git::repository::create_branch_args(&name, Some(&sha), true));
     let create_only = GitCommands::one(git::repository::create_branch_at_args(&name, &sha));
     let detail = format!(
         "{}\n\n{}",
@@ -727,23 +726,19 @@ fn confirm_and_create_branch(
             });
             return;
         }
+        // `create_branch` runs `git switch -c` (`checkout -b` on an older git), which already
+        // switches to the new branch.
         let created = repository.update(cx, |repository, _| {
             repository.create_branch(name.clone(), Some(sha.clone()))
         });
-        if let Err(error) = await_receiver(created).await {
-            cx.update(|cx| show_error_toast(workspace.clone(), "branch", error, cx));
-            return;
-        }
-        let switched =
-            repository.update(cx, |repository, _| repository.change_branch(name.clone()));
-        match await_receiver(switched).await {
+        match await_receiver(created).await {
             Ok(()) => report_success(
                 &workspace,
                 i18n::t!("Created branch \"{name}\" and switched to it."),
                 cx,
             ),
             Err(error) => {
-                cx.update(|cx| show_error_toast(workspace.clone(), "switch", error, cx));
+                cx.update(|cx| show_error_toast(workspace.clone(), "branch", error, cx));
             }
         }
     })
@@ -1417,7 +1412,7 @@ fn undo_fixup(
         PromptLevel::Warning,
         i18n::t!("Go back to before the fixup?"),
         Some(&commands.appended_to(&i18n::t!(
-            "Leaves the current tip {short_new} and goes back to {short_old} (git reset --soft).\nThe folded changes stay as staged changes."
+            "Leaves the current tip {short_new} and goes back to {short_old}.\nThe folded changes stay as staged changes."
         ), cx)),
         &[i18n::tc!("git history", "Go Back"), i18n::t!("Cancel")],
         cx,
@@ -1554,10 +1549,10 @@ fn reset_to_commit(
     cx: &mut App,
 ) {
     let short = short_sha(&sha);
-    let (flag, kept) = match mode {
-        ResetMode::Soft => ("--soft", i18n::t!("The changes stay staged.")),
-        ResetMode::Mixed => ("--mixed", i18n::t!("The changes stay in the working tree.")),
-        ResetMode::Hard => ("--hard", i18n::t!("Every uncommitted change is lost.")),
+    let flag = match mode {
+        ResetMode::Soft => "--soft",
+        ResetMode::Mixed => "--mixed",
+        ResetMode::Hard => "--hard",
     };
     let commands = GitCommands::one(git::repository::reset_args(&sha, mode));
     let run = move |cx: &mut App| {
@@ -1582,7 +1577,7 @@ fn reset_to_commit(
     let prompt = window.prompt(
         PromptLevel::Warning,
         &i18n::t!("Reset to {short}?"),
-        Some(&commands.appended_to(&i18n::t!("Runs git reset {flag} {short}.\n{kept}"), cx)),
+        Some(&commands.appended_to(&i18n::t!("Every uncommitted change is lost."), cx)),
         &[i18n::t!("Reset (Discard Changes)"), i18n::t!("Cancel")],
         cx,
     );

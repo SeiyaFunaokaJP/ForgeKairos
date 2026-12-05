@@ -5959,15 +5959,15 @@ impl GitPanel {
             PushForce::WithLease => (
                 i18n::t!("Force push (with lease)?"),
                 i18n::t!(
-                    "git push --force-with-lease overwrites {branch_name} on the remote.\
-                     \nIf others pushed commits since the last fetch, it stops without overwriting them."
+                    "This push overwrites {branch_name} on the remote.\
+                     \nIf others pushed commits since the last fetch, the push stops without overwriting them."
                 ),
                 i18n::t!("Force Push"),
             ),
             PushForce::WithoutLease => (
                 i18n::t!("Force push without a lease?"),
                 i18n::t!(
-                    "git push --force overwrites {branch_name} on the remote.\
+                    "This push overwrites {branch_name} on the remote.\
                      \nWithout a lease, commits others pushed since the last fetch are lost as well."
                 ),
                 i18n::t!("Force Push (Without Lease)"),
@@ -6397,8 +6397,7 @@ impl GitPanel {
             i18n::t!("Reset the local branch to the remote?"),
             Some(&commands.appended_to(
                 &i18n::t!(
-                    "Fetches {remote_name}, then runs git reset --hard {target_ref}.\
-                 \nEvery uncommitted change and every commit the remote does not have is lost."
+                    "Every uncommitted change and every commit the remote does not have is lost."
                 ),
                 cx,
             )),
@@ -10459,10 +10458,9 @@ impl GitPanel {
                 &i18n::t!("Abort the {}?", kind.label()),
                 Some(&commands.appended_to(
                     &i18n::t!(
-                        "{}\nRuns git {} --abort. If no rebase is running, git refuses; \
+                        "{}\nIf no rebase is running, git refuses; \
                      if one is, whatever was partly resolved is lost.",
-                        git::repository::uncertain_rebase_message(),
-                        kind.subcommand()
+                        git::repository::uncertain_rebase_message()
                     ),
                     cx,
                 )),
@@ -13697,7 +13695,7 @@ mod tests {
     /// (sorted), in the order they run.
     fn rewrite_touch_commands(revisions: &str, paths: &[&str]) -> Vec<String> {
         let mut commands = vec![format!(
-            "log --format= --name-only --no-renames -z {revisions}"
+            "log --format=%x00 --name-only --no-renames -z {revisions}"
         )];
         if !paths.is_empty() {
             let pathspecs = paths
@@ -14364,7 +14362,7 @@ mod tests {
                 !command.starts_with("rev-parse --verify --quiet refs/heads/")
                     && !command.starts_with("rev-parse --verify --quiet origin/main")
                     && command != "diff --quiet HEAD"
-                    && !command.starts_with("log --format= --name-only")
+                    && !command.starts_with("log --format=%x00 --name-only")
                     && !command.starts_with("ls-files ")
             })
             .collect()
@@ -15546,8 +15544,7 @@ mod tests {
             format!(
                 "Base commit: 1111111\n\n\
                  Create and Switch runs:\n\
-                 git switch -c feature {OLD_SHA}\n\
-                 git checkout feature\n\n\
+                 git switch -c feature {OLD_SHA}\n\n\
                  Create Only runs:\n\
                  git branch feature {OLD_SHA}"
             )
@@ -15571,6 +15568,66 @@ mod tests {
             .with_git_state(dot_git, false, |state| state.current_branch_name.clone())
             .expect("fake repository should exist");
         assert_eq!(current_branch.as_deref(), Some("main"));
+    }
+
+    /// "Create and Switch" runs only the `git switch -c` its question lists, which switches by
+    /// itself; no `git checkout` of the new branch follows it.
+    #[gpui::test]
+    async fn test_create_and_switch_runs_only_what_it_lists(cx: &mut TestAppContext) {
+        init_test(cx);
+        let (fs, _project, workspace, _panel, mut cx) = setup_docked_git_panel(cx).await;
+        let dot_git = Path::new(path!("/project/.git"));
+        fs.set_branch_name(dot_git, Some("main"));
+        cx.run_until_parked();
+
+        cx.dispatch_action(git::CreateBranchFrom {
+            sha: OLD_SHA.to_string(),
+        });
+        cx.run_until_parked();
+        let modal = workspace
+            .read_with(&cx, |workspace, cx| {
+                workspace.active_modal::<crate::commit_context_menu::CommitTextModal>(cx)
+            })
+            .expect("the branch name modal has to be open");
+        modal.update_in(&mut cx, |modal, window, cx| {
+            modal.set_name("feature", window, cx);
+        });
+        cx.dispatch_action(menu::Confirm);
+        cx.run_until_parked();
+        cx.simulate_prompt_answer("Create and Switch");
+        cx.run_until_parked();
+
+        let (branches, current_branch) = fs
+            .with_git_state(dot_git, false, |state| {
+                (state.branches.clone(), state.current_branch_name.clone())
+            })
+            .expect("fake repository should exist");
+        assert!(branches.contains("feature"), "{branches:?}");
+        // The fake's `create_branch` does not switch as `git switch -c` does, so only a second
+        // command switching to the branch would move HEAD here.
+        assert_eq!(current_branch.as_deref(), Some("main"));
+        assert!(fake_git_command_log(&fs).is_empty());
+    }
+
+    /// The warning of a hard reset leaves naming the command to the command line under it.
+    #[gpui::test]
+    async fn test_hard_reset_names_its_command_once(cx: &mut TestAppContext) {
+        init_test(cx);
+        let (_fs, _project, _workspace, _panel, mut cx) = setup_docked_git_panel(cx).await;
+        cx.run_until_parked();
+
+        cx.dispatch_action(git::ResetToCommit {
+            sha: OLD_SHA.to_string(),
+            mode: git::ResetToCommitMode::Hard,
+        });
+        cx.run_until_parked();
+        let (title, detail) = cx.pending_prompt().expect("a hard reset asks first");
+        assert_eq!(title, "Reset to 1111111?");
+        assert_eq!(
+            detail,
+            format!("Every uncommitted change is lost.\n\ngit reset --hard {OLD_SHA}")
+        );
+        cx.simulate_prompt_answer("Cancel");
     }
 
     /// git reads a ref name that starts with `-` as an option, so the modal refuses it and stays
@@ -15674,8 +15731,8 @@ mod tests {
             ),
             ("diff HEAD --name-only".to_string(), "file", 0),
             (
-                format!("log --format= --name-only --no-renames -z {PARENT}..HEAD"),
-                "file\0",
+                format!("log --format=%x00 --name-only --no-renames -z {PARENT}..HEAD"),
+                "\0\0\nfile\0",
                 0,
             ),
             (
@@ -22150,9 +22207,12 @@ mod tests {
         cx.run_until_parked();
         let (title, detail) = cx.pending_prompt().expect("the force push asks first");
         assert_eq!(title, "Force push (with lease)?");
-        assert!(
-            detail.ends_with("\n\ngit push --force-with-lease origin main:main"),
-            "{detail}"
+        assert_eq!(
+            detail,
+            "This push overwrites main on the remote.\n\
+             If others pushed commits since the last fetch, the push stops without overwriting them.\n\n\
+             git push --force-with-lease origin main:main",
+            "the command is named once, in the command line"
         );
         assert!(
             pushes(&fs).is_empty(),

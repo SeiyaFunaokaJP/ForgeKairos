@@ -1057,6 +1057,9 @@ msgstr "{short} 之後的每個提交都會有新的 SHA。"
 msgid "Every commit of the development branch is checked ({} placed / {} excluded)"
 msgstr "已檢查開發分支的所有提交（已放置 {} / 已排除 {}）"
 
+msgid "Every uncommitted change and every commit the remote does not have is lost."
+msgstr "所有未提交的變更，以及遠端沒有的所有提交都會遺失。"
+
 msgid "Every uncommitted change is lost."
 msgstr "所有未提交的變更都會遺失。"
 
@@ -1141,9 +1144,6 @@ msgstr "已擷取缺少的提交歷程"
 
 msgid "Fetches the remote, then makes the current branch the same as the remote branch"
 msgstr "擷取遠端，然後讓目前分支與遠端分支相同"
-
-msgid "Fetches {remote_name}, then runs git reset --hard {target_ref}.\nEvery uncommitted change and every commit the remote does not have is lost."
-msgstr "擷取 {remote_name}，然後執行 git reset --hard {target_ref}。\n所有未提交的變更，以及遠端沒有的所有提交都會遺失。"
 
 msgid "Files from another repository cannot go into this graph's commits."
 msgstr "其他儲存庫的檔案無法放入此圖中的提交。"
@@ -1378,8 +1378,8 @@ msgstr "深入了解"
 msgid "Leaves out merge commits (yes, no, only)"
 msgstr "排除合併提交（yes、no、only）"
 
-msgid "Leaves the current tip {short_new} and goes back to {short_old} (git reset --soft).\nThe folded changes stay as staged changes."
-msgstr "離開目前的最前端 {short_new}，回到 {short_old}（git reset --soft）。\n已併入的變更會保留為已暫存的變更。"
+msgid "Leaves the current tip {short_new} and goes back to {short_old}.\nThe folded changes stay as staged changes."
+msgstr "離開目前的最前端 {short_new}，回到 {short_old}。\n已併入的變更會保留為已暫存的變更。"
 
 msgid "Left: {} / Right: {}"
 msgstr "左：{} / 右：{}"
@@ -2125,9 +2125,6 @@ msgstr "執行 git pack-refs --all。分支和標籤本身不會改變。若有�
 msgid "Runs git remote add."
 msgstr "執行 git remote add。"
 
-msgid "Runs git reset {flag} {short}.\n{kept}"
-msgstr "執行 git reset {flag} {short}。\n{kept}"
-
 msgid "Same contents as on the development branch."
 msgstr "內容與開發分支上的相同。"
 
@@ -2557,12 +2554,6 @@ msgstr "盒子是空的。請將提交拖曳到其中。"
 msgid "The changes of {short} are undone, and every commit after it gets a new SHA.\nIf the branch was pushed, it needs a force push afterwards."
 msgstr "{short} 的變更會被復原，其後的每個提交都會有新的 SHA。\n如果分支已推送，之後需要強制推送。"
 
-msgid "The changes stay in the working tree."
-msgstr "變更會保留在工作樹中。"
-
-msgid "The changes stay staged."
-msgstr "變更會保留為已暫存。"
-
 msgid "The commit {} is not in the graph. Refresh the graph and try again."
 msgstr "提交 {} 不在圖中。請重新整理圖後再試一次。"
 
@@ -2753,11 +2744,17 @@ msgstr "此檔案在基底上也有變更，因此差異包含基底的變更（
 msgid "This is the tip of the current branch. There is nothing to pick."
 msgstr "這是目前分支的最前端。沒有可揀選的內容。"
 
+msgid "This push overwrites {branch_name} on the remote.\nIf others pushed commits since the last fetch, the push stops without overwriting them."
+msgstr "這次推送會覆寫遠端上的 {branch_name}。\n如果自上次擷取以來其他人推送了提交，推送會停止而不覆寫。"
+
+msgid "This push overwrites {branch_name} on the remote.\nWithout a lease, commits others pushed since the last fetch are lost as well."
+msgstr "這次推送會覆寫遠端上的 {branch_name}。\n由於不使用 lease，自上次擷取以來其他人推送的提交也會遺失。"
+
 msgid "This remote host's server does not support git accounts ({reason}); update it to pick one. The project commits and pushes as git is configured on the host."
 msgstr "此遠端主機的伺服器不支援 Git 帳戶（{reason}）；請更新伺服器以選擇帳戶。此專案會依照該主機上的 git 設定提交和推送。"
 
-msgid "This throws away the current tip {short_new} and goes back to {short_old} (git reset --hard).\nThe commits the reorder made can then only be found through the reflog."
-msgstr "這會捨棄目前的最前端 {short_new} 並回到 {short_old}（git reset --hard）。\n之後只能透過 reflog 找到重新排序所產生的提交。"
+msgid "This throws away the current tip {short_new} and goes back to {short_old}.\nThe commits the reorder made can then only be found through the reflog."
+msgstr "這會捨棄目前的最前端 {short_new} 並回到 {short_old}。\n之後只能透過 reflog 找到重新排序所產生的提交。"
 
 msgid "This will update your most recent commit."
 msgstr "這會更新最近一次的提交。"
@@ -3074,12 +3071,6 @@ msgstr "例如：v1.2"
 msgid "file:src/"
 msgstr "file:src/"
 
-msgid "git push --force overwrites {branch_name} on the remote.\nWithout a lease, commits others pushed since the last fetch are lost as well."
-msgstr "git push --force 會覆寫遠端上的 {branch_name}。\n由於不使用 lease，自上次擷取以來其他人推送的提交也會遺失。"
-
-msgid "git push --force-with-lease overwrites {branch_name} on the remote.\nIf others pushed commits since the last fetch, it stops without overwriting them."
-msgstr "git push --force-with-lease 會覆寫遠端上的 {branch_name}。\n如果自上次擷取以來其他人推送了提交，會停止而不覆寫。"
-
 msgid "keep the changes staged"
 msgstr "將變更保留為已暫存"
 
@@ -3220,8 +3211,8 @@ msgstr "{reason}。"
 msgid "{}\nHowever, {}"
 msgstr "{}\n但是，{}"
 
-msgid "{}\nRuns git {} --abort. If no rebase is running, git refuses; if one is, whatever was partly resolved is lost."
-msgstr "{}\n執行 git {} --abort。如果沒有正在進行的重訂基底，git 會拒絕；如果有，已部分解決的內容會遺失。"
+msgid "{}\nIf no rebase is running, git refuses; if one is, whatever was partly resolved is lost."
+msgstr "{}\n如果沒有正在進行的重訂基底，git 會拒絕；如果有，已部分解決的內容會遺失。"
 
 msgid "{} Excluded"
 msgstr "已排除 {} 個"

@@ -13099,7 +13099,9 @@ impl Repository {
                 )
             );
             touched.extend(
-                git::repository::parse_nul_separated_paths(&output.stdout).map(str::to_string),
+                git::repository::parse_touched_paths(&output.stdout)
+                    .into_iter()
+                    .map(str::to_string),
             );
         }
         let mut ignored = Vec::new();

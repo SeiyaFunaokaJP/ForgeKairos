@@ -4552,11 +4552,11 @@ mod tests {
         set_git_result(
             &fs,
             &format!(
-                "log --format= --name-only --no-renames -z --no-walk {} {}",
+                "log --format=%x00 --name-only --no-renames -z --no-walk {} {}",
                 oid(2),
                 oid(1)
             ),
-            "file.txt\0",
+            "\0\0\nfile.txt\0",
             0,
         );
         set_git_result(

@@ -1,9 +1,9 @@
 use gpui::{
-    App, Decorations, Entity, EventEmitter, FocusHandle, Focusable, Global, PromptButton,
+    App, Decorations, Entity, EventEmitter, FocusHandle, Focusable, Global, Length, PromptButton,
     PromptHandle, PromptLevel, PromptResponse, RenderablePromptHandle, SharedString,
     TextStyleRefinement, Window, div, prelude::*,
 };
-use markdown::{Markdown, MarkdownElement, MarkdownStyle};
+use markdown::{Markdown, MarkdownElement, MarkdownFont, MarkdownStyle};
 use settings::{Settings, SettingsStore};
 use theme::ClientDecorationsExt;
 use theme_settings::ThemeSettings;
@@ -218,9 +218,18 @@ fn markdown_style(main_message: bool, window: &Window, cx: &App) -> MarkdownStyl
         ..Default::default()
     });
 
+    // A code block holds lines to be read exactly, such as the commands of
+    // `prompt_detail_is_markdown`: in the buffer font, and scrolled rather than wrapped mid-line.
+    // It sits closer to the paragraph that introduces it than to the one after it, so that a
+    // label and its commands read as one group.
+    let mut code_block = MarkdownStyle::themed(MarkdownFont::Editor, window, cx).code_block;
+    code_block.margin.top = Some(Length::Definite(px(0.).into()));
+    code_block.margin.bottom = Some(Length::Definite(px(16.).into()));
     MarkdownStyle {
         base_text_style,
         selection_background_color: cx.theme().colors().element_selection_background,
+        code_block,
+        code_block_overflow_x_scroll: true,
         ..Default::default()
     }
 }

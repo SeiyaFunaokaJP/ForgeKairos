@@ -919,7 +919,7 @@ fn undo_rewrite(
         gpui::PromptLevel::Warning,
         i18n::t!("Go back to the state before the reorder?"),
         Some(&commands.appended_to(&i18n::t!(
-            "This throws away the current tip {short_new} and goes back to {short_old} (git reset --hard).\nThe commits the reorder made can then only be found through the reflog."
+            "This throws away the current tip {short_new} and goes back to {short_old}.\nThe commits the reorder made can then only be found through the reflog."
         ), cx)),
         &[i18n::tc!("git prompt", "Go Back"), i18n::t!("Cancel")],
         cx,
