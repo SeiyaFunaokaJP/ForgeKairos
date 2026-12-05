@@ -1,3 +1,4 @@
+use crate::command_confirmation::{GitCommands, confirm_git_commands};
 use crate::git_terms::{PanelOperation, help_aside, panel_aside_side, panel_operation_help};
 use editor::Editor;
 use fuzzy_nucleo::StringMatchCandidate;
@@ -1192,7 +1193,16 @@ impl BranchListDelegate {
         };
         let new_branch_name = normalize_branch_name(&new_branch_name);
         let base_branch = from_branch.map(|b| b.to_string());
+        let commands = GitCommands::one(git::repository::create_branch_args(
+            &new_branch_name,
+            base_branch.as_deref(),
+            true,
+        ));
+        let confirmed = confirm_git_commands(&commands, window, cx);
         cx.spawn(async move |_, cx| {
+            if !confirmed.await {
+                return Ok(());
+            }
             repo.update(cx, |repo, _| {
                 repo.create_branch(new_branch_name, base_branch)
             })
@@ -1260,6 +1270,15 @@ impl BranchListDelegate {
 
             let is_remote = branch.is_remote();
             let branch_name = branch.name().to_string();
+            let commands = GitCommands::one(git::repository::delete_branch_args(
+                is_remote,
+                &branch_name,
+                force,
+            ));
+            let confirmed = cx.update(|window, cx| confirm_git_commands(&commands, window, cx))?;
+            if !confirmed.await {
+                return Ok(());
+            }
             let initial_result = repo
                 .update(cx, |repo, _| {
                     repo.delete_branch(is_remote, branch_name.clone(), force)
@@ -1280,11 +1299,16 @@ impl BranchListDelegate {
                         .flatten();
 
                     if let Some(prompt_message) = force_delete_prompt {
+                        let commands = GitCommands::one(git::repository::delete_branch_args(
+                            is_remote,
+                            &branch_name,
+                            true,
+                        ));
                         let answer = cx.update(|window, cx| {
                             window.prompt(
                                 PromptLevel::Warning,
                                 &prompt_message,
-                                None,
+                                Some(&commands.detail(cx)),
                                 &[i18n::t!("Force Delete"), i18n::t!("Cancel")],
                                 cx,
                             )
@@ -1716,7 +1740,29 @@ impl PickerDelegate for BranchListDelegate {
                 };
 
                 let branch = branch.clone();
+                let local_branch_exists =
+                    branch
+                        .name()
+                        .split_once('/')
+                        .is_some_and(|(_, local_name)| {
+                            repo.read(cx)
+                                .snapshot()
+                                .branch_list
+                                .iter()
+                                .any(|candidate| {
+                                    !candidate.is_remote() && candidate.name() == local_name
+                                })
+                        });
+                let commands = GitCommands::new(git::repository::switch_branch_commands(
+                    branch.name(),
+                    branch.is_remote(),
+                    local_branch_exists,
+                ));
+                let confirmed = confirm_git_commands(&commands, window, cx);
                 cx.spawn(async move |_, cx| {
+                    if !confirmed.await {
+                        return anyhow::Ok(());
+                    }
                     repo.update(cx, |repo, _| repo.change_branch(branch.name().to_string()))
                         .await??;
 
@@ -2313,6 +2359,7 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
+    use crate::command_confirmation::accept_git_commands;
     use git::repository::{
         CommitSummary, Remote, Upstream, UpstreamTracking, UpstreamTrackingStatus,
     };
@@ -2809,6 +2856,8 @@ mod tests {
             })
         });
         cx.run_until_parked();
+        assert!(accept_git_commands(cx).starts_with("git branch -d "));
+        cx.run_until_parked();
 
         let expected_branches = ["main", "feature-auth", "feature-ui", "develop"]
             .into_iter()
@@ -2895,6 +2944,8 @@ mod tests {
             })
         });
         cx.run_until_parked();
+        assert_eq!(accept_git_commands(cx), "git branch -d feature-auth");
+        cx.run_until_parked();
         assert!(cx.has_pending_prompt());
 
         cx.simulate_prompt_answer("Force Delete");
@@ -2973,6 +3024,8 @@ mod tests {
                 picker.delegate.delete_at(branch_index, false, window, cx);
             })
         });
+        cx.run_until_parked();
+        accept_git_commands(cx);
         cx.run_until_parked();
         assert!(cx.has_pending_prompt());
 
@@ -3060,6 +3113,8 @@ mod tests {
             })
         });
         cx.run_until_parked();
+        assert!(accept_git_commands(cx).starts_with("git branch -D "));
+        cx.run_until_parked();
         assert!(!cx.has_pending_prompt());
 
         let repo_branches = branch_list
@@ -3130,6 +3185,8 @@ mod tests {
                 branch_to_delete
             })
         });
+        cx.run_until_parked();
+        assert!(accept_git_commands(cx).starts_with("git branch -dr "));
         cx.run_until_parked();
 
         let expected_branches = [
@@ -3467,6 +3524,11 @@ mod tests {
                 picker.delegate.confirm(false, window, cx);
             })
         });
+        cx.run_until_parked();
+        assert_eq!(
+            accept_git_commands(cx),
+            format!("git switch -c {NEW_BRANCH}")
+        );
         cx.run_until_parked();
 
         let branches = branch_list

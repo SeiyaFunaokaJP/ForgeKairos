@@ -1,9 +1,9 @@
 use gpui::{
-    App, Decorations, Entity, EventEmitter, FocusHandle, Focusable, PromptButton, PromptHandle,
-    PromptLevel, PromptResponse, RenderablePromptHandle, SharedString, TextStyleRefinement, Window,
-    div, prelude::*,
+    App, Decorations, Entity, EventEmitter, FocusHandle, Focusable, Global, Length, PromptButton,
+    PromptHandle, PromptLevel, PromptResponse, RenderablePromptHandle, SharedString,
+    TextStyleRefinement, Window, div, prelude::*,
 };
-use markdown::{Markdown, MarkdownElement, MarkdownStyle};
+use markdown::{Markdown, MarkdownElement, MarkdownFont, MarkdownStyle};
 use settings::{Settings, SettingsStore};
 use theme::ClientDecorationsExt;
 use theme_settings::ThemeSettings;
@@ -17,13 +17,29 @@ pub fn init(cx: &mut App) {
         .detach();
 }
 
+/// Whether [`zed_prompt_renderer`] draws the prompts, which reads their detail as Markdown. The
+/// system's dialogs show it as plain text.
+struct DetailIsMarkdown(bool);
+
+impl Global for DetailIsMarkdown {}
+
+/// Whether the detail of a prompt is read as Markdown rather than shown as plain text, so that a
+/// caller whose detail must appear exactly as written can format it for the renderer in use.
+pub fn prompt_detail_is_markdown(cx: &App) -> bool {
+    cx.try_global::<DetailIsMarkdown>()
+        .is_some_and(|detail_is_markdown| detail_is_markdown.0)
+}
+
 fn process_settings(cx: &mut App) {
     let settings = WorkspaceSettings::get_global(cx);
-    if settings.use_system_prompts && cfg!(not(any(target_os = "linux", target_os = "freebsd"))) {
+    let use_system_prompts =
+        settings.use_system_prompts && cfg!(not(any(target_os = "linux", target_os = "freebsd")));
+    if use_system_prompts {
         cx.reset_prompt_builder();
     } else {
         cx.set_prompt_builder(zed_prompt_renderer);
     }
+    cx.set_global(DetailIsMarkdown(!use_system_prompts));
 }
 
 /// Use this function in conjunction with [App::set_prompt_builder] to force
@@ -202,9 +218,18 @@ fn markdown_style(main_message: bool, window: &Window, cx: &App) -> MarkdownStyl
         ..Default::default()
     });
 
+    // A code block holds lines to be read exactly, such as the commands of
+    // `prompt_detail_is_markdown`: in the buffer font, and scrolled rather than wrapped mid-line.
+    // It sits closer to the paragraph that introduces it than to the one after it, so that a
+    // label and its commands read as one group.
+    let mut code_block = MarkdownStyle::themed(MarkdownFont::Editor, window, cx).code_block;
+    code_block.margin.top = Some(Length::Definite(px(0.).into()));
+    code_block.margin.bottom = Some(Length::Definite(px(16.).into()));
     MarkdownStyle {
         base_text_style,
         selection_background_color: cx.theme().colors().element_selection_background,
+        code_block,
+        code_block_overflow_x_scroll: true,
         ..Default::default()
     }
 }

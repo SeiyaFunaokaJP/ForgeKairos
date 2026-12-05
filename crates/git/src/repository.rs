@@ -46,7 +46,7 @@ use uuid::Uuid;
 
 pub use askpass::{AskPassDelegate, AskPassResult, AskPassSession};
 
-use crate::account::GitIdentity;
+use crate::account::{GitHttpsLogin, GitIdentity};
 
 pub const REMOTE_CANCELLED_BY_USER: &str = "Operation cancelled by user";
 
@@ -1937,6 +1937,45 @@ struct AdaptedGitCommand {
     /// `--autostash` was dropped because this git predates it, so the rebase now needs a clean
     /// worktree.
     dropped_autostash: bool,
+    /// The `:(literal)` magic was taken off the pathspecs because this git predates it, so the
+    /// command has to run with `GIT_LITERAL_PATHSPECS=1` to read them as nothing but paths.
+    literal_pathspecs: bool,
+}
+
+/// The prefixes of the pathspecs this fork builds; nothing else is taken off for an older git.
+const LITERAL_PATHSPEC_PREFIXES: [&str; 2] = [":(top,literal)", ":(literal)"];
+
+/// The pathspecs of `args`, which this fork always puts after a `--`; before it, an argument
+/// that looks like one may be a commit message.
+fn pathspec_arguments(args: &[String]) -> &[String] {
+    args.iter()
+        .position(|argument| argument == "--")
+        .and_then(|terminator| args.get(terminator + 1..))
+        .unwrap_or_default()
+}
+
+/// The paths of `args` without their magic when every pathspec is one of
+/// [`LITERAL_PATHSPEC_PREFIXES`], with at least one.
+fn literal_pathspec_paths(args: &[String]) -> Option<Vec<&str>> {
+    let pathspecs = pathspec_arguments(args);
+    if pathspecs.is_empty() {
+        return None;
+    }
+    pathspecs
+        .iter()
+        .map(|pathspec| {
+            LITERAL_PATHSPEC_PREFIXES
+                .iter()
+                .find_map(|prefix| pathspec.strip_prefix(prefix))
+        })
+        .collect()
+}
+
+/// Whether `GIT_LITERAL_PATHSPECS` can stand in for the magic of `paths` on a git without it.
+/// git before 1.9 still reads a leading `:` as magic with the variable set (seen on 1.8.3), so a
+/// path such as `:x.env` would lose it and match nothing.
+fn literal_pathspecs_env_keeps(paths: &[&str]) -> bool {
+    !paths.iter().any(|path| path.starts_with(':'))
 }
 
 fn adapt_command_to_git_version(
@@ -1944,6 +1983,30 @@ fn adapt_command_to_git_version(
     version: Option<GitVersion>,
 ) -> AdaptedGitCommand {
     let mut dropped_autostash = false;
+    // `GIT_LITERAL_PATHSPECS` turns every pathspec of the command into a plain path, so the magic
+    // is only taken off when all of them asked for exactly that. `top` goes too: `run_command`
+    // runs git at the top of the working tree, where a plain path already starts.
+    let literal_pathspecs = !GitFeature::PathspecMagic.is_supported_by(version)
+        && GitFeature::LiteralPathspecsEnv.is_supported_by(version)
+        && literal_pathspec_paths(&args).is_some_and(|paths| literal_pathspecs_env_keeps(&paths));
+    let args = if literal_pathspecs {
+        let pathspecs_start = args.len() - pathspec_arguments(&args).len();
+        args.into_iter()
+            .enumerate()
+            .map(|(index, argument)| {
+                if index < pathspecs_start {
+                    return argument;
+                }
+                LITERAL_PATHSPEC_PREFIXES
+                    .iter()
+                    .find_map(|prefix| argument.strip_prefix(prefix))
+                    .map(str::to_string)
+                    .unwrap_or(argument)
+            })
+            .collect()
+    } else {
+        args
+    };
     let args = match args.first().map(String::as_str) {
         Some("switch") if !GitFeature::SwitchAndRestore.is_supported_by(version) => args
             .into_iter()
@@ -1971,6 +2034,7 @@ fn adapt_command_to_git_version(
     AdaptedGitCommand {
         args,
         dropped_autostash,
+        literal_pathspecs,
     }
 }
 
@@ -1991,6 +2055,18 @@ fn ensure_arguments_are_supported(
         && args.iter().any(|argument| argument == "--skip")
     {
         GitFeature::SequencerSkip.require(version, i18n::tc!("git result", "Skip this commit"))?;
+    }
+    // A git that knows neither the magic nor `GIT_LITERAL_PATHSPECS` would fail on the magic, or
+    // without it read the paths of a history rewrite as globs.
+    if !GitFeature::PathspecMagic.is_supported_by(version)
+        && let Some(paths) = literal_pathspec_paths(args)
+    {
+        let feature = if literal_pathspecs_env_keeps(&paths) {
+            GitFeature::LiteralPathspecsEnv
+        } else {
+            GitFeature::PathspecMagic
+        };
+        feature.require(version, i18n::tc!("git result", "Rewrite history"))?;
     }
     Ok(())
 }
@@ -2102,6 +2178,331 @@ pub fn rebase_onto_args(new_base: &str, upstream: &str, branch: Option<&str>) ->
         upstream.to_string(),
     ];
     args.extend(branch.map(str::to_string));
+    args
+}
+
+/// `git commit` as [`GitRepository::commit`] runs it.
+pub fn commit_args(
+    message: &str,
+    name_and_email: Option<(&str, &str)>,
+    options: CommitOptions,
+) -> Vec<String> {
+    let mut args = vec![
+        "commit".to_string(),
+        "--quiet".to_string(),
+        "-m".to_string(),
+        message.to_string(),
+        "--cleanup=strip".to_string(),
+    ];
+    if options.amend {
+        args.push("--amend".to_string());
+    }
+    if options.signoff {
+        args.push("--signoff".to_string());
+    }
+    if options.allow_empty {
+        args.push("--allow-empty".to_string());
+    }
+    if options.no_verify {
+        args.push("--no-verify".to_string());
+    }
+    if let Some((name, email)) = name_and_email {
+        args.extend(["--author".to_string(), format!("{name} <{email}>")]);
+    }
+    args
+}
+
+/// `git push [<flag>] <remote> <branch>:<remote branch>`.
+pub fn push_args(
+    branch_name: &str,
+    remote_branch_name: &str,
+    remote_name: &str,
+    options: Option<PushOptions>,
+) -> Vec<String> {
+    let mut args = vec!["push".to_string()];
+    args.extend(options.map(|options| options.flag().to_string()));
+    args.push(remote_name.to_string());
+    args.push(format!("{branch_name}:{remote_branch_name}"));
+    args
+}
+
+/// `git pull [--rebase] <remote> [<branch>]`.
+pub fn pull_args(branch_name: Option<&str>, remote_name: &str, rebase: bool) -> Vec<String> {
+    let mut args = vec!["pull".to_string()];
+    if rebase {
+        args.push("--rebase".to_string());
+    }
+    args.push(remote_name.to_string());
+    args.extend(branch_name.map(str::to_string));
+    args
+}
+
+/// `git fetch <remote>`, `git fetch --all` or `git fetch --unshallow`.
+pub fn fetch_args(fetch_options: &FetchOptions) -> Vec<String> {
+    vec!["fetch".to_string(), fetch_options.to_string()]
+}
+
+/// `git reset --soft|--mixed|--hard <commit>`.
+pub fn reset_args(commit: &str, mode: ResetMode) -> Vec<String> {
+    let mode_flag = match mode {
+        ResetMode::Mixed => "--mixed",
+        ResetMode::Soft => "--soft",
+        ResetMode::Hard => "--hard",
+    };
+    vec![
+        "reset".to_string(),
+        mode_flag.to_string(),
+        commit.to_string(),
+    ]
+}
+
+/// `git update-index --add --remove -- <paths>`, which stages exactly `paths`.
+pub fn stage_paths_args(paths: &[RepoPath]) -> Vec<String> {
+    let mut args = vec![
+        "update-index".to_string(),
+        "--add".to_string(),
+        "--remove".to_string(),
+        "--".to_string(),
+    ];
+    args.extend(paths.iter().map(|path| path.as_unix_str().to_string()));
+    args
+}
+
+/// `git switch -c <name> [<base>]`, or `git checkout -b` for a git without `switch`.
+pub fn create_branch_args(name: &str, base: Option<&str>, switch_supported: bool) -> Vec<String> {
+    let mut args = if switch_supported {
+        vec!["switch".to_string(), "-c".to_string(), name.to_string()]
+    } else {
+        vec!["checkout".to_string(), "-b".to_string(), name.to_string()]
+    };
+    args.extend(base.map(str::to_string));
+    args
+}
+
+/// `git branch <name> <committish>`, which creates the branch without switching to it.
+pub fn create_branch_at_args(name: &str, committish: &str) -> Vec<String> {
+    vec![
+        "branch".to_string(),
+        name.to_string(),
+        committish.to_string(),
+    ]
+}
+
+/// `git checkout <branch>`.
+pub fn checkout_branch_args(branch: &str) -> Vec<String> {
+    vec!["checkout".to_string(), branch.to_string()]
+}
+
+/// `git branch --track <branch> <remote branch>`, which creates `branch` following the remote one.
+pub fn track_branch_args(branch: &str, remote_branch: &str) -> Vec<String> {
+    vec![
+        "branch".to_string(),
+        "--track".to_string(),
+        branch.to_string(),
+        remote_branch.to_string(),
+    ]
+}
+
+/// `git branch --set-upstream-to <remote branch> <branch>`; before git 1.8 only
+/// `--set-upstream` exists, and it takes the branch first.
+pub fn set_upstream_args(
+    branch: &str,
+    remote_branch: &str,
+    set_upstream_to_supported: bool,
+) -> Vec<String> {
+    if set_upstream_to_supported {
+        vec![
+            "branch".to_string(),
+            "--set-upstream-to".to_string(),
+            remote_branch.to_string(),
+            branch.to_string(),
+        ]
+    } else {
+        vec![
+            "branch".to_string(),
+            "--set-upstream".to_string(),
+            branch.to_string(),
+            remote_branch.to_string(),
+        ]
+    }
+}
+
+/// The commands [`GitRepository::change_branch`] runs to switch to `name`, a local branch or (with
+/// `is_remote`) a remote-tracking one such as `origin/main`, as a current git runs them.
+/// `local_branch_exists` says whether the local branch a remote one maps to is already there.
+pub fn switch_branch_commands(
+    name: &str,
+    is_remote: bool,
+    local_branch_exists: bool,
+) -> Vec<Vec<String>> {
+    if !is_remote {
+        return vec![checkout_branch_args(name)];
+    }
+    let Some((_, branch_name)) = name.split_once('/') else {
+        return vec![checkout_branch_args(name)];
+    };
+    let upstream = if local_branch_exists {
+        set_upstream_args(branch_name, name, true)
+    } else {
+        track_branch_args(branch_name, name)
+    };
+    vec![upstream, checkout_branch_args(branch_name)]
+}
+
+/// `git branch -m <branch> <new name>`.
+pub fn rename_branch_args(branch: &str, new_name: &str) -> Vec<String> {
+    vec![
+        "branch".to_string(),
+        "-m".to_string(),
+        branch.to_string(),
+        new_name.to_string(),
+    ]
+}
+
+/// `git branch -d|-D|-dr|-Dr <name>`.
+pub fn delete_branch_args(is_remote_tracking_ref: bool, name: &str, force: bool) -> Vec<String> {
+    vec![
+        "branch".to_string(),
+        delete_branch_flag(is_remote_tracking_ref, force).to_string(),
+        name.to_string(),
+    ]
+}
+
+/// `git stash push --quiet --include-untracked [--message <message>] --`, which the paths to stash
+/// follow, or `git stash push --quiet --staged [--message <message>]` for what is staged.
+pub fn stash_push_args(staged: bool, message: Option<&str>) -> Vec<String> {
+    let mut args = vec![
+        "stash".to_string(),
+        "push".to_string(),
+        "--quiet".to_string(),
+    ];
+    args.push(
+        if staged {
+            "--staged"
+        } else {
+            "--include-untracked"
+        }
+        .to_string(),
+    );
+    if let Some(message) = message {
+        args.extend(["--message".to_string(), message.to_string()]);
+    }
+    if !staged {
+        args.push("--".to_string());
+    }
+    args
+}
+
+/// `git stash pop|apply|drop [stash@{<index>}]`.
+pub fn stash_entry_args(subcommand: &str, index: Option<usize>) -> Vec<String> {
+    let mut args = vec!["stash".to_string(), subcommand.to_string()];
+    if let Some(index) = index {
+        args.push(format!("stash@{{{}}}", index));
+    }
+    args
+}
+
+/// `git merge <committish>`.
+pub fn merge_args(committish: &str) -> Vec<String> {
+    vec!["merge".to_string(), committish.to_string()]
+}
+
+/// `git cherry-pick [-n] <sha>…`.
+pub fn cherry_pick_args(shas: &[String], no_commit: bool) -> Vec<String> {
+    let mut args = vec!["cherry-pick".to_string()];
+    if no_commit {
+        args.push("-n".to_string());
+    }
+    args.extend(shas.iter().cloned());
+    args
+}
+
+/// `git revert [-n] <sha>…`.
+pub fn revert_args(shas: &[String], no_commit: bool) -> Vec<String> {
+    let mut args = vec!["revert".to_string()];
+    if no_commit {
+        args.push("-n".to_string());
+    }
+    args.extend(shas.iter().cloned());
+    args
+}
+
+/// `git checkout --detach <committish>`.
+pub fn checkout_detached_args(committish: &str) -> Vec<String> {
+    vec![
+        "checkout".to_string(),
+        "--detach".to_string(),
+        committish.to_string(),
+    ]
+}
+
+/// `git tag [-a -m <message>] <name> <committish>`.
+pub fn create_tag_args(name: &str, committish: &str, message: Option<&str>) -> Vec<String> {
+    let mut args = vec!["tag".to_string()];
+    if let Some(message) = message {
+        args.extend(["-a".to_string(), "-m".to_string(), message.to_string()]);
+    }
+    args.extend([name.to_string(), committish.to_string()]);
+    args
+}
+
+/// `git tag -d <name>`.
+pub fn delete_tag_args(name: &str) -> Vec<String> {
+    vec!["tag".to_string(), "-d".to_string(), name.to_string()]
+}
+
+/// `git pack-refs --all`.
+pub fn pack_refs_args() -> Vec<String> {
+    vec!["pack-refs".to_string(), "--all".to_string()]
+}
+
+/// The flags of [`sequencer_step_args`].
+pub const SEQUENCER_CONTINUE: &str = "--continue";
+pub const SEQUENCER_SKIP: &str = "--skip";
+pub const SEQUENCER_ABORT: &str = "--abort";
+
+/// `git <cherry-pick|revert|rebase> --continue|--skip|--abort`.
+pub fn sequencer_step_args(kind: SequencerKind, flag: &str) -> Vec<String> {
+    vec![kind.subcommand().to_string(), flag.to_string()]
+}
+
+/// `git commit --amend --only -m <message>`: rewords HEAD without taking in what is staged.
+pub fn amend_message_args(message: &str) -> Vec<String> {
+    vec![
+        "commit".to_string(),
+        "--amend".to_string(),
+        "--only".to_string(),
+        "-m".to_string(),
+        message.to_string(),
+    ]
+}
+
+/// `git update-ref <ref> <commit> ''`, which creates `ref` and refuses one that already exists.
+pub fn create_ref_args(ref_name: &str, commit: &str) -> Vec<String> {
+    vec![
+        "update-ref".to_string(),
+        ref_name.to_string(),
+        commit.to_string(),
+        String::new(),
+    ]
+}
+
+/// `git update-ref <ref> <commit>`, which points `ref` at `commit`.
+pub fn update_ref_args(ref_name: &str, commit: &str) -> Vec<String> {
+    vec![
+        "update-ref".to_string(),
+        ref_name.to_string(),
+        commit.to_string(),
+    ]
+}
+
+/// `git commit-tree <tree> [-p <parent>] -m <message>`, which prints the new commit's SHA.
+pub fn commit_tree_args(tree: &str, parent: Option<&str>, message: &str) -> Vec<String> {
+    let mut args = vec!["commit-tree".to_string(), tree.to_string()];
+    if let Some(parent) = parent {
+        args.extend(["-p".to_string(), parent.to_string()]);
+    }
+    args.extend(["-m".to_string(), message.to_string()]);
     args
 }
 
@@ -2270,6 +2671,9 @@ pub fn fixup_left_unfolded(subjects_after: &str) -> bool {
 pub struct FixupTarget {
     /// The full SHA the caller's SHA resolved to.
     pub sha: String,
+    /// The full SHA of its parent, which the rebase starts from; `None` for the repository's first
+    /// commit, which the rebase takes with `--root`.
+    pub parent: Option<String>,
     pub subject: String,
     /// The current branch's upstream already has the commit, so folding into it rewrites pushed
     /// history.
@@ -2432,8 +2836,7 @@ const IGNORED_FILES_PROBE_PATHSPEC_BUDGET: usize = 16_000;
 /// How many ignored files [`ignored_files_refusal`] names before it only counts the rest.
 const IGNORED_FILES_NAMED: usize = 5;
 
-/// The `git log` commands listing every path `commits` change, NUL-separated (see
-/// [`parse_nul_separated_paths`]).
+/// The `git log` commands listing every path `commits` change (see [`parse_touched_paths`]).
 ///
 /// git counts ignored files as expendable: `cherry-pick` and the replay of a `rebase` overwrite a
 /// local ignored file (a `.env`, say) with the version a commit tracks, without a word, and delete
@@ -2444,7 +2847,9 @@ pub fn touched_paths_probe_commands(commits: RewrittenCommits<'_>) -> Vec<Vec<St
     let log = || {
         vec![
             "log".to_string(),
-            "--format=".to_string(),
+            // Not an empty `--format=`, which before git 2.2 prints each commit's whole header
+            // fused to its first path.
+            "--format=%x00".to_string(),
             "--name-only".to_string(),
             "--no-renames".to_string(),
             "-z".to_string(),
@@ -2468,9 +2873,37 @@ pub fn touched_paths_probe_commands(commits: RewrittenCommits<'_>) -> Vec<Vec<St
     }
 }
 
-/// The paths of a `-z` listing from `git log --name-only` or `git ls-files`.
+/// The paths of a `-z` listing from `git ls-files`.
 pub fn parse_nul_separated_paths(stdout: &str) -> impl Iterator<Item = &str> {
     stdout.split('\0').filter(|path| !path.is_empty())
+}
+
+/// The paths in the output of [`touched_paths_probe_commands`]. git 1.8.3 and later print each
+/// commit as its `%x00`, a NUL, and then, if it changes anything, a line break and its paths,
+/// each ended by a NUL. Paths are never empty, so the line break is the start of whatever follows
+/// an empty field, and exactly one of it is taken off, which keeps a path that itself starts with
+/// a line break whole. git 1.7.9 ends the `%x00` with a line break instead of a NUL, which leaves
+/// one on each first path; such a git is refused the `ls-files` probe these paths go to (see
+/// [`GitFeature::LiteralPathspecsEnv`]), so the rewrite is refused rather than misread.
+pub fn parse_touched_paths(stdout: &str) -> Vec<&str> {
+    let mut paths = Vec::new();
+    let mut follows_commit = false;
+    for field in stdout.split('\0') {
+        if field.is_empty() {
+            follows_commit = true;
+            continue;
+        }
+        let path = if follows_commit {
+            field.strip_prefix('\n').unwrap_or(field)
+        } else {
+            field
+        };
+        follows_commit = false;
+        if !path.is_empty() {
+            paths.push(path);
+        }
+    }
+    paths
 }
 
 /// The `git ls-files` commands that find which of `paths` (relative to the repository root, as
@@ -3225,17 +3658,14 @@ pub enum RefEdit {
 impl RefEdit {
     fn into_args(self) -> Vec<OsString> {
         match self {
-            Self::Create { ref_name, commit } => {
-                vec![
-                    "update-ref".into(),
-                    ref_name.into(),
-                    commit.into(),
-                    "".into(),
-                ]
-            }
-            Self::Update { ref_name, commit } => {
-                vec!["update-ref".into(), ref_name.into(), commit.into()]
-            }
+            Self::Create { ref_name, commit } => create_ref_args(&ref_name, &commit)
+                .into_iter()
+                .map(OsString::from)
+                .collect(),
+            Self::Update { ref_name, commit } => update_ref_args(&ref_name, &commit)
+                .into_iter()
+                .map(OsString::from)
+                .collect(),
             Self::Delete { ref_name } => {
                 vec!["update-ref".into(), "-d".into(), ref_name.into()]
             }
@@ -3617,14 +4047,8 @@ impl GitRepository for RealGitRepository {
         let git = self.git_binary_in_worktree();
         async move {
             let git = git?;
-            let mode_flag = match mode {
-                ResetMode::Mixed => "--mixed",
-                ResetMode::Soft => "--soft",
-                ResetMode::Hard => "--hard",
-            };
-
             let output = git
-                .build_command(&["reset", mode_flag, &commit])
+                .build_command(&reset_args(&commit, mode))
                 .await
                 .envs(env.iter())
                 .output()
@@ -4517,7 +4941,7 @@ impl GitRepository for RealGitRepository {
                     .await
                     .is_ok()
                 {
-                    git_binary.run(&["checkout", &name]).await?;
+                    git_binary.run(&checkout_branch_args(&name)).await?;
                     return anyhow::Ok(());
                 }
 
@@ -4542,23 +4966,22 @@ impl GitRepository for RealGitRepository {
                         .await
                         .is_ok()
                     {
-                        let set_upstream_args = if GitFeature::SetUpstreamTo
-                            .is_supported_by(git_binary.version().await)
-                        {
-                            ["branch", "--set-upstream-to", name.as_str(), branch_name]
-                        } else {
-                            // Before git 1.8 only `--set-upstream` exists, and it takes the
-                            // branch first.
-                            ["branch", "--set-upstream", branch_name, name.as_str()]
-                        };
-                        git_binary.run(&set_upstream_args).await?;
+                        let set_upstream_to_supported =
+                            GitFeature::SetUpstreamTo.is_supported_by(git_binary.version().await);
+                        git_binary
+                            .run(&set_upstream_args(
+                                branch_name,
+                                &name,
+                                set_upstream_to_supported,
+                            ))
+                            .await?;
                     } else {
                         git_binary
-                            .run(&["branch", "--track", branch_name, &name])
+                            .run(&track_branch_args(branch_name, &name))
                             .await?;
                     }
 
-                    git_binary.run(&["checkout", branch_name]).await?;
+                    git_binary.run(&checkout_branch_args(branch_name)).await?;
                     return anyhow::Ok(());
                 }
 
@@ -4583,17 +5006,15 @@ impl GitRepository for RealGitRepository {
                         "Create branch"
                     ))
                     .await?;
-                let mut args =
-                    if GitFeature::SwitchAndRestore.is_supported_by(git_binary.version().await) {
-                        vec!["switch", "-c", &name]
-                    } else {
-                        vec!["checkout", "-b", &name]
-                    };
-                if let Some(base) = base_branch.as_deref() {
-                    args.push(base);
-                }
-
-                git_binary.run(&args).await?;
+                let switch_supported =
+                    GitFeature::SwitchAndRestore.is_supported_by(git_binary.version().await);
+                git_binary
+                    .run(&create_branch_args(
+                        &name,
+                        base_branch.as_deref(),
+                        switch_supported,
+                    ))
+                    .await?;
                 anyhow::Ok(())
             })
             .boxed()
@@ -4606,7 +5027,7 @@ impl GitRepository for RealGitRepository {
             .spawn(async move {
                 let git_binary = git_binary?;
                 git_binary
-                    .run(&["branch", "-m", &branch, &new_name])
+                    .run(&rename_branch_args(&branch, &new_name))
                     .await?;
                 anyhow::Ok(())
             })
@@ -4624,8 +5045,9 @@ impl GitRepository for RealGitRepository {
         self.executor
             .spawn(async move {
                 let git_binary = git_binary?;
-                let flag = delete_branch_flag(is_remote, force);
-                git_binary.run(&["branch", flag, &name]).await?;
+                git_binary
+                    .run(&delete_branch_args(is_remote, &name, force))
+                    .await?;
                 anyhow::Ok(())
             })
             .boxed()
@@ -4784,10 +5206,9 @@ impl GitRepository for RealGitRepository {
                 let git = git?;
                 if !paths.is_empty() {
                     let output = git
-                        .build_command(&["update-index", "--add", "--remove", "--"])
+                        .build_command(&stage_paths_args(&paths))
                         .await
                         .envs(env.iter())
-                        .args(paths.iter().map(|p| p.as_unix_str()))
                         .output()
                         .await?;
                     anyhow::ensure!(
@@ -4843,13 +5264,8 @@ impl GitRepository for RealGitRepository {
                 let git = git?;
                 let version = git.version().await;
                 let stash = if GitFeature::StashPushWithUntrackedPaths.is_supported_by(version) {
-                    let mut args = vec!["stash", "push", "--quiet", "--include-untracked"];
-                    if let Some(message) = message.as_deref() {
-                        args.extend_from_slice(&["--message", message]);
-                    }
-                    args.push("--");
                     StashCommand {
-                        args: args.into_iter().map(String::from).collect(),
+                        args: stash_push_args(false, message.as_deref()),
                         with_requested_paths: true,
                     }
                 } else {
@@ -4896,12 +5312,8 @@ impl GitRepository for RealGitRepository {
                 )?;
                 // `--staged` cannot be expressed as a pathspec: a partially staged
                 // file would otherwise have its unstaged hunks stashed too.
-                let mut args = vec!["stash", "push", "--quiet", "--staged"];
-                if let Some(message) = message.as_deref() {
-                    args.extend_from_slice(&["--message", message]);
-                }
                 let output = git
-                    .build_command(&args)
+                    .build_command(&stash_push_args(true, message.as_deref()))
                     .await
                     .envs(env.iter())
                     .output()
@@ -4926,12 +5338,8 @@ impl GitRepository for RealGitRepository {
         self.executor
             .spawn(async move {
                 let git = git?;
-                let mut args = vec!["stash".to_string(), "pop".to_string()];
-                if let Some(index) = index {
-                    args.push(format!("stash@{{{}}}", index));
-                }
                 let output = git
-                    .build_command(&args)
+                    .build_command(&stash_entry_args("pop", index))
                     .await
                     .envs(env.iter())
                     .output()
@@ -4956,12 +5364,8 @@ impl GitRepository for RealGitRepository {
         self.executor
             .spawn(async move {
                 let git = git?;
-                let mut args = vec!["stash".to_string(), "apply".to_string()];
-                if let Some(index) = index {
-                    args.push(format!("stash@{{{}}}", index));
-                }
                 let output = git
-                    .build_command(&args)
+                    .build_command(&stash_entry_args("apply", index))
                     .await
                     .envs(env.iter())
                     .output()
@@ -4986,12 +5390,8 @@ impl GitRepository for RealGitRepository {
         self.executor
             .spawn(async move {
                 let git = git?;
-                let mut args = vec!["stash".to_string(), "drop".to_string()];
-                if let Some(index) = index {
-                    args.push(format!("stash@{{{}}}", index));
-                }
                 let output = git
-                    .build_command(&args)
+                    .build_command(&stash_entry_args("drop", index))
                     .await
                     .envs(env.iter())
                     .output()
@@ -5022,34 +5422,17 @@ impl GitRepository for RealGitRepository {
             let git = git?;
             git.ensure_hooks_are_disabled_if_untrusted(i18n::tc!("git result", "Commit"))
                 .await?;
-            let (mut cmd, untrusted_overrides) = git
-                .build_command_with_overrides(&[], &["commit", "--quiet", "-m"])
-                .await;
+            let args = commit_args(
+                message.as_str(),
+                name_and_email
+                    .as_ref()
+                    .map(|(name, email)| (name.as_ref(), email.as_ref())),
+                options,
+            );
+            let (mut cmd, untrusted_overrides) = git.build_command_with_overrides(&[], &args).await;
             cmd.envs(env.iter())
-                .arg(message.as_str())
-                .arg("--cleanup=strip")
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
-
-            if options.amend {
-                cmd.arg("--amend");
-            }
-
-            if options.signoff {
-                cmd.arg("--signoff");
-            }
-
-            if options.allow_empty {
-                cmd.arg("--allow-empty");
-            }
-
-            if options.no_verify {
-                cmd.arg("--no-verify");
-            }
-
-            if let Some((name, email)) = name_and_email {
-                cmd.arg("--author").arg(&format!("{name} <{email}>"));
-            }
 
             git.run_with_askpass(askpass, &env, cmd).await?;
 
@@ -5118,17 +5501,17 @@ impl GitRepository for RealGitRepository {
             .with_identity(identity);
             git.ensure_transports_are_restricted_if_untrusted(i18n::tc!("git result", "Push"))
                 .await?;
+            git.ensure_https_login_takes_effect(Some(&remote_name))
+                .await?;
             if options == Some(PushOptions::Force) {
                 GitFeature::ForceWithLease.require(
                     git.version().await,
                     i18n::tc!("git result", "Force push (--force-with-lease)"),
                 )?;
             }
-            git.run_remote_command(Some(askpass), &env, &["push"], |command| {
+            let args = push_args(&branch_name, &remote_branch_name, &remote_name, options);
+            git.run_remote_command(Some(askpass), &env, &args, |command| {
                 command
-                    .args(options.map(PushOptions::flag))
-                    .arg(remote_name)
-                    .arg(format!("{}:{}", branch_name, remote_branch_name))
                     .stdin(Stdio::null())
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped());
@@ -5167,16 +5550,11 @@ impl GitRepository for RealGitRepository {
             .with_identity(identity);
             git.ensure_transports_are_restricted_if_untrusted(i18n::tc!("git result", "Pull"))
                 .await?;
-            git.run_remote_command(Some(askpass), &env, &["pull"], |command| {
-                if rebase {
-                    command.arg("--rebase");
-                }
-
-                command
-                    .arg(remote_name)
-                    .args(branch_name)
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::piped());
+            git.ensure_https_login_takes_effect(Some(&remote_name))
+                .await?;
+            let args = pull_args(branch_name.as_deref(), &remote_name, rebase);
+            git.run_remote_command(Some(askpass), &env, &args, |command| {
+                command.stdout(Stdio::piped()).stderr(Stdio::piped());
             })
             .await
         }
@@ -5192,7 +5570,7 @@ impl GitRepository for RealGitRepository {
     ) -> BoxFuture<'_, Result<RemoteCommandOutput>> {
         let working_directory = self.command_directory();
         let git_directory = self.path();
-        let remote_name = format!("{}", fetch_options);
+        let args = fetch_args(&fetch_options);
         let git_binary_path = self.system_git_binary_path.clone();
         let executor = cx.background_executor().clone();
         let is_trusted = self.is_trusted();
@@ -5211,7 +5589,12 @@ impl GitRepository for RealGitRepository {
             .with_identity(identity);
             git.ensure_transports_are_restricted_if_untrusted(i18n::tc!("git result", "Fetch"))
                 .await?;
-            git.run_remote_command(askpass, &env, &["fetch", &remote_name], |command| {
+            let remote = match &fetch_options {
+                FetchOptions::Remote(remote) => Some(remote.name.as_ref()),
+                FetchOptions::All | FetchOptions::Unshallow => None,
+            };
+            git.ensure_https_login_takes_effect(remote).await?;
+            git.run_remote_command(askpass, &env, &args, |command| {
                 command.stdout(Stdio::piped()).stderr(Stdio::piped());
             })
             .await
@@ -6146,6 +6529,10 @@ enum GitFeature {
     /// `git -c <name>=` giving an empty value; older git takes it for a missing one, which fails
     /// every command that reads the setting.
     EmptyConfigValue,
+    /// An empty `filter.<driver>.clean` or `smudge` program counting as no filter. Older git
+    /// tries to run a program named "" and prints the failure, or before
+    /// [`Self::EmptyConfigValue`] fails the command outright.
+    EmptyFilterProgram,
     /// `git --no-pager worktree`, which segfaults on git 2.7.4.
     NoPagerWorktree,
     /// `git stash push --include-untracked` with a pathspec naming untracked files. Before git
@@ -6201,8 +6588,17 @@ enum GitFeature {
     PickaxeRegex,
     /// The `:(literal)` and `:(glob)` pathspec magic.
     PathspecMagic,
+    /// `GIT_LITERAL_PATHSPECS`, which stands in for `:(literal)` before [`Self::PathspecMagic`].
+    /// Older releases ignore it and read the paths as globs.
+    LiteralPathspecsEnv,
     /// `git config --show-scope`.
     ConfigShowScope,
+    /// An empty `credential.<url>.helper` emptying the list of helpers git has collected so far.
+    /// Before it, the helpers configured earlier (the user's global one) still answer.
+    EmptyHelperResetsList,
+    /// `git -c` keeping the case of a key's subsection. Older git lowercases the whole key, so
+    /// `-c filter.Evil.clean=` sets `filter.evil.clean` and leaves the `Evil` driver running.
+    ConfigParameterSubsectionCase,
 }
 
 impl GitFeature {
@@ -6216,22 +6612,28 @@ impl GitFeature {
             }
             Self::ForceWithLease => GitVersion::new(1, 8, 5),
             Self::BranchListAtoms | Self::PathspecMagic => GitVersion::new(1, 9, 0),
+            // The oldest release seen honoring it; 1.7.9 ignores it.
+            Self::LiteralPathspecsEnv => GitVersion::new(1, 8, 3),
             Self::EmptyLogFormat => GitVersion::new(2, 2, 0),
             // Fixed by 2.2.0 and backported to 2.1.1.
             Self::EmptyConfigValue => GitVersion::new(2, 1, 1),
             // The oldest release seen working; 2.7.4 is the newest seen crashing.
             Self::NoPagerWorktree => GitVersion::new(2, 11, 0),
+            // The oldest release seen working; 2.7.4 is the newest seen running "".
+            Self::EmptyFilterProgram => GitVersion::new(2, 11, 0),
             Self::WorktreeAdd => GitVersion::new(2, 5, 0),
             Self::RebaseAutostash => GitVersion::new(2, 6, 0),
             Self::PorcelainVersion => GitVersion::new(2, 11, 0),
             // Fixed by 2.14.0 and backported to 2.13.2.
             Self::CleanKeepsIgnoredFiles => GitVersion::new(2, 14, 0),
             Self::WorktreeList | Self::ForEachRefContains => GitVersion::new(2, 7, 0),
-            Self::HooksPath => GitVersion::new(2, 9, 0),
+            Self::HooksPath | Self::EmptyHelperResetsList => GitVersion::new(2, 9, 0),
             // Introduced by 2.10.0 and backported to 2.9.4.
             Self::UnixDateFormat => GitVersion::new(2, 9, 4),
             Self::ProtocolAllow => GitVersion::new(2, 12, 0),
             Self::UpstreamGone | Self::StashPush | Self::RebaseHeadRef => GitVersion::new(2, 13, 0),
+            // The oldest release seen keeping the case; 2.11.0 is the newest seen lowercasing.
+            Self::ConfigParameterSubsectionCase => GitVersion::new(2, 13, 7),
             Self::SequencerSkip => GitVersion::new(2, 22, 0),
             Self::NoOptionalLocks => GitVersion::new(2, 15, 0),
             Self::WorktreeRemove => GitVersion::new(2, 17, 0),
@@ -6668,8 +7070,20 @@ impl UntrustedConfigOverrides {
         self.signing_disabled && self.signing_requested
     }
 
-    fn args(&self) -> Vec<String> {
-        let mut args = filter_driver_overrides(&self.filter_drivers);
+    /// Fails when this git would not apply an override, so that the caller refuses the command.
+    fn args(&self, version: Option<GitVersion>) -> Result<Vec<String>> {
+        if !GitFeature::ConfigParameterSubsectionCase.is_supported_by(version)
+            && let Some(name) = self
+                .filter_drivers
+                .iter()
+                .chain(self.merge_drivers.keys())
+                .find(|name| name.bytes().any(|byte| byte.is_ascii_uppercase()))
+        {
+            bail!(
+                "{name:?} cannot be disabled with -c on a git that lowercases the setting's name"
+            );
+        }
+        let mut args = filter_driver_overrides(&self.filter_drivers, version);
         for (key, value) in &self.merge_drivers {
             args.extend(["-c".to_string(), format!("{key}={value}")]);
         }
@@ -6681,7 +7095,7 @@ impl UntrustedConfigOverrides {
                 args.extend(["-c".to_string(), format!("{key}=false")]);
             }
         }
-        args
+        Ok(args)
     }
 }
 
@@ -6845,15 +7259,88 @@ fn path_from_git_output(bytes: &[u8]) -> Result<PathBuf> {
 
 /// The `-c` options that stop `drivers` from running anything. An empty program is no filter,
 /// and `required` is reset because a required driver without a program fails the command.
-fn filter_driver_overrides(drivers: &BTreeSet<String>) -> Vec<String> {
+///
+/// Before [`GitFeature::EmptyFilterProgram`] git fails every command that reads the filters on an
+/// empty `-c` value, or tries to run the empty program and reports it failing, so there `cat`,
+/// which passes the contents through unchanged as no filter would, takes the place of the empty
+/// program. Such a git has no `process` filters to disable.
+fn filter_driver_overrides(drivers: &BTreeSet<String>, version: Option<GitVersion>) -> Vec<String> {
+    let settings: &[&str] = if GitFeature::EmptyFilterProgram.is_supported_by(version) {
+        &["clean=", "smudge=", "process=", "required=false"]
+    } else {
+        &["clean=cat", "smudge=cat", "required=false"]
+    };
     drivers
         .iter()
         .flat_map(|name| {
-            ["clean=", "smudge=", "process=", "required=false"]
-                .into_iter()
+            settings
+                .iter()
                 .flat_map(move |setting| ["-c".to_string(), format!("filter.{name}.{setting}")])
         })
         .collect()
+}
+
+/// Refuses a remote command that would sign in to one of `urls` with `login` on a git that lets
+/// the user's own credential helper answer instead (see `ensure_https_login_takes_effect`).
+fn ensure_https_login_takes_effect_for(
+    login: &GitHttpsLogin,
+    version: Option<GitVersion>,
+    urls: &[String],
+) -> Result<()> {
+    if urls.iter().any(|url| login.applies_to_remote_url(url)) {
+        GitFeature::EmptyHelperResetsList.require(
+            version,
+            &i18n::t!(
+                "Sign in to {host} with the account's token",
+                host = login.host()
+            ),
+        )?;
+    }
+    Ok(())
+}
+
+/// What `GitBinary::remote_urls` asks `git config --get-regexp` for.
+const REMOTE_URL_CONFIG_PATTERN: &str =
+    r"^remote\..*\.(url|pushurl)$|^url\..*\.(insteadof|pushinsteadof)$";
+
+/// The URLs git may contact for `remote` (a remote's name or a URL), or for every remote when it
+/// is `None`, from the output of `git config -z --get-regexp` [`REMOTE_URL_CONFIG_PATTERN`]: the
+/// remotes' `url` and `pushurl`, and what each `url.<base>.insteadOf` or `pushInsteadOf` whose
+/// prefix they start with turns them into. Every matching rewrite is taken, not only the longest
+/// one git uses, so that no URL git contacts is left out.
+fn remote_urls_from_config(stdout: &str, remote: Option<&str>) -> Vec<String> {
+    let mut urls = Vec::new();
+    let mut rewrites = Vec::new();
+    for (key, value) in stdout
+        .split('\0')
+        .filter_map(|record| record.split_once('\n'))
+    {
+        if let Some(name) = key.strip_prefix("remote.").and_then(|rest| {
+            rest.strip_suffix(".url")
+                .or_else(|| rest.strip_suffix(".pushurl"))
+        }) {
+            if remote.is_none_or(|remote| remote == name) {
+                urls.push(value.to_string());
+            }
+        } else if let Some(base) = key.strip_prefix("url.").and_then(|rest| {
+            rest.strip_suffix(".insteadof")
+                .or_else(|| rest.strip_suffix(".pushinsteadof"))
+        }) {
+            rewrites.push((base, value));
+        }
+    }
+    // git contacts a URL given in place of a remote's name as it is.
+    urls.extend(remote.map(str::to_string));
+    let rewritten = urls
+        .iter()
+        .flat_map(|url| {
+            rewrites.iter().filter_map(move |(base, prefix)| {
+                url.strip_prefix(prefix).map(|rest| format!("{base}{rest}"))
+            })
+        })
+        .collect::<Vec<_>>();
+    urls.extend(rewritten);
+    urls
 }
 
 /// Whether the repository with `git_directory` is a partial clone, from the `.promisor` file
@@ -7365,6 +7852,9 @@ async fn run_allowed_git_command(
     // so this also keeps an untrusted repository's `core.editor` from running.
     command.env("GIT_EDITOR", ":");
     command.env("GIT_SEQUENCE_EDITOR", ":");
+    if adapted.literal_pathspecs {
+        command.env("GIT_LITERAL_PATHSPECS", "1");
+    }
     if hook_policy == HookPolicy::Disabled {
         // An object a partial clone lacks would otherwise be fetched from its promisor remote,
         // which for an agent's command is network access nobody approved. The first variable is
@@ -7572,6 +8062,54 @@ impl GitBinary {
             ));
         }
         Ok(())
+    }
+
+    /// ADR-F93: a git that cannot empty its list of credential helpers lets the user's own helper
+    /// answer for the account's HTTPS login, so a remote command that would sign in with it is
+    /// refused there. `remote` is the remote (a name or a URL) the command contacts, or `None`
+    /// when it may contact any of them.
+    async fn ensure_https_login_takes_effect(&self, remote: Option<&str>) -> Result<()> {
+        let Some(login) = self
+            .identity
+            .as_ref()
+            .filter(|_| self.identity_options)
+            .and_then(|identity| identity.https_login.as_ref())
+        else {
+            return Ok(());
+        };
+        let feature = GitFeature::EmptyHelperResetsList;
+        let version = self.version().await;
+        if feature.is_supported_by(version) {
+            return Ok(());
+        }
+        let urls = self.remote_urls(remote).await?;
+        ensure_https_login_takes_effect_for(login, version, &urls)
+    }
+
+    /// The URLs git may contact for `remote`, or for every remote when it is `None` (see
+    /// [`remote_urls_from_config`]).
+    async fn remote_urls(&self, remote: Option<&str>) -> Result<Vec<String>> {
+        let output = self
+            .build_command(&["config", "-z", "--get-regexp", REMOTE_URL_CONFIG_PATTERN])
+            .await
+            .output()
+            .await?;
+        match output.status.code() {
+            // 1 is what `--get-regexp` says when nothing matches.
+            Some(0 | 1) => {}
+            _ => {
+                return Err(GitBinaryCommandError {
+                    stdout: String::from_utf8_lossy(&output.stdout).to_string(),
+                    stderr: String::from_utf8_lossy(&output.stderr).to_string(),
+                    status: output.status,
+                }
+                .into());
+            }
+        }
+        Ok(remote_urls_from_config(
+            &String::from_utf8_lossy(&output.stdout),
+            remote,
+        ))
     }
 
     /// The version of git when the repository is untrusted and that git is known to lack
@@ -7910,7 +8448,9 @@ impl GitBinary {
         if let Some(identity) = &self.identity
             && self.identity_options
         {
-            command.args(identity.config_args());
+            command.args(
+                identity.config_args(GitFeature::EmptyHelperResetsList.is_supported_by(version)),
+            );
         }
         let mut applied_overrides = None;
         let may_contact_remotes = command_may_contact_remotes(args);
@@ -7923,8 +8463,11 @@ impl GitBinary {
             match self
                 .untrusted_config_overrides(version, command_may_look_inside_submodules(args))
                 .await
-            {
-                Ok(overrides) => {
+                .and_then(|overrides| {
+                    let override_args = overrides.args(version)?;
+                    Ok((overrides, override_args))
+                }) {
+                Ok((overrides, override_args)) => {
                     lazy_fetch_is_safe = overrides.remote_programs.is_empty();
                     if !lazy_fetch_is_safe && may_contact_remotes {
                         log::error!(
@@ -7933,7 +8476,7 @@ impl GitBinary {
                         );
                         command.args(refusal_config_args(UNTRUSTED_REMOTE_PROGRAMS_REFUSED));
                     }
-                    command.args(overrides.args());
+                    command.args(override_args);
                     applied_overrides = Some(overrides);
                 }
                 Err(error) => {
@@ -10103,6 +10646,186 @@ mod tests {
         );
     }
 
+    /// Before git 1.9 the `:(literal)` magic of a history rewrite's pathspecs is replaced by
+    /// `GIT_LITERAL_PATHSPECS`, back to git 1.8.3; older git is refused.
+    #[test]
+    fn test_literal_pathspecs_on_git_before_pathspec_magic() {
+        let strings = |arguments: &[&str]| {
+            arguments
+                .iter()
+                .map(|argument| argument.to_string())
+                .collect::<Vec<_>>()
+        };
+        let probe = ignored_files_probe_commands([".env", "a*[b].txt"])
+            .into_iter()
+            .next()
+            .unwrap();
+        let fixup = fixup_commit_commands(
+            "abc",
+            &FixupChanges::Paths(vec![RepoPath::new("a*.txt").unwrap()]),
+            &[],
+        )
+        .unwrap()
+        .pop()
+        .unwrap();
+        let unstage = fixup_unstage_args(&[RepoPath::new("new?.txt").unwrap()]).unwrap();
+        let old_git = Some(GitVersion::new(1, 8, 3));
+        for (command, plain) in [
+            (
+                probe.clone(),
+                strings(&[
+                    "ls-files",
+                    "--others",
+                    "--ignored",
+                    "--exclude-standard",
+                    "-z",
+                    "--",
+                    ".env",
+                    "a*[b].txt",
+                ]),
+            ),
+            (
+                fixup,
+                strings(&["commit", "--fixup=abc", "--only", "--", "a*.txt"]),
+            ),
+            (unstage, strings(&["reset", "-q", "--", "new?.txt"])),
+        ] {
+            for version in [None, Some(GitVersion::new(1, 9, 0))] {
+                let adapted = adapt_command_to_git_version(command.clone(), version);
+                assert_eq!(adapted.args, command, "{version:?}");
+                assert!(!adapted.literal_pathspecs);
+                ensure_arguments_are_supported(&command[0], &command, version).unwrap();
+            }
+            let adapted = adapt_command_to_git_version(command.clone(), old_git);
+            assert_eq!(adapted.args, plain);
+            assert!(adapted.literal_pathspecs, "{command:?}");
+            ensure_arguments_are_supported(&command[0], &command, old_git).unwrap();
+
+            let error = ensure_arguments_are_supported(
+                &command[0],
+                &command,
+                Some(GitVersion::new(1, 7, 9)),
+            )
+            .unwrap_err();
+            assert!(
+                error.to_string().contains("needs git 1.8.3 or later"),
+                "{error:#}"
+            );
+        }
+
+        // Anything but the fork's own literal pathspecs is left to git, and so is what comes
+        // before the `--`, where a commit message may look like a pathspec.
+        for command in [
+            strings(&["diff", "--name-only", "--", ":(literal)a", "plain*"]),
+            strings(&["log", "--", ":(glob)**/a"]),
+            strings(&["commit", "-m", ":(literal)message"]),
+            strings(&["commit", "-m", ":(literal)message", "--"]),
+        ] {
+            let adapted = adapt_command_to_git_version(command.clone(), old_git);
+            assert_eq!(adapted.args, command);
+            assert!(!adapted.literal_pathspecs, "{command:?}");
+            ensure_arguments_are_supported(&command[0], &command, Some(GitVersion::new(1, 7, 9)))
+                .unwrap();
+        }
+        // git 1.8 reads a leading `:` as magic even with the variable set.
+        let colon = strings(&["add", "--", ":(literal)a", ":(literal):b.env"]);
+        let adapted = adapt_command_to_git_version(colon.clone(), old_git);
+        assert_eq!(adapted.args, colon);
+        assert!(!adapted.literal_pathspecs);
+        let error = ensure_arguments_are_supported("add", &colon, old_git).unwrap_err();
+        assert!(
+            error.to_string().contains("needs git 1.9.0 or later"),
+            "{error:#}"
+        );
+        ensure_arguments_are_supported("add", &colon, Some(GitVersion::new(1, 9, 0))).unwrap();
+
+        let message = strings(&["commit", "-m", ":(literal)message", "--", ":(literal)a"]);
+        assert_eq!(
+            adapt_command_to_git_version(message, old_git).args,
+            strings(&["commit", "-m", ":(literal)message", "--", "a"])
+        );
+        assert!(validate_git_command(&probe).is_ok());
+    }
+
+    /// ADR-F93: a remote command that would sign in with the account's HTTPS login is refused on
+    /// a git whose empty helper leaves the user's own helper answering; the others go ahead.
+    #[test]
+    fn test_https_login_needs_a_git_that_resets_the_helpers() {
+        let login = crate::account::GitHttpsLogin::new("github.com", "ada-work").unwrap();
+        let https = vec!["https://github.com/owner/repository.git".to_string()];
+        let ssh = vec![
+            "git@github.com:owner/repository.git".to_string(),
+            "https://gitlab.com/owner/repository.git".to_string(),
+        ];
+        for version in [None, Some(GitVersion::new(2, 9, 0))] {
+            ensure_https_login_takes_effect_for(&login, version, &https).unwrap();
+        }
+        for version in [GitVersion::new(1, 8, 3), GitVersion::new(2, 8, 6)] {
+            ensure_https_login_takes_effect_for(&login, Some(version), &ssh).unwrap();
+            ensure_https_login_takes_effect_for(&login, Some(version), &[]).unwrap();
+            let error =
+                ensure_https_login_takes_effect_for(&login, Some(version), &https).unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                format!(
+                    "\"Sign in to github.com with the account's token\" needs git 2.9.0 or later (this git is {version})."
+                )
+            );
+        }
+
+        let config = "remote.origin.url\nhttps://github.com/owner/repository.git\0\
+                      remote.origin.pushurl\ngit@github.com:owner/repository.git\0\
+                      remote.my.fork.url\nhttps://gitlab.com/owner/fork.git\0\
+                      remote.bare.url\0\
+                      remote.originals.url\nhttps://example.com/x.git\0";
+        assert_eq!(
+            remote_urls_from_config(config, Some("origin")),
+            vec![
+                "https://github.com/owner/repository.git",
+                "git@github.com:owner/repository.git",
+                "origin",
+            ]
+        );
+        assert_eq!(
+            remote_urls_from_config(config, Some("my.fork")),
+            vec!["https://gitlab.com/owner/fork.git", "my.fork"]
+        );
+        assert_eq!(remote_urls_from_config(config, None).len(), 4);
+        assert_eq!(
+            remote_urls_from_config(config, Some("missing")),
+            vec!["missing"]
+        );
+        assert!(remote_urls_from_config("", None).is_empty());
+
+        // `url.<base>.insteadOf` can turn any remote, or a URL given in its place, into one on the
+        // account's host.
+        let config = "remote.short.url\ngh:owner/repository.git\0\
+                      remote.ssh.url\ngit@github.com:owner/repository.git\0\
+                      remote.lab.url\nhttps://gitlab.com/owner/repository.git\0\
+                      url.https://github.com/.insteadof\ngh:\0\
+                      url.https://github.com/.pushinsteadof\ngit@github.com:\0\
+                      url.ssh://git@gitlab.com/.insteadof\nhttps://gitlab.com/\0";
+        for remote in [Some("short"), Some("ssh"), Some("gh:owner/other.git"), None] {
+            let urls = remote_urls_from_config(config, remote);
+            ensure_https_login_takes_effect_for(&login, Some(GitVersion::new(2, 8, 6)), &urls)
+                .expect_err(&format!("{remote:?}: {urls:?}"));
+        }
+        assert_eq!(
+            remote_urls_from_config(config, Some("lab")),
+            vec![
+                "https://gitlab.com/owner/repository.git",
+                "lab",
+                "ssh://git@gitlab.com/owner/repository.git",
+            ]
+        );
+        ensure_https_login_takes_effect_for(
+            &login,
+            Some(GitVersion::new(2, 8, 6)),
+            &remote_urls_from_config(config, Some("lab")),
+        )
+        .unwrap();
+    }
+
     #[test]
     fn test_git_command_env_allowlist() {
         let author = HashMap::from_iter([
@@ -11692,7 +12415,7 @@ mod tests {
         let command = agent_git.build_command(&["commit", "-m", "first"]).await;
         let args = command.get_args().collect::<Vec<_>>();
         let identity_options = test_identity()
-            .config_args()
+            .config_args(true)
             .into_iter()
             .filter(|option| option != "-c")
             .collect::<Vec<_>>();
@@ -12732,7 +13455,7 @@ mod tests {
         );
         assert!(overrides.signing_is_skipped());
         assert_eq!(
-            overrides.args(),
+            overrides.args(None).unwrap(),
             [
                 "-c",
                 "filter.evil.clean=",
@@ -12774,7 +13497,8 @@ mod tests {
         assert!(
             untrusted_config_overrides(b"global\0gpg.program\nmy-gpg\0", true)
                 .unwrap()
-                .args()
+                .args(None)
+                .unwrap()
                 .is_empty(),
             "the user's own settings are left alone"
         );
@@ -12895,7 +13619,7 @@ mod tests {
             ])
         );
         assert_eq!(
-            overrides.args(),
+            overrides.args(None).unwrap(),
             [
                 "-c",
                 "merge.a.b.driver=false",
@@ -12905,6 +13629,33 @@ mod tests {
                 "merge.mine.driver=my-merge %O %A %B",
             ]
         );
+        assert_eq!(
+            overrides.args(Some(GitVersion::new(2, 11, 0))).unwrap(),
+            overrides.args(None).unwrap()
+        );
+
+        // A git that lowercases `-c filter.Evil.clean=` into `filter.evil.clean` would leave the
+        // repository's `Evil` driver running (seen on 1.7.9 to 2.11.0).
+        for (output, driver) in [
+            (&b"local\0filter.Evil.clean\nevil\0"[..], "Evil"),
+            (
+                &b"local\0merge.MyDriver.driver\nevil\0"[..],
+                "merge.MyDriver.driver",
+            ),
+        ] {
+            let overrides = untrusted_config_overrides(output, true).unwrap();
+            for version in [GitVersion::new(1, 8, 3), GitVersion::new(2, 11, 0)] {
+                let error = overrides.args(Some(version)).unwrap_err();
+                assert!(error.to_string().contains(driver), "{version}: {error:#}");
+            }
+            for version in [None, Some(GitVersion::new(2, 13, 7))] {
+                let args = overrides.args(version).unwrap();
+                assert!(
+                    args.iter().any(|argument| argument.contains(driver)),
+                    "{version:?}: {args:?}"
+                );
+            }
+        }
         assert!(
             untrusted_config_overrides(
                 b"global\0merge.mine.driver\nmine\0system\0remote.o.uploadpack\nx\0",
@@ -13019,19 +13770,45 @@ mod tests {
                 .is_empty()
         );
 
-        assert_eq!(
-            filter_driver_overrides(&BTreeSet::from(["evil".to_string()])),
-            [
-                "-c",
-                "filter.evil.clean=",
-                "-c",
-                "filter.evil.smudge=",
-                "-c",
-                "filter.evil.process=",
-                "-c",
-                "filter.evil.required=false",
-            ]
-        );
+        let evil = BTreeSet::from(["evil".to_string()]);
+        let disabled = [
+            "-c",
+            "filter.evil.clean=",
+            "-c",
+            "filter.evil.smudge=",
+            "-c",
+            "filter.evil.process=",
+            "-c",
+            "filter.evil.required=false",
+        ];
+        assert_eq!(filter_driver_overrides(&evil, None), disabled);
+        for version in [GitVersion::new(2, 11, 0), GitVersion::new(2, 47, 0)] {
+            assert_eq!(
+                filter_driver_overrides(&evil, Some(version)),
+                disabled,
+                "{version}"
+            );
+        }
+        // Before 2.1.1 an empty value fails every command that reads the filters; up to 2.7.4 at
+        // least, git tries to run the empty program.
+        for version in [
+            GitVersion::new(1, 8, 3),
+            GitVersion::new(2, 1, 0),
+            GitVersion::new(2, 7, 4),
+        ] {
+            assert_eq!(
+                filter_driver_overrides(&evil, Some(version)),
+                [
+                    "-c",
+                    "filter.evil.clean=cat",
+                    "-c",
+                    "filter.evil.smudge=cat",
+                    "-c",
+                    "filter.evil.required=false",
+                ],
+                "{version}"
+            );
+        }
         let oid = "a".repeat(40);
         for args in [
             vec!["status"],
@@ -17044,6 +17821,7 @@ mod tests {
             check_worktrees(git_binary_path.clone(), version, cx).await;
             check_repository_operations(git_binary_path.clone(), version, cx).await;
             check_stash_keeps_ignored_files(git_binary_path.clone(), version, cx).await;
+            check_old_git_pathspecs_filters_and_logins(git_binary_path.clone(), version, cx).await;
         }
     }
 
@@ -17596,6 +18374,166 @@ mod tests {
         check_stash_keeps_ignored_files(PathBuf::from("git"), installed_git_version(), cx).await;
     }
 
+    /// What the older git gets for a rewrite's literal pathspecs, an untrusted repository's filter
+    /// drivers and an account's HTTPS login, run on the installed git.
+    async fn check_old_git_pathspecs_filters_and_logins(
+        git_binary_path: PathBuf,
+        version: GitVersion,
+        cx: &mut TestAppContext,
+    ) {
+        disable_git_global_config();
+        cx.executor().allow_parking();
+
+        let temp_dir = tempfile::tempdir().unwrap();
+        let repo_dir = temp_dir.path().join("repo");
+        git_init_repo(&repo_dir);
+        fs::write(repo_dir.join(".gitignore"), "*.env\n").unwrap();
+        fs::write(repo_dir.join(".gitattributes"), "*.bin filter=lfs\n").unwrap();
+        git_command(&repo_dir, ["add", ".gitignore", ".gitattributes"]);
+        git_command(&repo_dir, ["commit", "-m", "initial"]);
+        git_command(&repo_dir, ["config", "filter.lfs.clean", "false"]);
+        git_command(&repo_dir, ["config", "filter.lfs.required", "true"]);
+        git_command(
+            &repo_dir,
+            [
+                "remote",
+                "add",
+                "origin",
+                "https://github.com/owner/repository.git",
+            ],
+        );
+        git_command(
+            &repo_dir,
+            [
+                "remote",
+                "add",
+                "work",
+                "git@github.com:owner/repository.git",
+            ],
+        );
+        // As a glob, `x[y].env` would also take `xy.env`.
+        fs::write(repo_dir.join("x[y].env"), "secret\n").unwrap();
+        fs::write(repo_dir.join("xy.env"), "secret\n").unwrap();
+        let repository = open_repository_with(&repo_dir, git_binary_path, version, cx);
+        let env = Arc::new(test_commit_envs());
+
+        let probe = ignored_files_probe_commands(["x[y].env"])
+            .into_iter()
+            .next()
+            .unwrap();
+        let output = repository
+            .run_command(probe, None, env, HashMap::default())
+            .await
+            .unwrap();
+        assert!(output.succeeded(), "{version}: {output:?}");
+        assert_eq!(output.stdout, "x[y].env\0", "{version}");
+
+        repository.set_trusted(false);
+        let filter_options = |command: &util::command::Command| {
+            command
+                .get_args()
+                .filter_map(|argument| argument.to_str())
+                .filter(|argument| argument.starts_with("filter.lfs."))
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        };
+        let git = repository.git_binary();
+        let add = git.build_command(&["add", "file.bin"]).await;
+        let expected = if GitFeature::EmptyFilterProgram.is_supported_by(Some(version)) {
+            vec![
+                "filter.lfs.clean=",
+                "filter.lfs.smudge=",
+                "filter.lfs.process=",
+                "filter.lfs.required=false",
+            ]
+        } else {
+            vec![
+                "filter.lfs.clean=cat",
+                "filter.lfs.smudge=cat",
+                "filter.lfs.required=false",
+            ]
+        };
+        assert_eq!(filter_options(&add), expected, "{version}");
+        fs::write(repo_dir.join("file.bin"), "contents\n").unwrap();
+        let output = git
+            .build_command(&["add", "file.bin"])
+            .await
+            .output()
+            .await
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{version}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(
+            git_command_output(&repo_dir, ["cat-file", "-p", ":file.bin"]),
+            "contents",
+            "{version}: the disabled filter passes the contents through"
+        );
+        // A git that lowercases the keys of `-c` cannot disable a driver named with a capital.
+        git_command(&repo_dir, ["config", "filter.Upper.clean", "false"]);
+        let output = git
+            .build_command(&["add", "file.bin"])
+            .await
+            .output()
+            .await
+            .unwrap();
+        assert_eq!(
+            output.status.success(),
+            GitFeature::ConfigParameterSubsectionCase.is_supported_by(Some(version)),
+            "{version}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        git_command(&repo_dir, ["config", "--remove-section", "filter.Upper"]);
+        repository.set_trusted(true);
+
+        repository.set_identity(Some(test_identity()));
+        let git = repository.git_binary();
+        let resets_helpers = GitFeature::EmptyHelperResetsList.is_supported_by(Some(version));
+        let status = git.build_command(&["status"]).await;
+        assert_eq!(
+            status
+                .get_args()
+                .any(|argument| argument == "credential.https://github.com.helper="),
+            resets_helpers,
+            "{version}"
+        );
+        git.ensure_https_login_takes_effect(Some("work"))
+            .await
+            .unwrap();
+        git_command(
+            &repo_dir,
+            ["remote", "add", "short", "gh:owner/repository.git"],
+        );
+        git_command(
+            &repo_dir,
+            ["config", "url.https://github.com/.insteadOf", "gh:"],
+        );
+        for remote in [
+            Some("origin"),
+            None,
+            Some("https://github.com/owner/other.git"),
+            Some("short"),
+            Some("gh:owner/other.git"),
+        ] {
+            let result = git.ensure_https_login_takes_effect(remote).await;
+            if resets_helpers {
+                result.unwrap();
+            } else {
+                let error = result.unwrap_err();
+                assert!(
+                    error.to_string().contains("needs git 2.9.0 or later"),
+                    "{version} {remote:?}: {error:#}"
+                );
+            }
+        }
+        let fork = repository.git_binary().with_identity_environment_only();
+        fork.ensure_https_login_takes_effect(Some("origin"))
+            .await
+            .unwrap();
+    }
+
     /// Stashing untracked files runs `git clean -d`, which before git 2.14 also deletes the
     /// ignored files inside untracked directories, and the stash doesn't keep them.
     async fn check_stash_keeps_ignored_files(
@@ -17876,13 +18814,93 @@ mod tests {
             .expect_err("a rewrite may not be built on a branch it would then delete");
     }
 
+    /// What [`touched_paths_probe_commands`] prints, as git 1.8.3, 1.9.1, 2.7.4 and 2.43.0 all
+    /// printed it byte for byte (`--no-walk` of a two-path commit, a merge and a one-path commit;
+    /// then the range of the same commits plus an empty one). An empty `--format=` instead gave
+    /// `commit <sha>\nAuthor: …\n\n    two\n\na.txt\0we*ird.txt\0` before git 2.2, where the
+    /// first path of each commit was lost in the header.
+    #[test]
+    fn test_touched_paths_are_parsed_whole_from_every_git() {
+        assert_eq!(
+            parse_touched_paths("\0\0\nb.txt\0c.txt\0\0\0\0\0\ns.txt\0"),
+            vec!["b.txt", "c.txt", "s.txt"]
+        );
+        assert_eq!(
+            parse_touched_paths("\0\0\0\0\nb.txt\0c.txt\0\0\0\0\ns.txt\0\0\0"),
+            vec!["b.txt", "c.txt", "s.txt"]
+        );
+        assert_eq!(
+            parse_touched_paths("\0\0\n\nstarts with a line break\0日本 語/b\nc.txt\0"),
+            vec!["\nstarts with a line break", "日本 語/b\nc.txt"],
+            "only the line break git puts before the paths is taken off"
+        );
+        assert!(parse_touched_paths("").is_empty());
+        assert!(parse_touched_paths("\0\0\0\0").is_empty());
+    }
+
+    /// On the installed git, the probe finds exactly the paths the empty `--format=` it replaced
+    /// found there, for a range and for `--no-walk`.
+    #[test]
+    fn test_touched_paths_match_the_empty_format_on_installed_git() {
+        disable_git_global_config();
+        let repo_dir = tempfile::tempdir().unwrap();
+        let repo_dir = repo_dir.path();
+        git_init_repo(repo_dir);
+        let commit = |files: &[&str], message: &str| {
+            for file in files {
+                let path = repo_dir.join(file);
+                if let Some(parent) = path.parent() {
+                    fs::create_dir_all(parent).unwrap();
+                }
+                fs::write(&path, message).unwrap();
+            }
+            git_command(repo_dir, ["add", "-A"]);
+            git_command(repo_dir, ["commit", "-q", "--allow-empty", "-m", message]);
+            git_command_output(repo_dir, ["rev-parse", "HEAD"])
+        };
+        let base = commit(&["a.txt"], "base");
+        commit(&["b.txt", "dir/c d.txt"], "two");
+        commit(&[], "empty");
+        git_command(repo_dir, ["checkout", "-q", "-b", "side", "HEAD~1"]);
+        commit(&["s.txt"], "side");
+        git_command(repo_dir, ["checkout", "-q", "-"]);
+        git_command(repo_dir, ["merge", "-q", "--no-edit", "side"]);
+        let shas = git_command_output(repo_dir, ["rev-list", &format!("{base}..HEAD")])
+            .lines()
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        let range = format!("{base}..HEAD");
+
+        for commits in [
+            RewrittenCommits::Range(&range),
+            RewrittenCommits::Commits(&shas),
+        ] {
+            let [command] = touched_paths_probe_commands(commits).try_into().unwrap();
+            let paths = parse_touched_paths(&git_command_raw_output(repo_dir, &command))
+                .into_iter()
+                .map(str::to_string)
+                .collect::<BTreeSet<_>>();
+            let mut empty_format = command;
+            empty_format[1] = "--format=".to_string();
+            let empty_format_output = git_command_raw_output(repo_dir, &empty_format);
+            let expected = parse_nul_separated_paths(&empty_format_output)
+                .map(str::to_string)
+                .collect::<BTreeSet<_>>();
+            assert_eq!(
+                paths,
+                BTreeSet::from_iter(["b.txt", "dir/c d.txt", "s.txt"].map(str::to_string))
+            );
+            assert_eq!(paths, expected);
+        }
+    }
+
     /// The probes for ignored files a rewrite would overwrite: every path the rewritten commits
     /// touch, listed with `-z`, and only those paths handed to `ls-files`, literally and from the
     /// top, in commands short enough for Windows; all of them allowed by `run_command`.
     #[test]
     fn test_ignored_file_probes_only_ask_about_the_touched_paths() {
         let log = |revisions: &[&str]| {
-            ["log", "--format=", "--name-only", "--no-renames", "-z"]
+            ["log", "--format=%x00", "--name-only", "--no-renames", "-z"]
                 .iter()
                 .chain(revisions)
                 .map(|argument| argument.to_string())

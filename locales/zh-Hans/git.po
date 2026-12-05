@@ -101,6 +101,9 @@ msgstr "没有名称中包含“{value}”的标签。"
 msgid "Only one \"{prefix}:\" condition can be given."
 msgstr "只能指定一个“{prefix}:”条件。"
 
+msgid "Sign in to {host} with the account's token"
+msgstr "使用账户令牌登录 {host}"
+
 msgid "Squashed commits need a message."
 msgstr "压缩后的提交需要消息。"
 
@@ -332,6 +335,10 @@ msgstr "还原文件"
 msgctxt "git result"
 msgid "Revert"
 msgstr "还原提交（revert）"
+
+msgctxt "git result"
+msgid "Rewrite history"
+msgstr "改写历史记录"
 
 msgctxt "git result"
 msgid "Search by changed text"

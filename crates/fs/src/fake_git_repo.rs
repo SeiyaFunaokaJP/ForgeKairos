@@ -92,6 +92,8 @@ pub struct FakeGitRepositoryState {
     pub commit_data: HashMap<Oid, FakeCommitDataEntry>,
     pub stash_entries: GitStash,
     pub fetches: Arc<Mutex<Vec<FetchOptions>>>,
+    /// The arguments of every `git push`, as the real repository would give them.
+    pub pushes: Arc<Mutex<Vec<Vec<String>>>>,
     pub commit_template: Option<GitCommitTemplate>,
     /// Canned results for [`GitRepository::run_command`], keyed by the
     /// arguments joined with spaces (for example `"diff --binary"`). There is
@@ -140,6 +142,7 @@ impl FakeGitRepositoryState {
             commit_history: Vec::new(),
             stash_entries: Default::default(),
             fetches: Arc::default(),
+            pushes: Arc::default(),
             commit_template: None,
             // The git panel asks on every scan whether a cherry-pick / revert / rebase is
             // stopped part-way; in a fresh fake repository none is. Tests that want one override
@@ -1430,15 +1433,26 @@ impl GitRepository for FakeGitRepository {
 
     fn push(
         &self,
-        _branch: String,
-        _remote_branch: String,
-        _remote: String,
-        _options: Option<PushOptions>,
+        branch: String,
+        remote_branch: String,
+        remote: String,
+        options: Option<PushOptions>,
         _askpass: AskPassDelegate,
         _env: Arc<HashMap<String, String>>,
         _cx: AsyncApp,
     ) -> BoxFuture<'_, Result<git::repository::RemoteCommandOutput>> {
-        unimplemented!()
+        self.with_state_async(true, move |state| {
+            state.pushes.lock().push(git::repository::push_args(
+                &branch,
+                &remote_branch,
+                &remote,
+                options,
+            ));
+            Ok(git::repository::RemoteCommandOutput {
+                stdout: String::new(),
+                stderr: String::new(),
+            })
+        })
     }
 
     fn pull(
@@ -1482,8 +1496,9 @@ impl GitRepository for FakeGitRepository {
         })
     }
 
+    /// No branch has a push remote of its own here, so a push picks from every remote.
     fn get_push_remote(&self, _branch: String) -> BoxFuture<'_, Result<Option<Remote>>> {
-        unimplemented!()
+        async { Ok(None) }.boxed()
     }
 
     fn get_branch_remote(&self, _branch: String) -> BoxFuture<'_, Result<Option<Remote>>> {

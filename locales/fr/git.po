@@ -101,6 +101,9 @@ msgstr "Aucune étiquette ne contient \"{value}\" dans son nom."
 msgid "Only one \"{prefix}:\" condition can be given."
 msgstr "Une seule condition \"{prefix}:\" peut être indiquée."
 
+msgid "Sign in to {host} with the account's token"
+msgstr "Se connecter à {host} avec le jeton du compte"
+
 msgid "Squashed commits need a message."
 msgstr "Les validations combinées nécessitent un message."
 
@@ -332,6 +335,10 @@ msgstr "Restauration des fichiers"
 msgctxt "git result"
 msgid "Revert"
 msgstr "Inversion (revert)"
+
+msgctxt "git result"
+msgid "Rewrite history"
+msgstr "Réécrire l'historique"
 
 msgctxt "git result"
 msgid "Search by changed text"

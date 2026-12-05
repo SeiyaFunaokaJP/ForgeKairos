@@ -5,6 +5,7 @@ pub(crate) use git_ui_core::notifications::{open_output, show_error_toast};
 use language_model_selector::{LanguageModelSelector, language_model_picker, toggle_in_settings};
 
 use crate::branch_diff::BranchDiff;
+use crate::command_confirmation::{GitCommands, confirm_git_commands};
 use crate::commit_context_menu::{
     CommitContextMenuData, CommitContextMenuSource, commit_context_menu,
 };
@@ -320,12 +321,14 @@ impl StashMessageModal {
         cx.emit(DismissEvent);
     }
 
-    fn confirm(&mut self, _: &menu::Confirm, _window: &mut Window, cx: &mut Context<Self>) {
+    fn confirm(&mut self, _: &menu::Confirm, window: &mut Window, cx: &mut Context<Self>) {
         let message = self.editor.read(cx).text(cx).trim().to_owned();
         let message = (!message.is_empty()).then_some(message);
         let kind = self.kind;
         self.panel
-            .update(cx, |panel, cx| panel.perform_stash(kind, message, cx))
+            .update(cx, |panel, cx| {
+                panel.perform_stash(kind, message, window, cx)
+            })
             .ok();
         cx.emit(DismissEvent);
     }
@@ -1663,6 +1666,15 @@ impl SequencerStep {
             Self::Continue => i18n::tc!("git sequencer", "Continue"),
             Self::Skip => i18n::tc!("git sequencer", "Skip"),
             Self::Abort => i18n::tc!("git sequencer", "Abort"),
+        }
+    }
+
+    /// What `Repository::sequencer_continue` / `_skip` / `_abort` give git.
+    fn flag(self) -> &'static str {
+        match self {
+            Self::Continue => git::repository::SEQUENCER_CONTINUE,
+            Self::Skip => git::repository::SEQUENCER_SKIP,
+            Self::Abort => git::repository::SEQUENCER_ABORT,
         }
     }
 }
@@ -4597,13 +4609,18 @@ impl GitPanel {
         self.tracked_staged_count + self.new_staged_count + self.conflicted_staged_count
     }
 
-    pub fn stash_pop(&mut self, _: &StashPop, _window: &mut Window, cx: &mut Context<Self>) {
+    pub fn stash_pop(&mut self, _: &StashPop, window: &mut Window, cx: &mut Context<Self>) {
         let Some(active_repository) = self.active_repository.clone() else {
             return;
         };
 
+        let commands = GitCommands::one(git::repository::stash_entry_args("pop", None));
+        let confirmed = confirm_git_commands(&commands, window, cx);
         cx.spawn({
             async move |this, cx| {
+                if !confirmed.await {
+                    return Ok(());
+                }
                 let stash_task = active_repository
                     .update(cx, |repo, cx| repo.stash_pop(None, cx))
                     .await;
@@ -4620,13 +4637,18 @@ impl GitPanel {
         .detach();
     }
 
-    pub fn stash_apply(&mut self, _: &StashApply, _window: &mut Window, cx: &mut Context<Self>) {
+    pub fn stash_apply(&mut self, _: &StashApply, window: &mut Window, cx: &mut Context<Self>) {
         let Some(active_repository) = self.active_repository.clone() else {
             return;
         };
 
+        let commands = GitCommands::one(git::repository::stash_entry_args("apply", None));
+        let confirmed = confirm_git_commands(&commands, window, cx);
         cx.spawn({
             async move |this, cx| {
+                if !confirmed.await {
+                    return Ok(());
+                }
                 let stash_task = active_repository
                     .update(cx, |repo, cx| repo.stash_apply(None, cx))
                     .await;
@@ -4678,13 +4700,51 @@ impl GitPanel {
         });
     }
 
-    fn perform_stash(&mut self, kind: StashKind, message: Option<String>, cx: &mut Context<Self>) {
+    fn perform_stash(
+        &mut self,
+        kind: StashKind,
+        message: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(active_repository) = self.active_repository.clone() else {
             return;
         };
 
+        let repository = active_repository.read(cx);
+        let paths = match kind {
+            StashKind::All => repository
+                .cached_status()
+                .map(|entry| entry.repo_path)
+                .collect::<Vec<_>>(),
+            StashKind::Tracked => repository
+                .cached_status()
+                .filter(|entry| !entry.status.is_created())
+                .map(|entry| entry.repo_path)
+                .collect(),
+            StashKind::Staged => Vec::new(),
+        };
+        // `Repository::stash_tracked` runs nothing without a tracked change, so there is no
+        // command to ask about.
+        let confirmed = if kind == StashKind::Tracked && paths.is_empty() {
+            futures::future::Either::Left(futures::future::ready(true))
+        } else {
+            let mut args = git::repository::stash_push_args(
+                matches!(kind, StashKind::Staged),
+                message.as_deref(),
+            );
+            args.extend(paths.iter().map(|path| path.as_unix_str().to_string()));
+            futures::future::Either::Right(confirm_git_commands(
+                &GitCommands::one(args),
+                window,
+                cx,
+            ))
+        };
         cx.spawn({
             async move |this, cx| {
+                if !confirmed.await {
+                    return Ok(());
+                }
                 let stash_task = active_repository
                     .update(cx, |repo, cx| match kind {
                         StashKind::All => repo.stash_all(message, cx),
@@ -5017,12 +5077,8 @@ impl GitPanel {
             self.fill_co_authors(&mut message, cx);
         }
 
-        let task = if self.has_staged_changes() {
-            // Repository serializes all git operations, so we can just send a commit immediately
-            let commit_task = active_repository.update(cx, |repo, cx| {
-                repo.commit(message.into(), None, options, askpass, cx)
-            });
-            cx.background_spawn(async move { commit_task.await? })
+        let files_to_stage = if self.has_staged_changes() {
+            None
         } else {
             let changed_files = self
                 .change_entries
@@ -5035,17 +5091,33 @@ impl GitPanel {
                 error_spawn(i18n::t!("No changes to commit"), window, cx);
                 return;
             }
-
-            let stage_task =
-                active_repository.update(cx, |repo, cx| repo.stage_entries(changed_files, cx));
-            cx.spawn(async move |_, cx| {
-                stage_task.await?;
-                let commit_task = active_repository.update(cx, |repo, cx| {
-                    repo.commit(message.into(), None, options, askpass, cx)
-                });
-                commit_task.await?
-            })
+            (!changed_files.is_empty()).then_some(changed_files)
         };
+        let commit_args = git::repository::commit_args(&message, None, options);
+        let commands = match &files_to_stage {
+            Some(files) => GitCommands::one(git::repository::stage_paths_args(files)),
+            None => GitCommands::default(),
+        }
+        .then(commit_args);
+        let confirmed = confirm_git_commands(&commands, window, cx);
+
+        // Repository serializes all git operations, so the stage and the commit can be sent one
+        // after the other.
+        let task = cx.spawn(async move |_, cx| {
+            if !confirmed.await {
+                return Ok(false);
+            }
+            if let Some(files) = files_to_stage {
+                let stage_task =
+                    active_repository.update(cx, |repo, cx| repo.stage_entries(files, cx));
+                stage_task.await?;
+            }
+            let commit_task = active_repository.update(cx, |repo, cx| {
+                repo.commit(message.into(), None, options, askpass, cx)
+            });
+            commit_task.await??;
+            anyhow::Ok(true)
+        });
         let task = cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
             this.update_in(cx, |this, window, cx| {
@@ -5054,12 +5126,13 @@ impl GitPanel {
                 let result = match result {
                     Err(error) if git::repository::is_committed_without_signature(&error) => {
                         this.show_committed_without_signature_notice(cx);
-                        Ok(())
+                        Ok(true)
                     }
                     result => result,
                 };
                 match result {
-                    Ok(()) => {
+                    Ok(false) => {}
+                    Ok(true) => {
                         this.set_skip_hooks_enabled(false, cx);
                         if options.amend {
                             this.set_amend_pending(false, cx);
@@ -5085,7 +5158,8 @@ impl GitPanel {
         };
         telemetry::event!("Git Uncommitted");
 
-        let confirmation = self.check_for_pushed_commits(window, cx);
+        let commands = GitCommands::one(git::repository::reset_args("HEAD^", ResetMode::Soft));
+        let confirmation = self.check_for_pushed_commits(commands, window, cx);
         let prior_head = self.load_commit_details("HEAD".to_string(), cx);
 
         let task = cx.spawn_in(window, async move |this, cx| {
@@ -5123,8 +5197,10 @@ impl GitPanel {
         self.pending_commit = Some(task);
     }
 
+    /// Asks before `commands` run, with a warning when the commit was already pushed.
     fn check_for_pushed_commits(
         &mut self,
+        commands: GitCommands,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl Future<Output = anyhow::Result<bool>> + use<> {
@@ -5139,7 +5215,9 @@ impl GitPanel {
                 .await??;
 
             if pushed_to.is_empty() {
-                Ok(true)
+                let confirmed =
+                    cx.update(|window, cx| confirm_git_commands(&commands, window, cx))?;
+                Ok(confirmed.await)
             } else {
                 #[derive(strum::EnumIter, strum::VariantNames)]
                 #[strum(serialize_all = "title_case")]
@@ -5147,12 +5225,13 @@ impl GitPanel {
                     Uncommit,
                     Cancel,
                 }
-                let detail = i18n::t!(
+                let pushed_to = i18n::t!(
                     "This commit was already pushed to {}.",
                     pushed_to.into_iter().join(", ")
                 );
                 let result = cx
                     .update(|window, cx| {
+                        let detail = commands.appended_to(&pushed_to, cx);
                         prompt(i18n::t!("Are you sure?"), Some(&detail), window, cx)
                     })?
                     .await?;
@@ -5593,7 +5672,7 @@ impl GitPanel {
         let Some(repo) = self.active_repository.clone() else {
             return;
         };
-        if !self.start_remote_operation(RemoteOperationKind::Fetch, cx) {
+        if self.pending_remote_operation.is_some() {
             return;
         }
 
@@ -5609,13 +5688,24 @@ impl GitPanel {
 
         window
             .spawn(cx, async move |cx| {
-                let _clear_pending_remote_operation = cx.on_drop(&this, |this, cx| {
-                    this.clear_remote_operation(cx);
-                });
-
                 let Some(fetch_options) = fetch_options.await else {
                     return Ok(());
                 };
+                let commands = GitCommands::one(git::repository::fetch_args(&fetch_options));
+                let confirmed =
+                    cx.update(|window, cx| confirm_git_commands(&commands, window, cx))?;
+                if !confirmed.await {
+                    return Ok(());
+                }
+                let claimed = this.update(cx, |this, cx| {
+                    this.claim_remote_operation(RemoteOperationKind::Fetch, "fetch", cx)
+                })?;
+                if !claimed {
+                    return Ok(());
+                }
+                let _clear_pending_remote_operation = cx.on_drop(&this, |this, cx| {
+                    this.clear_remote_operation(cx);
+                });
                 let fetch = repo.update(cx, |repo, cx| {
                     repo.fetch(fetch_options.clone(), Some(askpass), cx)
                 });
@@ -5753,17 +5843,13 @@ impl GitPanel {
         let Some(branch) = repo.read(cx).branch.clone() else {
             return;
         };
-        if !self.start_remote_operation(RemoteOperationKind::Pull, cx) {
+        if self.pending_remote_operation.is_some() {
             return;
         }
 
         telemetry::event!("Git Pulled");
         let remote = self.get_remote(select_remote, false, window, cx);
         cx.spawn_in(window, async move |this, cx| {
-            let _clear_pending_remote_operation = cx.on_drop(&this, |this, cx| {
-                this.clear_remote_operation(cx);
-            });
-
             let remote = match remote.await {
                 Ok(Some(remote)) => remote,
                 Ok(None) => {
@@ -5777,11 +5863,29 @@ impl GitPanel {
                 }
             };
 
+            let branch_name = pull_branch_argument(&branch, &remote.name);
+            let commands = GitCommands::one(git::repository::pull_args(
+                branch_name.as_deref(),
+                &remote.name,
+                rebase,
+            ));
+            let confirmed = cx.update(|window, cx| confirm_git_commands(&commands, window, cx))?;
+            if !confirmed.await {
+                return Ok(());
+            }
+            let claimed = this.update(cx, |this, cx| {
+                this.claim_remote_operation(RemoteOperationKind::Pull, "pull", cx)
+            })?;
+            if !claimed {
+                return Ok(());
+            }
+            let _clear_pending_remote_operation = cx.on_drop(&this, |this, cx| {
+                this.clear_remote_operation(cx);
+            });
+
             let askpass = this.update_in(cx, |this, window, cx| {
                 this.askpass_delegate(format!("git pull {}", remote.name), window, cx)
             })?;
-
-            let branch_name = pull_branch_argument(&branch, &remote.name);
 
             let pull = repo.update(cx, |repo, cx| {
                 repo.pull(branch_name, remote.name.clone(), rebase, askpass, cx)
@@ -5804,47 +5908,29 @@ impl GitPanel {
         .detach_and_log_err(cx);
     }
 
-    /// Asks before a `--force` push, which unlike `--force-with-lease` overwrites whatever the
-    /// remote branch holds, including commits somebody else pushed.
+    /// A `--force` push, which unlike `--force-with-lease` overwrites whatever the remote branch
+    /// holds, including commits somebody else pushed. [`Self::push`] asks before it runs.
     pub(crate) fn force_push_without_lease(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(branch) = self
+        if self
             .active_repository
             .as_ref()
-            .and_then(|repository| repository.read(cx).branch.clone())
-        else {
+            .and_then(|repository| repository.read(cx).branch.as_ref())
+            .is_none()
+        {
             return;
-        };
-        let branch_name = branch.name().to_string();
-        let prompt = window.prompt(
-            PromptLevel::Warning,
-            i18n::t!("Force push without a lease?"),
-            Some(&i18n::t!(
-                "git push --force overwrites {branch_name} on the remote.\
-                 \nWithout a lease, commits others pushed since the last fetch are lost as well."
-            )),
-            &[i18n::t!("Force Push (Without Lease)"), i18n::t!("Cancel")],
-            cx,
-        );
-        cx.spawn_in(window, async move |this, cx| {
-            if prompt.await.ok() != Some(0) {
-                return;
-            }
-            this.update_in(cx, |this, window, cx| {
-                this.push(PushForce::WithoutLease, false, window, cx);
-            })
-            .ok();
-        })
-        .detach();
+        }
+        self.push(PushForce::WithoutLease, false, window, cx);
     }
 
-    /// The force push of the Git menu and the guide, which, unlike the one offered right after a
-    /// rewrite, may be picked without having seen what it overwrites.
+    /// The force push of the Git menu and the guide. [`Self::push`] asks before it runs, once the
+    /// remote it pushes to is known.
     pub(crate) fn confirm_force_push(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(branch) = self
+        if self
             .active_repository
             .as_ref()
-            .and_then(|repository| repository.read(cx).branch.clone())
-        else {
+            .and_then(|repository| repository.read(cx).branch.as_ref())
+            .is_none()
+        {
             self.show_error_toast(
                 "push",
                 anyhow::anyhow!(i18n::t!(
@@ -5853,28 +5939,48 @@ impl GitPanel {
                 cx,
             );
             return;
+        }
+        self.push(PushForce::WithLease, false, window, cx);
+    }
+
+    /// Asks before `commands`, a push of `branch_name`, run. A force push keeps the warning it
+    /// always had, with the commands added to it.
+    fn confirm_push(
+        force: PushForce,
+        branch_name: &str,
+        commands: &GitCommands,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> impl Future<Output = bool> + use<> {
+        let (title, detail, confirm_label) = match force {
+            PushForce::No => {
+                return futures::future::Either::Left(confirm_git_commands(commands, window, cx));
+            }
+            PushForce::WithLease => (
+                i18n::t!("Force push (with lease)?"),
+                i18n::t!(
+                    "This push overwrites {branch_name} on the remote.\
+                     \nIf others pushed commits since the last fetch, the push stops without overwriting them."
+                ),
+                i18n::t!("Force Push"),
+            ),
+            PushForce::WithoutLease => (
+                i18n::t!("Force push without a lease?"),
+                i18n::t!(
+                    "This push overwrites {branch_name} on the remote.\
+                     \nWithout a lease, commits others pushed since the last fetch are lost as well."
+                ),
+                i18n::t!("Force Push (Without Lease)"),
+            ),
         };
-        let branch_name = branch.name().to_string();
-        let prompt = window.prompt(
+        let answer = window.prompt(
             PromptLevel::Warning,
-            i18n::t!("Force push (with lease)?"),
-            Some(&i18n::t!(
-                "git push --force-with-lease overwrites {branch_name} on the remote.\
-                 \nIf others pushed commits since the last fetch, it stops without overwriting them."
-            )),
-            &[i18n::t!("Force Push"), i18n::t!("Cancel")],
+            title,
+            Some(&commands.appended_to(&detail, cx)),
+            &[confirm_label, i18n::t!("Cancel")],
             cx,
         );
-        cx.spawn_in(window, async move |this, cx| {
-            if prompt.await.ok() != Some(0) {
-                return;
-            }
-            this.update_in(cx, |this, window, cx| {
-                this.push(PushForce::WithLease, false, window, cx);
-            })
-            .ok();
-        })
-        .detach();
+        futures::future::Either::Right(async move { answer.await.ok() == Some(0) })
     }
 
     pub(crate) fn push(
@@ -5893,7 +5999,7 @@ impl GitPanel {
         let Some(branch) = repo.read(cx).branch.clone() else {
             return;
         };
-        if !self.start_remote_operation(RemoteOperationKind::Push, cx) {
+        if self.pending_remote_operation.is_some() {
             return;
         }
 
@@ -5914,10 +6020,6 @@ impl GitPanel {
         let remote = self.get_remote(select_remote, true, window, cx);
 
         cx.spawn_in(window, async move |this, cx| {
-            let _clear_pending_remote_operation = cx.on_drop(&this, |this, cx| {
-                this.clear_remote_operation(cx);
-            });
-
             let remote = match remote.await {
                 Ok(Some(remote)) => remote,
                 Ok(None) => {
@@ -5941,6 +6043,36 @@ impl GitPanel {
                 }
             };
 
+            let remote_branch: SharedString = branch
+                .upstream
+                .as_ref()
+                .filter(|u| matches!(u.tracking, UpstreamTracking::Tracked(_)))
+                .and_then(|u| u.branch_name())
+                .unwrap_or_else(|| branch.name())
+                .to_owned()
+                .into();
+            let commands = GitCommands::one(git::repository::push_args(
+                branch.name(),
+                &remote_branch,
+                &remote.name,
+                options,
+            ));
+            let confirmed = cx.update(|window, cx| {
+                Self::confirm_push(force, branch.name(), &commands, window, cx)
+            })?;
+            if !confirmed.await {
+                return Ok(());
+            }
+            let claimed = this.update(cx, |this, cx| {
+                this.claim_remote_operation(RemoteOperationKind::Push, "push", cx)
+            })?;
+            if !claimed {
+                return Ok(());
+            }
+            let _clear_pending_remote_operation = cx.on_drop(&this, |this, cx| {
+                this.clear_remote_operation(cx);
+            });
+
             let askpass_delegate = this.update_in(cx, |this, window, cx| {
                 this.askpass_delegate(format!("git push {}", remote.name), window, cx)
             })?;
@@ -5948,14 +6080,7 @@ impl GitPanel {
             let push = repo.update(cx, |repo, cx| {
                 repo.push(
                     branch.name().to_owned().into(),
-                    branch
-                        .upstream
-                        .as_ref()
-                        .filter(|u| matches!(u.tracking, UpstreamTracking::Tracked(_)))
-                        .and_then(|u| u.branch_name())
-                        .unwrap_or_else(|| branch.name())
-                        .to_owned()
-                        .into(),
+                    remote_branch,
                     remote.name.clone(),
                     options,
                     askpass_delegate,
@@ -6021,7 +6146,7 @@ impl GitPanel {
             );
             return;
         };
-        if !self.start_remote_operation(RemoteOperationKind::Push, cx) {
+        if self.pending_remote_operation.is_some() {
             self.show_error_toast(
                 "push",
                 anyhow::anyhow!(i18n::t!(
@@ -6058,10 +6183,6 @@ impl GitPanel {
         let workspace = self.workspace.clone();
 
         cx.spawn_in(window, async move |this, cx| {
-            let _clear_pending_remote_operation = cx.on_drop(&this, |this, cx| {
-                this.clear_remote_operation(cx);
-            });
-
             let remotes: Vec<SharedString> = match remotes.await {
                 Ok(Ok(remotes)) => remotes.into_iter().map(|remote| remote.name).collect(),
                 Ok(Err(error)) => {
@@ -6099,6 +6220,25 @@ impl GitPanel {
                 return Ok(());
             };
             let remote = Remote { name: remote };
+            let commands = GitCommands::one(git::repository::push_args(
+                &branch_name,
+                &remote_branch,
+                &remote.name,
+                options,
+            ));
+            let confirmed = cx.update(|window, cx| confirm_git_commands(&commands, window, cx))?;
+            if !confirmed.await {
+                return Ok(());
+            }
+            let claimed = this.update(cx, |this, cx| {
+                this.claim_remote_operation(RemoteOperationKind::Push, "push", cx)
+            })?;
+            if !claimed {
+                return Ok(());
+            }
+            let _clear_pending_remote_operation = cx.on_drop(&this, |this, cx| {
+                this.clear_remote_operation(cx);
+            });
 
             let askpass_delegate = this.update_in(cx, |this, window, cx| {
                 this.askpass_delegate(format!("git push {}", remote.name), window, cx)
@@ -6136,16 +6276,15 @@ impl GitPanel {
         };
         let workspace_handle = self.workspace.clone();
         let panel = cx.weak_entity();
-        let on_select: branch_picker::SelectBranchCallback =
-            Arc::new(move |branch, _window, cx| {
-                let branch_name: SharedString = branch.name().to_owned().into();
-                let panel = panel.clone();
-                cx.defer(move |cx| {
-                    panel
-                        .update(cx, |panel, cx| panel.merge_branch(branch_name, cx))
-                        .ok();
-                });
+        let on_select: branch_picker::SelectBranchCallback = Arc::new(move |branch, window, cx| {
+            let branch_name: SharedString = branch.name().to_owned().into();
+            let panel = panel.clone();
+            window.defer(cx, move |window, cx| {
+                panel
+                    .update(cx, |panel, cx| panel.merge_branch(branch_name, window, cx))
+                    .ok();
             });
+        });
 
         // `git::Merge` is registered on the workspace, so the workspace entity
         // is still leased by its own action dispatch while we run. Updating it
@@ -6170,15 +6309,25 @@ impl GitPanel {
         });
     }
 
-    pub(crate) fn merge_branch(&mut self, branch: SharedString, cx: &mut Context<Self>) {
+    pub(crate) fn merge_branch(
+        &mut self,
+        branch: SharedString,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(repository) = self.active_repository.clone() else {
             return;
         };
 
-        let merge = repository.update(cx, |repository, cx| {
-            repository.merge(branch.to_string(), cx)
-        });
+        let commands = GitCommands::one(git::repository::merge_args(&branch));
+        let confirmed = confirm_git_commands(&commands, window, cx);
         cx.spawn(async move |this, cx| {
+            if !confirmed.await {
+                return Ok(());
+            }
+            let merge = repository.update(cx, |repository, cx| {
+                repository.merge(branch.to_string(), cx)
+            });
             let output = merge.await?;
             this.update(cx, |this, cx| match output {
                 Ok(output) if output.succeeded() => {
@@ -6238,12 +6387,19 @@ impl GitPanel {
             .unwrap_or("origin")
             .to_owned();
 
+        let commands =
+            GitCommands::one(git::repository::fetch_args(&FetchOptions::Remote(Remote {
+                name: remote_name.clone().into(),
+            })))
+            .then(git::repository::reset_args(&target_ref, ResetMode::Hard));
         let prompt = window.prompt(
             PromptLevel::Warning,
             i18n::t!("Reset the local branch to the remote?"),
-            Some(&i18n::t!(
-                "Fetches {remote_name}, then runs git reset --hard {target_ref}.\
-                 \nEvery uncommitted change and every commit the remote does not have is lost."
+            Some(&commands.appended_to(
+                &i18n::t!(
+                    "Every uncommitted change and every commit the remote does not have is lost."
+                ),
+                cx,
             )),
             &[i18n::t!("Reset to Remote"), i18n::t!("Cancel")],
             cx,
@@ -7013,6 +7169,27 @@ impl GitPanel {
         self.pending_remote_operation = Some(kind);
         cx.notify();
         true
+    }
+
+    /// Claims the remote-operation slot once the user has confirmed: another operation may have
+    /// started while the confirmation was open, and two must never run at once.
+    fn claim_remote_operation(
+        &mut self,
+        kind: RemoteOperationKind,
+        action: &'static str,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.start_remote_operation(kind, cx) {
+            return true;
+        }
+        self.show_error_toast(
+            action,
+            anyhow::anyhow!(i18n::t!(
+                "Another remote operation is running. Try again once it has finished."
+            )),
+            cx,
+        );
+        false
     }
 
     fn clear_remote_operation(&mut self, cx: &mut Context<Self>) {
@@ -10265,32 +10442,65 @@ impl GitPanel {
             .sequencer_state
             .as_ref()
             .is_some_and(|state| !state.certain);
-        if step == SequencerStep::Abort && is_uncertain {
+        let mut commands =
+            GitCommands::one(git::repository::sequencer_step_args(kind, step.flag()));
+        if let Some((scratch_branch, origin_branch)) = self.scratch_branch_to_leave(step, cx)
+            && let Some(cleanup) =
+                git::repository::rewrite_cleanup_commands(&origin_branch, &scratch_branch).log_err()
+        {
+            for args in cleanup {
+                commands = commands.then(args);
+            }
+        }
+        let confirmed = if step == SequencerStep::Abort && is_uncertain {
             let prompt = window.prompt(
                 PromptLevel::Warning,
                 &i18n::t!("Abort the {}?", kind.label()),
-                Some(&i18n::t!(
-                    "{}\nRuns git {} --abort. If no rebase is running, git refuses; \
+                Some(&commands.appended_to(
+                    &i18n::t!(
+                        "{}\nIf no rebase is running, git refuses; \
                      if one is, whatever was partly resolved is lost.",
-                    git::repository::uncertain_rebase_message(),
-                    kind.subcommand()
+                        git::repository::uncertain_rebase_message()
+                    ),
+                    cx,
                 )),
                 &Self::uncertain_abort_prompt_answers(),
                 cx,
             );
-            cx.spawn_in(window, async move |this, cx| {
-                if prompt.await.ok() != Some(0) {
-                    return;
-                }
-                this.update_in(cx, |this, window, cx| {
-                    this.dispatch_sequencer_step(kind, step, window, cx);
-                })
-                .ok();
+            futures::future::Either::Left(async move { prompt.await.ok() == Some(0) })
+        } else {
+            futures::future::Either::Right(confirm_git_commands(&commands, window, cx))
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            if !confirmed.await {
+                return;
+            }
+            this.update_in(cx, |this, window, cx| {
+                this.dispatch_sequencer_step(kind, step, window, cx);
             })
-            .detach();
-            return;
-        }
-        self.dispatch_sequencer_step(kind, step, window, cx);
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The scratch branch of a rewrite that aborting `step` leaves, with the branch it goes back
+    /// to. Aborting only undoes the stopped pick; on a rewrite's scratch branch that still leaves
+    /// the user on a branch they never asked for, so the way back goes with it.
+    fn scratch_branch_to_leave(&self, step: SequencerStep, cx: &App) -> Option<(String, String)> {
+        let checked_out_branch = self
+            .active_repository
+            .as_ref()?
+            .read(cx)
+            .branch
+            .as_ref()
+            .map(|branch| branch.name().to_string());
+        (step == SequencerStep::Abort)
+            .then(|| self.rewrite_scratch_origin.clone())
+            .flatten()
+            // The banner's state is as old as the last status scan, and `branch -D` is final, so
+            // the branch that is actually checked out has the last word.
+            .filter(|origin| checked_out_branch.as_deref() == Some(origin.scratch_branch.as_str()))
+            .and_then(|origin| Some((origin.scratch_branch, origin.origin_branch?)))
     }
 
     fn dispatch_sequencer_step(
@@ -10314,18 +10524,7 @@ impl GitPanel {
             SequencerStep::Skip => i18n::t!("Skipped a commit of the {}.", kind.label()),
             SequencerStep::Abort => i18n::t!("Aborted the {}.", kind.label()),
         };
-        // Aborting only undoes the stopped pick; on a rewrite's scratch branch that still leaves
-        // the user on a branch they never asked for, so the way back goes with it.
-        let (checked_out_branch, work_directory_abs_path) = {
-            let repository = repository.read(cx);
-            (
-                repository
-                    .branch
-                    .as_ref()
-                    .map(|branch| branch.name().to_string()),
-                repository.work_directory_abs_path.clone(),
-            )
-        };
+        let work_directory_abs_path = repository.read(cx).work_directory_abs_path.clone();
         let remote_machine = self
             .project
             .read(cx)
@@ -10335,13 +10534,7 @@ impl GitPanel {
             &work_directory_abs_path,
             remote_machine.as_deref(),
         );
-        let leave_scratch_branch = (step == SequencerStep::Abort)
-            .then(|| self.rewrite_scratch_origin.clone())
-            .flatten()
-            // The banner's state is as old as the last status scan, and `branch -D` is final, so
-            // the branch that is actually checked out has the last word.
-            .filter(|origin| checked_out_branch.as_deref() == Some(origin.scratch_branch.as_str()))
-            .and_then(|origin| Some((origin.scratch_branch, origin.origin_branch?)));
+        let leave_scratch_branch = self.scratch_branch_to_leave(step, cx);
         cx.spawn(async move |this, cx| {
             let output = receiver.await;
             let aborted = matches!(&output, Ok(Ok(output)) if output.succeeded());
@@ -13120,6 +13313,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::command_confirmation::{accept_git_commands, reject_git_commands};
 
     #[test]
     fn test_pull_names_the_branch_only_for_a_remote_it_does_not_track() {
@@ -13501,7 +13695,7 @@ mod tests {
     /// (sorted), in the order they run.
     fn rewrite_touch_commands(revisions: &str, paths: &[&str]) -> Vec<String> {
         let mut commands = vec![format!(
-            "log --format= --name-only --no-renames -z {revisions}"
+            "log --format=%x00 --name-only --no-renames -z {revisions}"
         )];
         if !paths.is_empty() {
             let pathspecs = paths
@@ -14051,10 +14245,13 @@ mod tests {
             panel.run_sequencer_step(SequencerKind::Rebase, SequencerStep::Abort, window, cx);
         });
         cx.run_until_parked();
-        assert!(
-            !cx.has_pending_prompt(),
-            "a rebase git itself reports is aborted without asking twice"
+        assert_eq!(
+            accept_git_commands(&cx),
+            "git rebase --abort",
+            "a rebase git itself reports only shows the command"
         );
+        cx.run_until_parked();
+        assert!(!cx.has_pending_prompt(), "nothing more is asked");
     }
 
     /// The wording is all that separates a guess from a fact on screen, so both halves of the
@@ -14165,7 +14362,7 @@ mod tests {
                 !command.starts_with("rev-parse --verify --quiet refs/heads/")
                     && !command.starts_with("rev-parse --verify --quiet origin/main")
                     && command != "diff --quiet HEAD"
-                    && !command.starts_with("log --format= --name-only")
+                    && !command.starts_with("log --format=%x00 --name-only")
                     && !command.starts_with("ls-files ")
             })
             .collect()
@@ -15091,6 +15288,11 @@ mod tests {
             sha: OLD_SHA.to_string(),
         });
         cx.run_until_parked();
+        assert_eq!(
+            accept_git_commands(&cx),
+            format!("git cherry-pick {OLD_SHA}")
+        );
+        cx.run_until_parked();
 
         assert_eq!(
             fake_git_command_log(&fs)
@@ -15126,6 +15328,8 @@ mod tests {
         panel.update_in(&mut cx, |panel, window, cx| {
             panel.run_sequencer_step(SequencerKind::CherryPick, SequencerStep::Abort, window, cx);
         });
+        cx.run_until_parked();
+        assert_eq!(accept_git_commands(&cx), "git cherry-pick --abort");
         cx.run_until_parked();
         assert_eq!(
             panel.read_with(&cx, |panel, _| panel.sequencer_state.clone()),
@@ -15185,6 +15389,12 @@ mod tests {
             panel.run_sequencer_step(SequencerKind::CherryPick, SequencerStep::Abort, window, cx);
         });
         cx.run_until_parked();
+        assert_eq!(
+            accept_git_commands(&cx),
+            format!("git cherry-pick --abort\ngit switch main\ngit branch -D {scratch}"),
+            "the confirmation names the way back as well"
+        );
+        cx.run_until_parked();
 
         assert_eq!(
             fake_git_command_log(&fs)
@@ -15239,6 +15449,8 @@ mod tests {
             panel.run_sequencer_step(SequencerKind::CherryPick, SequencerStep::Abort, window, cx);
         });
         cx.run_until_parked();
+        assert_eq!(accept_git_commands(&cx), "git cherry-pick --abort");
+        cx.run_until_parked();
 
         assert_eq!(
             fake_git_command_log(&fs)
@@ -15278,6 +15490,11 @@ mod tests {
         cx.dispatch_action(git::CherryPickCommit { sha: String::new() });
         cx.run_until_parked();
         assert_eq!(
+            accept_git_commands(&cx),
+            format!("git cherry-pick {HEAD_SHA}")
+        );
+        cx.run_until_parked();
+        assert_eq!(
             fake_git_command_log(&fs)
                 .into_iter()
                 .map(|(args, _)| args.join(" "))
@@ -15293,6 +15510,124 @@ mod tests {
                 .is_some()),
             "the tag modal has to open rather than the action falling over"
         );
+    }
+
+    /// "Create Only" creates the branch with `git branch` and leaves HEAD on the branch it was
+    /// on; the question names the commands of both buttons.
+    #[gpui::test]
+    async fn test_create_only_does_not_switch_branches(cx: &mut TestAppContext) {
+        init_test(cx);
+        let (fs, _project, workspace, _panel, mut cx) = setup_docked_git_panel(cx).await;
+        let dot_git = Path::new(path!("/project/.git"));
+        fs.set_branch_name(dot_git, Some("main"));
+        cx.run_until_parked();
+
+        cx.dispatch_action(git::CreateBranchFrom {
+            sha: OLD_SHA.to_string(),
+        });
+        cx.run_until_parked();
+        let modal = workspace
+            .read_with(&cx, |workspace, cx| {
+                workspace.active_modal::<crate::commit_context_menu::CommitTextModal>(cx)
+            })
+            .expect("the branch name modal has to be open");
+        modal.update_in(&mut cx, |modal, window, cx| {
+            modal.set_name("feature", window, cx);
+        });
+        cx.dispatch_action(menu::Confirm);
+        cx.run_until_parked();
+
+        let (title, detail) = cx.pending_prompt().expect("creating a branch asks first");
+        assert_eq!(title, "Create branch \"feature\"?");
+        assert_eq!(
+            detail,
+            format!(
+                "Base commit: 1111111\n\n\
+                 Create and Switch runs:\n\
+                 git switch -c feature {OLD_SHA}\n\n\
+                 Create Only runs:\n\
+                 git branch feature {OLD_SHA}"
+            )
+        );
+        set_fake_git_command_result(&fs, &format!("branch feature {OLD_SHA}"), "", "", 0);
+        cx.simulate_prompt_answer("Create Only");
+        cx.run_until_parked();
+
+        assert_eq!(
+            fake_git_command_log(&fs)
+                .into_iter()
+                .map(|(args, _)| args)
+                .collect::<Vec<_>>(),
+            [vec![
+                "branch".to_string(),
+                "feature".to_string(),
+                OLD_SHA.to_string(),
+            ]]
+        );
+        let current_branch = fs
+            .with_git_state(dot_git, false, |state| state.current_branch_name.clone())
+            .expect("fake repository should exist");
+        assert_eq!(current_branch.as_deref(), Some("main"));
+    }
+
+    /// "Create and Switch" runs only the `git switch -c` its question lists, which switches by
+    /// itself; no `git checkout` of the new branch follows it.
+    #[gpui::test]
+    async fn test_create_and_switch_runs_only_what_it_lists(cx: &mut TestAppContext) {
+        init_test(cx);
+        let (fs, _project, workspace, _panel, mut cx) = setup_docked_git_panel(cx).await;
+        let dot_git = Path::new(path!("/project/.git"));
+        fs.set_branch_name(dot_git, Some("main"));
+        cx.run_until_parked();
+
+        cx.dispatch_action(git::CreateBranchFrom {
+            sha: OLD_SHA.to_string(),
+        });
+        cx.run_until_parked();
+        let modal = workspace
+            .read_with(&cx, |workspace, cx| {
+                workspace.active_modal::<crate::commit_context_menu::CommitTextModal>(cx)
+            })
+            .expect("the branch name modal has to be open");
+        modal.update_in(&mut cx, |modal, window, cx| {
+            modal.set_name("feature", window, cx);
+        });
+        cx.dispatch_action(menu::Confirm);
+        cx.run_until_parked();
+        cx.simulate_prompt_answer("Create and Switch");
+        cx.run_until_parked();
+
+        let (branches, current_branch) = fs
+            .with_git_state(dot_git, false, |state| {
+                (state.branches.clone(), state.current_branch_name.clone())
+            })
+            .expect("fake repository should exist");
+        assert!(branches.contains("feature"), "{branches:?}");
+        // The fake's `create_branch` does not switch as `git switch -c` does, so only a second
+        // command switching to the branch would move HEAD here.
+        assert_eq!(current_branch.as_deref(), Some("main"));
+        assert!(fake_git_command_log(&fs).is_empty());
+    }
+
+    /// The warning of a hard reset leaves naming the command to the command line under it.
+    #[gpui::test]
+    async fn test_hard_reset_names_its_command_once(cx: &mut TestAppContext) {
+        init_test(cx);
+        let (_fs, _project, _workspace, _panel, mut cx) = setup_docked_git_panel(cx).await;
+        cx.run_until_parked();
+
+        cx.dispatch_action(git::ResetToCommit {
+            sha: OLD_SHA.to_string(),
+            mode: git::ResetToCommitMode::Hard,
+        });
+        cx.run_until_parked();
+        let (title, detail) = cx.pending_prompt().expect("a hard reset asks first");
+        assert_eq!(title, "Reset to 1111111?");
+        assert_eq!(
+            detail,
+            format!("Every uncommitted change is lost.\n\ngit reset --hard {OLD_SHA}")
+        );
+        cx.simulate_prompt_answer("Cancel");
     }
 
     /// git reads a ref name that starts with `-` as an option, so the modal refuses it and stays
@@ -15343,6 +15678,11 @@ mod tests {
         cx.dispatch_action(menu::SecondaryConfirm);
         cx.run_until_parked();
         assert_eq!(
+            accept_git_commands(&cx),
+            format!("git tag v1.0.0 {OLD_SHA}")
+        );
+        cx.run_until_parked();
+        assert_eq!(
             fake_git_command_log(&fs)
                 .into_iter()
                 .map(|(args, _)| args.join(" "))
@@ -15391,8 +15731,8 @@ mod tests {
             ),
             ("diff HEAD --name-only".to_string(), "file", 0),
             (
-                format!("log --format= --name-only --no-renames -z {PARENT}..HEAD"),
-                "file\0",
+                format!("log --format=%x00 --name-only --no-renames -z {PARENT}..HEAD"),
+                "\0\0\nfile\0",
                 0,
             ),
             (
@@ -15507,6 +15847,13 @@ mod tests {
         assert!(written_before(&fs).is_empty(), "Esc must not have run it");
 
         cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert_eq!(
+            accept_git_commands(&cx),
+            format!(
+                "git commit --fixup={OLD_SHA} -a\ngit rebase -i --autosquash --autostash --keep-empty 2222222222222222222222222222222222222222"
+            )
+        );
         cx.run_until_parked();
         assert!(
             fixup_modal(&mut cx).is_none(),
@@ -15744,6 +16091,11 @@ mod tests {
             assert!(panel.commit(&focus_handle, window, cx));
         });
         cx.run_until_parked();
+        assert_eq!(
+            accept_git_commands(&cx),
+            "git update-index --add --remove -- file\ngit commit --quiet -m 'Test commit' --cleanup=strip --no-verify"
+        );
+        cx.run_until_parked();
 
         panel.read_with(&cx, |panel, _| {
             assert!(!panel.skip_hooks_enabled());
@@ -15791,6 +16143,8 @@ mod tests {
             focus_handle.focus(window, cx);
             assert!(panel.commit(&focus_handle, window, cx));
         });
+        cx.run_until_parked();
+        accept_git_commands(&cx);
         cx.run_until_parked();
 
         panel.read_with(&cx, |panel, _| {
@@ -18980,6 +19334,8 @@ mod tests {
         // editor's contents are set to the original message and haven't been
         // cleared.
         cx.run_until_parked();
+        assert!(accept_git_commands(cx).contains(" --amend"));
+        cx.run_until_parked();
 
         panel.update_in(cx, |panel, _window, cx| {
             // After amending, the commit editor's message should be restored to
@@ -21811,27 +22167,247 @@ mod tests {
         });
     }
 
-    /// The Git menu's and the guide's force push asks first; cancelling pushes nothing.
-    #[gpui::test]
-    async fn test_confirmed_force_push_asks_first(cx: &mut TestAppContext) {
-        let (fs, panel, mut cx) = amend_panel_with_fs(true, cx).await;
-        fs.set_branch_name(Path::new(path!("/root/project/.git")), Some("main"));
+    /// A panel whose repository is on `main` and has the one remote `origin`, with what it has
+    /// pushed so far.
+    async fn push_panel(
+        cx: &mut TestAppContext,
+    ) -> (
+        Arc<FakeFs>,
+        Entity<GitPanel>,
+        VisualTestContext,
+        impl Fn(&FakeFs) -> Vec<Vec<String>>,
+    ) {
+        let (fs, panel, cx) = amend_panel_with_fs(false, cx).await;
+        let dot_git = Path::new(path!("/root/project/.git"));
+        fs.set_branch_name(dot_git, Some("main"));
+        fs.with_git_state(dot_git, true, |state| {
+            state.remotes.insert(
+                "origin".to_string(),
+                "git@example.com:project.git".to_string(),
+            );
+        })
+        .expect("fake repository should exist");
         cx.executor().advance_clock(2 * UPDATE_DEBOUNCE);
         cx.run_until_parked();
+        let pushes = |fs: &FakeFs| {
+            fs.with_git_state(Path::new(path!("/root/project/.git")), false, |state| {
+                state.pushes.lock().clone()
+            })
+            .expect("fake repository should exist")
+        };
+        (fs, panel, cx, pushes)
+    }
+
+    /// The Git menu's and the guide's force push keeps its own warning, which now ends with the
+    /// command; cancelling pushes nothing.
+    #[gpui::test]
+    async fn test_confirmed_force_push_asks_first(cx: &mut TestAppContext) {
+        let (fs, panel, mut cx, pushes) = push_panel(cx).await;
         cx.dispatch_action(git::ConfirmForcePush);
         cx.run_until_parked();
-        assert!(cx.has_pending_prompt());
-        panel.read_with(&cx, |panel, _| {
-            assert!(
-                panel.pending_remote_operation.is_none(),
-                "nothing is pushed before the answer"
-            );
-        });
+        let (title, detail) = cx.pending_prompt().expect("the force push asks first");
+        assert_eq!(title, "Force push (with lease)?");
+        assert_eq!(
+            detail,
+            "This push overwrites main on the remote.\n\
+             If others pushed commits since the last fetch, the push stops without overwriting them.\n\n\
+             git push --force-with-lease origin main:main",
+            "the command is named once, in the command line"
+        );
+        assert!(
+            pushes(&fs).is_empty(),
+            "nothing is pushed before the answer"
+        );
         cx.simulate_prompt_answer("Cancel");
         cx.run_until_parked();
         assert!(!cx.has_pending_prompt());
+        assert!(pushes(&fs).is_empty());
         panel.read_with(&cx, |panel, _| {
             assert!(panel.pending_remote_operation.is_none());
+        });
+
+        cx.dispatch_action(git::ConfirmForcePush);
+        cx.run_until_parked();
+        cx.simulate_prompt_answer("Force Push");
+        cx.run_until_parked();
+        assert!(!cx.has_pending_prompt(), "only one question was asked");
+        assert_eq!(
+            pushes(&fs),
+            [vec![
+                "push".to_string(),
+                "--force-with-lease".to_string(),
+                "origin".to_string(),
+                "main:main".to_string(),
+            ]]
+        );
+    }
+
+    /// A push had no question of its own: it now shows the command first, and only "Run" pushes.
+    #[gpui::test]
+    async fn test_push_shows_its_command_before_running(cx: &mut TestAppContext) {
+        let (fs, panel, mut cx, pushes) = push_panel(cx).await;
+        cx.dispatch_action(git::Push);
+        cx.run_until_parked();
+        assert_eq!(
+            reject_git_commands(&cx),
+            "git push --set-upstream origin main:main"
+        );
+        cx.run_until_parked();
+        assert!(!cx.has_pending_prompt());
+        assert!(pushes(&fs).is_empty());
+        panel.read_with(&cx, |panel, _| {
+            assert!(panel.pending_remote_operation.is_none());
+        });
+
+        cx.dispatch_action(git::Push);
+        cx.run_until_parked();
+        assert_eq!(
+            accept_git_commands(&cx),
+            "git push --set-upstream origin main:main"
+        );
+        cx.run_until_parked();
+        assert!(!cx.has_pending_prompt());
+        assert_eq!(
+            pushes(&fs),
+            [vec![
+                "push".to_string(),
+                "--set-upstream".to_string(),
+                "origin".to_string(),
+                "main:main".to_string(),
+            ]]
+        );
+    }
+
+    /// Committing shows the commands first; Cancel leaves the repository, the message and the
+    /// panel's state as they were.
+    #[gpui::test]
+    async fn test_commit_shows_its_commands_before_running(cx: &mut TestAppContext) {
+        init_test(cx);
+        let (fs, _, _, panel, mut cx) = setup_git_panel_with_changes(
+            cx,
+            json!({
+                ".git": {},
+                "file": "modified\n",
+            }),
+            &[("file", StatusCode::Modified)],
+        )
+        .await;
+        let message = "Fix the parser\n\nThe body is not shown.";
+        let commit = |cx: &mut VisualTestContext| {
+            panel.update_in(cx, |panel, window, cx| {
+                panel
+                    .commit_message_buffer(cx)
+                    .update(cx, |buffer, cx| buffer.set_text(message, cx));
+                let focus_handle = panel.commit_editor.focus_handle(cx);
+                focus_handle.focus(window, cx);
+                assert!(panel.commit(&focus_handle, window, cx));
+            });
+            cx.run_until_parked();
+        };
+        let commit_count = |fs: &FakeFs| {
+            fs.with_git_state(path!("/project/.git").as_ref(), false, |state| {
+                state.commit_history.len()
+            })
+            .expect("fake repository should exist")
+        };
+        let staged = |fs: &FakeFs| {
+            fs.with_git_state(path!("/project/.git").as_ref(), false, |state| {
+                state.index_contents.iter().any(|(path, contents)| {
+                    path.as_unix_str() == "file" && contents == b"modified\n"
+                })
+            })
+            .expect("fake repository should exist")
+        };
+        let expected = "git update-index --add --remove -- file\n\
+                        git commit --quiet -m 'Fix the parser …' --cleanup=strip";
+
+        commit(&mut cx);
+        assert!(!staged(&fs), "nothing is staged before the answer");
+        assert_eq!(reject_git_commands(&cx), expected);
+        cx.run_until_parked();
+        assert!(!cx.has_pending_prompt());
+        assert_eq!(commit_count(&fs), 0);
+        assert!(!staged(&fs), "Cancel stages nothing");
+        panel.read_with(&cx, |panel, cx| {
+            assert!(panel.pending_commit.is_none());
+            assert_eq!(panel.commit_message_buffer(cx).read(cx).text(), message);
+        });
+
+        commit(&mut cx);
+        assert_eq!(accept_git_commands(&cx), expected);
+        cx.run_until_parked();
+        assert_eq!(commit_count(&fs), 1);
+        assert!(staged(&fs), "Run stages the file, then commits");
+        panel.read_with(&cx, |panel, cx| {
+            assert!(panel.pending_commit.is_none());
+            assert_eq!(panel.commit_message_buffer(cx).read(cx).text(), "");
+        });
+    }
+
+    /// An amend with nothing to stage shows only the commit: no line for a stage that would not
+    /// run.
+    #[gpui::test]
+    async fn test_amend_with_nothing_to_stage_shows_only_the_commit(cx: &mut TestAppContext) {
+        init_test(cx);
+        let (_fs, _, _, panel, mut cx) =
+            setup_git_panel_with_changes(cx, json!({ ".git": {}, "file": "same\n" }), &[]).await;
+        panel.update_in(&mut cx, |panel, window, cx| {
+            panel
+                .commit_message_buffer(cx)
+                .update(cx, |buffer, cx| buffer.set_text("Amended", cx));
+            panel.commit_changes(
+                CommitOptions {
+                    amend: true,
+                    ..Default::default()
+                },
+                window,
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        assert_eq!(
+            reject_git_commands(&cx),
+            "git commit --quiet -m Amended --cleanup=strip --amend"
+        );
+    }
+
+    /// The remote-operation slot is claimed only once the user has said "Run": it is free while
+    /// the confirmation is open and after Cancel, and an operation that started meanwhile keeps
+    /// the push from running.
+    #[gpui::test]
+    async fn test_push_claims_the_remote_slot_only_after_run(cx: &mut TestAppContext) {
+        let (fs, panel, mut cx, pushes) = push_panel(cx).await;
+        cx.dispatch_action(git::Push);
+        cx.run_until_parked();
+        assert!(cx.has_pending_prompt());
+        panel.read_with(&cx, |panel, _| {
+            assert!(panel.pending_remote_operation.is_none());
+        });
+        reject_git_commands(&cx);
+        cx.run_until_parked();
+        panel.read_with(&cx, |panel, _| {
+            assert!(panel.pending_remote_operation.is_none());
+        });
+
+        cx.dispatch_action(git::Push);
+        cx.run_until_parked();
+        panel.update(&mut cx, |panel, cx| {
+            assert!(panel.start_remote_operation(RemoteOperationKind::Fetch, cx));
+        });
+        accept_git_commands(&cx);
+        cx.run_until_parked();
+        assert!(
+            pushes(&fs).is_empty(),
+            "two remote operations never run at once"
+        );
+        panel.read_with(&cx, |panel, _| {
+            assert!(
+                matches!(
+                    panel.pending_remote_operation,
+                    Some(RemoteOperationKind::Fetch)
+                ),
+                "the other operation keeps its slot"
+            );
         });
     }
 

@@ -37,6 +37,7 @@ use crate::{
 
 pub mod branch_diff;
 pub mod branch_picker;
+mod command_confirmation;
 mod commit_context_menu;
 mod commit_modal;
 pub mod commit_tooltip;
@@ -579,7 +580,15 @@ impl RenameBranchModal {
 
         let repo = self.repo.clone();
         let current_branch = self.current_branch.to_string();
+        let commands = command_confirmation::GitCommands::one(git::repository::rename_branch_args(
+            &current_branch,
+            &new_name,
+        ));
+        let confirmed = command_confirmation::confirm_git_commands(&commands, window, cx);
         cx.spawn(async move |_, cx| {
+            if !confirmed.await {
+                return Ok(());
+            }
             match repo
                 .update(cx, |repo, _| {
                     repo.rename_branch(current_branch, new_name.clone())
@@ -705,7 +714,15 @@ impl CreateTagModal {
         let workspace = self.workspace.clone();
         let target = self.tag_target_commit_label();
         let success_message = i18n::t!("Created tag \"{tag_name}\" at {target}");
+        let commands = command_confirmation::GitCommands::one(git::repository::create_ref_args(
+            &format!("refs/tags/{tag_name}"),
+            &commit,
+        ));
+        let confirmed = command_confirmation::confirm_git_commands(&commands, window, cx);
         cx.spawn(async move |_, cx| {
+            if !confirmed.await {
+                return Ok(());
+            }
             repo.update(cx, |repo, _| repo.create_tag(tag_name, commit))
                 .await??;
 
@@ -1932,6 +1949,11 @@ mod view_commit_tests {
             });
             modal.confirm(&Confirm, window, cx);
         });
+        cx.run_until_parked();
+        assert_eq!(
+            crate::command_confirmation::accept_git_commands(cx),
+            format!("git update-ref refs/tags/v1.0.0 {commit} ''")
+        );
         cx.run_until_parked();
 
         let tagged_commit = fs

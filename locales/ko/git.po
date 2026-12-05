@@ -101,6 +101,9 @@ msgstr "이름에 \"{value}\"이(가) 포함된 태그가 없습니다."
 msgid "Only one \"{prefix}:\" condition can be given."
 msgstr "\"{prefix}:\" 조건은 하나만 지정할 수 있습니다."
 
+msgid "Sign in to {host} with the account's token"
+msgstr "계정의 토큰으로 {host}에 로그인"
+
 msgid "Squashed commits need a message."
 msgstr "스쿼시한 커밋에는 메시지가 필요합니다."
 
@@ -332,6 +335,10 @@ msgstr "파일 복원"
 msgctxt "git result"
 msgid "Revert"
 msgstr "되돌리기"
+
+msgctxt "git result"
+msgid "Rewrite history"
+msgstr "기록 다시 쓰기"
 
 msgctxt "git result"
 msgid "Search by changed text"

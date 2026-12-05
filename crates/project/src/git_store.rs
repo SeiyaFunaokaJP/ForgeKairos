@@ -11064,7 +11064,7 @@ impl Repository {
         committish: String,
         cx: &mut Context<Self>,
     ) -> oneshot::Receiver<Result<GitCommandOutput>> {
-        let receiver = self.run_git_command(vec!["merge".into(), committish], None);
+        let receiver = self.run_git_command(git::repository::merge_args(&committish), None);
         self.schedule_scan_after_worktree_change(cx);
         receiver
     }
@@ -11076,8 +11076,10 @@ impl Repository {
         committish: String,
         cx: &mut Context<Self>,
     ) -> oneshot::Receiver<Result<GitCommandOutput>> {
-        let receiver =
-            self.run_git_command(vec!["reset".into(), "--hard".into(), committish], None);
+        let receiver = self.run_git_command(
+            git::repository::reset_args(&committish, ResetMode::Hard),
+            None,
+        );
         self.schedule_scan_after_worktree_change(cx);
         receiver
     }
@@ -11116,12 +11118,10 @@ impl Repository {
         no_commit: bool,
         cx: &mut Context<Self>,
     ) -> oneshot::Receiver<Result<GitCommandOutput>> {
-        let mut args = vec!["cherry-pick".to_string()];
-        if no_commit {
-            args.push("-n".into());
-        }
-        args.extend(shas_oldest_first);
-        let receiver = self.run_git_command(args, None);
+        let receiver = self.run_git_command(
+            git::repository::cherry_pick_args(&shas_oldest_first, no_commit),
+            None,
+        );
         self.schedule_scan_after_worktree_change(cx);
         receiver
     }
@@ -11134,12 +11134,10 @@ impl Repository {
         no_commit: bool,
         cx: &mut Context<Self>,
     ) -> oneshot::Receiver<Result<GitCommandOutput>> {
-        let mut args = vec!["revert".to_string()];
-        if no_commit {
-            args.push("-n".into());
-        }
-        args.extend(shas_newest_first);
-        let receiver = self.run_git_command(args, None);
+        let receiver = self.run_git_command(
+            git::repository::revert_args(&shas_newest_first, no_commit),
+            None,
+        );
         self.schedule_scan_after_worktree_change(cx);
         receiver
     }
@@ -11152,13 +11150,7 @@ impl Repository {
         mode: ResetMode,
         cx: &mut Context<Self>,
     ) -> oneshot::Receiver<Result<GitCommandOutput>> {
-        let mode_flag = match mode {
-            ResetMode::Soft => "--soft",
-            ResetMode::Mixed => "--mixed",
-            ResetMode::Hard => "--hard",
-        };
-        let receiver =
-            self.run_git_command(vec!["reset".into(), mode_flag.into(), committish], None);
+        let receiver = self.run_git_command(git::repository::reset_args(&committish, mode), None);
         self.schedule_scan_after_worktree_change(cx);
         receiver
     }
@@ -11170,7 +11162,7 @@ impl Repository {
         cx: &mut Context<Self>,
     ) -> oneshot::Receiver<Result<GitCommandOutput>> {
         let receiver =
-            self.run_git_command(vec!["checkout".into(), "--detach".into(), committish], None);
+            self.run_git_command(git::repository::checkout_detached_args(&committish), None);
         self.schedule_scan_after_worktree_change(cx);
         receiver
     }
@@ -11183,14 +11175,27 @@ impl Repository {
         message: Option<String>,
         cx: &mut Context<Self>,
     ) -> oneshot::Receiver<Result<GitCommandOutput>> {
-        let mut args = vec!["tag".to_string()];
-        if let Some(message) = message {
-            args.extend(["-a".to_string(), "-m".to_string(), message]);
-        }
-        args.extend([name, committish]);
-        let receiver = self.run_git_command(args, None);
+        let receiver = self.run_git_command(
+            git::repository::create_tag_args(&name, &committish, message.as_deref()),
+            None,
+        );
         // A tag is a ref, not a worktree change, but the refs the panel shows come from the same
         // scan.
+        self.schedule_scan_after_worktree_change(cx);
+        receiver
+    }
+
+    /// `git branch <name> <committish>`: creates the branch and stays on the current one.
+    pub fn create_branch_at(
+        &mut self,
+        name: String,
+        committish: String,
+        cx: &mut Context<Self>,
+    ) -> oneshot::Receiver<Result<GitCommandOutput>> {
+        let receiver = self.run_git_command(
+            git::repository::create_branch_at_args(&name, &committish),
+            None,
+        );
         self.schedule_scan_after_worktree_change(cx);
         receiver
     }
@@ -11201,7 +11206,7 @@ impl Repository {
         name: String,
         cx: &mut Context<Self>,
     ) -> oneshot::Receiver<Result<GitCommandOutput>> {
-        let receiver = self.run_git_command(vec!["tag".into(), "-d".into(), name], None);
+        let receiver = self.run_git_command(git::repository::delete_tag_args(&name), None);
         self.schedule_scan_after_worktree_change(cx);
         receiver
     }
@@ -11212,7 +11217,7 @@ impl Repository {
         &mut self,
         cx: &mut Context<Self>,
     ) -> oneshot::Receiver<Result<GitCommandOutput>> {
-        let receiver = self.run_git_command(vec!["pack-refs".into(), "--all".into()], None);
+        let receiver = self.run_git_command(git::repository::pack_refs_args(), None);
         // The loose ref count shown to the user comes from the ref scan.
         self.schedule_scan_after_worktree_change(cx);
         receiver
@@ -11390,7 +11395,7 @@ impl Repository {
         kind: SequencerKind,
         cx: &mut Context<Self>,
     ) -> oneshot::Receiver<Result<GitCommandOutput>> {
-        self.run_sequencer_step(kind, "--continue", cx)
+        self.run_sequencer_step(kind, git::repository::SEQUENCER_CONTINUE, cx)
     }
 
     /// `git <cherry-pick|revert|rebase> --abort`.
@@ -11399,7 +11404,7 @@ impl Repository {
         kind: SequencerKind,
         cx: &mut Context<Self>,
     ) -> oneshot::Receiver<Result<GitCommandOutput>> {
-        self.run_sequencer_step(kind, "--abort", cx)
+        self.run_sequencer_step(kind, git::repository::SEQUENCER_ABORT, cx)
     }
 
     /// `git <cherry-pick|revert|rebase> --skip`.
@@ -11408,7 +11413,7 @@ impl Repository {
         kind: SequencerKind,
         cx: &mut Context<Self>,
     ) -> oneshot::Receiver<Result<GitCommandOutput>> {
-        self.run_sequencer_step(kind, "--skip", cx)
+        self.run_sequencer_step(kind, git::repository::SEQUENCER_SKIP, cx)
     }
 
     fn run_sequencer_step(
@@ -11417,8 +11422,7 @@ impl Repository {
         flag: &'static str,
         cx: &mut Context<Self>,
     ) -> oneshot::Receiver<Result<GitCommandOutput>> {
-        let receiver =
-            self.run_git_command(vec![kind.subcommand().to_string(), flag.to_string()], None);
+        let receiver = self.run_git_command(git::repository::sequencer_step_args(kind, flag), None);
         self.schedule_scan_after_worktree_change(cx);
         receiver
     }
@@ -11465,13 +11469,7 @@ impl Repository {
                     return Self::run_step_in_job(
                         &repo,
                         id,
-                        vec![
-                            "commit".into(),
-                            "--amend".into(),
-                            "--only".into(),
-                            "-m".into(),
-                            message,
-                        ],
+                        git::repository::amend_message_args(&message),
                     )
                     .await;
                 }
@@ -12438,6 +12436,7 @@ impl Repository {
             );
             Ok(git::repository::FixupTarget {
                 sha: target.sha,
+                parent: target.parent,
                 subject: subject.stdout.trim_end_matches(['\r', '\n']).to_string(),
                 pushed: git::repository::is_pushed_from_probe(&pushed_probe),
                 has_upstream: git::repository::has_upstream_from_probe(&pushed_probe),
@@ -12608,7 +12607,7 @@ impl Repository {
     }
 
     /// The untracked files among `paths`, or under them when a path is a directory.
-    fn untracked_paths_among(&self, paths: &[RepoPath]) -> Vec<RepoPath> {
+    pub fn untracked_paths_among(&self, paths: &[RepoPath]) -> Vec<RepoPath> {
         self.cached_status()
             .filter(|entry| entry.status.is_untracked())
             .filter(|entry| paths.iter().any(|path| entry.repo_path.starts_with(path)))
@@ -12645,7 +12644,7 @@ impl Repository {
 
     /// The branch a history rewrite has to move, or `None` on a detached HEAD, where
     /// `rebase --onto` moves HEAD itself.
-    fn current_branch_name(&self) -> Option<String> {
+    pub fn current_branch_name(&self) -> Option<String> {
         self.branch.as_ref().map(|branch| branch.name().to_string())
     }
 
@@ -12658,11 +12657,7 @@ impl Repository {
         message: String,
         author: HashMap<String, String>,
     ) -> Result<std::result::Result<String, GitCommandOutput>> {
-        let mut args = vec!["commit-tree".to_string(), tree];
-        if let Some(parent) = parent {
-            args.extend(["-p".to_string(), parent]);
-        }
-        args.extend(["-m".to_string(), message]);
+        let args = git::repository::commit_tree_args(&tree, parent.as_deref(), &message);
         let output = Self::run_command_in_job(repo, id, args, None, author).await?;
         if !output.succeeded() {
             return Ok(Err(output));
@@ -13104,7 +13099,9 @@ impl Repository {
                 )
             );
             touched.extend(
-                git::repository::parse_nul_separated_paths(&output.stdout).map(str::to_string),
+                git::repository::parse_touched_paths(&output.stdout)
+                    .into_iter()
+                    .map(str::to_string),
             );
         }
         let mut ignored = Vec::new();

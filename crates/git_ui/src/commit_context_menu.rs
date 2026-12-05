@@ -1,3 +1,7 @@
+use crate::command_confirmation::{
+    GitCommands, confirm_then, drop_commands, fixup_commands, labeled_commands_detail,
+    reword_commands,
+};
 use crate::commit_view::CommitView;
 use crate::git_terms::{
     RESET_HARD_SUMMARY, RESET_MIXED_SUMMARY, RESET_SOFT_SUMMARY, commit_operation_help, help_aside,
@@ -669,13 +673,35 @@ fn confirm_and_create_branch(
     window: &mut Window,
     cx: &mut App,
 ) {
+    let create_and_switch_label = i18n::t!("Create and Switch");
+    let create_only_label = i18n::t!("Create Only");
+    let create_and_switch =
+        GitCommands::one(git::repository::create_branch_args(&name, Some(&sha), true));
+    let create_only = GitCommands::one(git::repository::create_branch_at_args(&name, &sha));
+    let detail = format!(
+        "{}\n\n{}",
+        i18n::t!("Base commit: {}", short_sha(&sha)),
+        labeled_commands_detail(
+            &[
+                (
+                    i18n::t!("{button} runs:", button = create_and_switch_label),
+                    &create_and_switch,
+                ),
+                (
+                    i18n::t!("{button} runs:", button = create_only_label),
+                    &create_only,
+                ),
+            ],
+            cx,
+        )
+    );
     let prompt = window.prompt(
         PromptLevel::Info,
         &i18n::t!("Create branch \"{name}\"?"),
-        Some(&i18n::t!("Base commit: {}", short_sha(&sha))),
+        Some(&detail),
         &[
-            i18n::t!("Create and Switch"),
-            i18n::t!("Create Only"),
+            create_and_switch_label,
+            create_only_label,
             i18n::t!("Cancel"),
         ],
         cx,
@@ -684,28 +710,35 @@ fn confirm_and_create_branch(
         let Some(answer) = prompt.await.ok().filter(|answer| *answer < 2) else {
             return;
         };
-        let switch_to_branch = answer == 0;
+        if answer == 1 {
+            cx.update(|cx| {
+                let receiver = repository.update(cx, |repository, cx| {
+                    repository.create_branch_at(name.clone(), sha.clone(), cx)
+                });
+                report_command(
+                    workspace,
+                    "branch",
+                    i18n::t!("Created branch \"{name}\"."),
+                    receiver,
+                    None,
+                    cx,
+                );
+            });
+            return;
+        }
+        // `create_branch` runs `git switch -c` (`checkout -b` on an older git), which already
+        // switches to the new branch.
         let created = repository.update(cx, |repository, _| {
             repository.create_branch(name.clone(), Some(sha.clone()))
         });
-        if let Err(error) = await_receiver(created).await {
-            cx.update(|cx| show_error_toast(workspace.clone(), "branch", error, cx));
-            return;
-        }
-        if !switch_to_branch {
-            report_success(&workspace, i18n::t!("Created branch \"{name}\"."), cx);
-            return;
-        }
-        let switched =
-            repository.update(cx, |repository, _| repository.change_branch(name.clone()));
-        match await_receiver(switched).await {
+        match await_receiver(created).await {
             Ok(()) => report_success(
                 &workspace,
                 i18n::t!("Created branch \"{name}\" and switched to it."),
                 cx,
             ),
             Err(error) => {
-                cx.update(|cx| show_error_toast(workspace.clone(), "switch", error, cx));
+                cx.update(|cx| show_error_toast(workspace.clone(), "branch", error, cx));
             }
         }
     })
@@ -716,20 +749,23 @@ fn checkout_commit(
     repository: Entity<Repository>,
     workspace: Entity<Workspace>,
     sha: String,
-    _window: &mut Window,
+    window: &mut Window,
     cx: &mut App,
 ) {
-    let receiver = repository.update(cx, |repository, cx| {
-        repository.checkout_detached(sha.clone(), cx)
+    let commands = GitCommands::one(git::repository::checkout_detached_args(&sha));
+    confirm_then(&commands, window, cx, move |cx| {
+        let receiver = repository.update(cx, |repository, cx| {
+            repository.checkout_detached(sha.clone(), cx)
+        });
+        report_command(
+            workspace,
+            "checkout",
+            i18n::t!("Checked out {} (detached HEAD).", short_sha(&sha)),
+            receiver,
+            None,
+            cx,
+        );
     });
-    report_command(
-        workspace,
-        "checkout",
-        i18n::t!("Checked out {} (detached HEAD).", short_sha(&sha)),
-        receiver,
-        None,
-        cx,
-    );
 }
 
 fn create_tag_at_commit(
@@ -752,24 +788,31 @@ fn create_tag_at_commit(
             )),
             confirm_label: i18n::t!("Create Tag").into(),
         },
-        move |input, _window, cx| {
+        move |input, window, cx| {
             let name = input.name.trim().to_string();
             if name.is_empty() {
                 return;
             }
             let message = input.message.trim().to_string();
             let message = (!message.is_empty()).then_some(message);
-            let receiver = repository.update(cx, |repository, cx| {
-                repository.create_tag_with_message(name.clone(), sha.clone(), message, cx)
+            let commands = GitCommands::one(git::repository::create_tag_args(
+                &name,
+                &sha,
+                message.as_deref(),
+            ));
+            confirm_then(&commands, window, cx, move |cx| {
+                let receiver = repository.update(cx, |repository, cx| {
+                    repository.create_tag_with_message(name.clone(), sha.clone(), message, cx)
+                });
+                report_command(
+                    workspace,
+                    "tag",
+                    i18n::t!("Created tag \"{name}\"."),
+                    receiver,
+                    None,
+                    cx,
+                );
             });
-            report_command(
-                workspace,
-                "tag",
-                i18n::t!("Created tag \"{name}\"."),
-                receiver,
-                None,
-                cx,
-            );
         },
         window,
         cx,
@@ -780,40 +823,52 @@ fn cherry_pick_commit(
     repository: Entity<Repository>,
     workspace: Entity<Workspace>,
     sha: String,
-    _window: &mut Window,
+    window: &mut Window,
     cx: &mut App,
 ) {
-    let receiver = repository.update(cx, |repository, cx| {
-        repository.cherry_pick(vec![sha.clone()], false, cx)
+    let commands = GitCommands::one(git::repository::cherry_pick_args(
+        std::slice::from_ref(&sha),
+        false,
+    ));
+    confirm_then(&commands, window, cx, move |cx| {
+        let receiver = repository.update(cx, |repository, cx| {
+            repository.cherry_pick(vec![sha.clone()], false, cx)
+        });
+        report_command(
+            workspace,
+            "cherry-pick",
+            i18n::t!("Cherry-picked {}.", short_sha(&sha)),
+            receiver,
+            None,
+            cx,
+        );
     });
-    report_command(
-        workspace,
-        "cherry-pick",
-        i18n::t!("Cherry-picked {}.", short_sha(&sha)),
-        receiver,
-        None,
-        cx,
-    );
 }
 
 fn revert_commit(
     repository: Entity<Repository>,
     workspace: Entity<Workspace>,
     sha: String,
-    _window: &mut Window,
+    window: &mut Window,
     cx: &mut App,
 ) {
-    let receiver = repository.update(cx, |repository, cx| {
-        repository.revert_commits(vec![sha.clone()], false, cx)
+    let commands = GitCommands::one(git::repository::revert_args(
+        std::slice::from_ref(&sha),
+        false,
+    ));
+    confirm_then(&commands, window, cx, move |cx| {
+        let receiver = repository.update(cx, |repository, cx| {
+            repository.revert_commits(vec![sha.clone()], false, cx)
+        });
+        report_command(
+            workspace,
+            "revert",
+            i18n::t!("Reverted {}.", short_sha(&sha)),
+            receiver,
+            None,
+            cx,
+        );
     });
-    report_command(
-        workspace,
-        "revert",
-        i18n::t!("Reverted {}.", short_sha(&sha)),
-        receiver,
-        None,
-        cx,
-    );
 }
 
 fn reword_commit(
@@ -847,27 +902,42 @@ fn reword_commit(
                                 )),
                                 confirm_label: i18n::t!("Rewrite").into(),
                             },
-                            Box::new(move |input, _window, cx| {
+                            Box::new(move |input, window, cx| {
                                 let message = input.message.trim().to_string();
                                 if message.is_empty() {
                                     return;
                                 }
-                                // Queued first, so that it reads the commit before the reword
-                                // replaces it with one no upstream has.
-                                let pushed = repository.update(cx, |repository, _| {
-                                    repository.commit_is_pushed(sha.clone())
+                                let commands = {
+                                    let repository = repository.read(cx);
+                                    let is_head = repository
+                                        .head_commit
+                                        .as_ref()
+                                        .is_some_and(|head| head.sha.as_ref() == sha.as_str());
+                                    reword_commands(
+                                        &sha,
+                                        &message,
+                                        is_head,
+                                        repository.current_branch_name().as_deref(),
+                                    )
+                                };
+                                confirm_then(&commands, window, cx, move |cx| {
+                                    // Queued first, so that it reads the commit before the reword
+                                    // replaces it with one no upstream has.
+                                    let pushed = repository.update(cx, |repository, _| {
+                                        repository.commit_is_pushed(sha.clone())
+                                    });
+                                    let receiver = repository.update(cx, |repository, cx| {
+                                        repository.reword_commit(sha.clone(), message, cx)
+                                    });
+                                    report_command(
+                                        workspace_entity,
+                                        "commit-tree",
+                                        i18n::t!("Reworded the message of {}.", short_sha(&sha)),
+                                        receiver,
+                                        Some(pushed),
+                                        cx,
+                                    );
                                 });
-                                let receiver = repository.update(cx, |repository, cx| {
-                                    repository.reword_commit(sha.clone(), message, cx)
-                                });
-                                report_command(
-                                    workspace_entity,
-                                    "commit-tree",
-                                    i18n::t!("Reworded the message of {}.", short_sha(&sha)),
-                                    receiver,
-                                    Some(pushed),
-                                    cx,
-                                );
                             }),
                             window,
                             cx,
@@ -890,12 +960,13 @@ fn drop_commit(
     cx: &mut App,
 ) {
     let short = short_sha(&sha);
+    let commands = drop_commands(&sha, repository.read(cx).current_branch_name().as_deref());
     let prompt = window.prompt(
         PromptLevel::Warning,
         &i18n::t!("Drop {short} from the history?"),
-        Some(&i18n::t!(
+        Some(&commands.appended_to(&i18n::t!(
             "The changes of {short} are undone, and every commit after it gets a new SHA.\nIf the branch was pushed, it needs a force push afterwards."
-        )),
+        ), cx)),
         &[i18n::tc!("git history", "Drop"), i18n::t!("Cancel")],
         cx,
     );
@@ -1003,8 +1074,15 @@ pub(crate) fn fixup_commit(
                         FixupModal::new(
                             target,
                             changes,
-                            Box::new(move |target, changes, _window, cx| {
-                                run_fixup(repository, workspace_entity, target, changes, cx);
+                            Box::new(move |target, changes, window, cx| {
+                                confirm_fixup(
+                                    repository,
+                                    workspace_entity,
+                                    target,
+                                    changes,
+                                    window,
+                                    cx,
+                                );
                             }),
                             cx,
                         )
@@ -1110,6 +1188,34 @@ fn listed_fixup_paths(paths: &[RepoPath], limit: usize) -> (Vec<SharedString>, u
         .collect::<Vec<_>>();
     let left_out = paths.len().saturating_sub(listed.len());
     (listed, left_out)
+}
+
+fn confirm_fixup(
+    repository: Entity<Repository>,
+    workspace: Entity<Workspace>,
+    target: FixupTarget,
+    changes: FixupChanges,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let untracked = match &changes {
+        FixupChanges::Paths(paths) => repository.read(cx).untracked_paths_among(paths),
+        FixupChanges::Staged | FixupChanges::AllTracked => Vec::new(),
+    };
+    let commands = match fixup_commands(&target, &changes, &untracked) {
+        Ok(commands) => commands,
+        Err(error) => {
+            show_warning_toast(
+                &workspace,
+                i18n::t!("Could not fixup: {}", fixup_error_message(&error)),
+                cx,
+            );
+            return;
+        }
+    };
+    confirm_then(&commands, window, cx, move |cx| {
+        run_fixup(repository, workspace, target, changes, cx);
+    });
 }
 
 fn run_fixup(
@@ -1301,12 +1407,13 @@ fn undo_fixup(
     } = undo.clone();
     let short_old = short_sha(&old_head);
     let short_new = short_sha(&new_head);
+    let commands = GitCommands::one(git::repository::reset_args(&old_head, ResetMode::Soft));
     let prompt = window.prompt(
         PromptLevel::Warning,
         i18n::t!("Go back to before the fixup?"),
-        Some(&i18n::t!(
-            "Leaves the current tip {short_new} and goes back to {short_old} (git reset --soft).\nThe folded changes stay as staged changes."
-        )),
+        Some(&commands.appended_to(&i18n::t!(
+            "Leaves the current tip {short_new} and goes back to {short_old}.\nThe folded changes stay as staged changes."
+        ), cx)),
         &[i18n::tc!("git history", "Go Back"), i18n::t!("Cancel")],
         cx,
     );
@@ -1442,11 +1549,12 @@ fn reset_to_commit(
     cx: &mut App,
 ) {
     let short = short_sha(&sha);
-    let (flag, kept) = match mode {
-        ResetMode::Soft => ("--soft", i18n::t!("The changes stay staged.")),
-        ResetMode::Mixed => ("--mixed", i18n::t!("The changes stay in the working tree.")),
-        ResetMode::Hard => ("--hard", i18n::t!("Every uncommitted change is lost.")),
+    let flag = match mode {
+        ResetMode::Soft => "--soft",
+        ResetMode::Mixed => "--mixed",
+        ResetMode::Hard => "--hard",
     };
+    let commands = GitCommands::one(git::repository::reset_args(&sha, mode));
     let run = move |cx: &mut App| {
         let receiver = repository.update(cx, |repository, cx| {
             repository.reset_to(sha.clone(), mode, cx)
@@ -1462,14 +1570,14 @@ fn reset_to_commit(
     };
 
     if mode != ResetMode::Hard {
-        run(cx);
+        confirm_then(&commands, window, cx, run);
         return;
     }
-    // Only `--hard` throws work away, so it is the only one that asks first.
+    // Only `--hard` throws work away, so it alone keeps its own warning.
     let prompt = window.prompt(
         PromptLevel::Warning,
         &i18n::t!("Reset to {short}?"),
-        Some(&i18n::t!("Runs git reset {flag} {short}.\n{kept}")),
+        Some(&commands.appended_to(&i18n::t!("Every uncommitted change is lost."), cx)),
         &[i18n::t!("Reset (Discard Changes)"), i18n::t!("Cancel")],
         cx,
     );

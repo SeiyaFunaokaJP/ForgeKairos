@@ -200,6 +200,9 @@ msgstr "추적된 변경 사항으로 커밋 수정"
 msgid "Another remote operation is running. Push again once it has finished."
 msgstr "다른 원격 작업이 실행 중입니다. 완료된 후 다시 푸시하세요."
 
+msgid "Another remote operation is running. Try again once it has finished."
+msgstr "다른 원격 작업이 실행 중입니다. 완료된 후 다시 시도하세요."
+
 msgid "Applied the patch file with a 3-way merge and staged it."
 msgstr "3-way 병합으로 패치 파일을 적용하고 스테이징했습니다."
 
@@ -1054,6 +1057,9 @@ msgstr "{short} 이후의 모든 커밋에 새 SHA가 부여됩니다."
 msgid "Every commit of the development branch is checked ({} placed / {} excluded)"
 msgstr "개발 브랜치의 모든 커밋을 확인했습니다(배치 {} / 제외 {})"
 
+msgid "Every uncommitted change and every commit the remote does not have is lost."
+msgstr "커밋되지 않은 모든 변경 사항과 원격에 없는 모든 커밋이 손실됩니다."
+
 msgid "Every uncommitted change is lost."
 msgstr "커밋되지 않은 변경 사항이 모두 손실됩니다."
 
@@ -1138,9 +1144,6 @@ msgstr "누락된 커밋 기록을 페치했습니다"
 
 msgid "Fetches the remote, then makes the current branch the same as the remote branch"
 msgstr "원격을 페치한 다음 현재 브랜치를 원격 브랜치와 동일하게 만듭니다"
-
-msgid "Fetches {remote_name}, then runs git reset --hard {target_ref}.\nEvery uncommitted change and every commit the remote does not have is lost."
-msgstr "{remote_name}을(를) 페치한 다음 git reset --hard {target_ref}을(를) 실행합니다.\n커밋되지 않은 모든 변경 사항과 원격에 없는 모든 커밋이 손실됩니다."
 
 msgid "Files from another repository cannot go into this graph's commits."
 msgstr "다른 저장소의 파일은 이 그래프의 커밋에 넣을 수 없습니다."
@@ -1375,8 +1378,8 @@ msgstr "자세히 알아보기"
 msgid "Leaves out merge commits (yes, no, only)"
 msgstr "병합 커밋 제외 (yes, no, only)"
 
-msgid "Leaves the current tip {short_new} and goes back to {short_old} (git reset --soft).\nThe folded changes stay as staged changes."
-msgstr "현재 끝 {short_new}을(를) 떠나 {short_old}(으)로 돌아갑니다(git reset --soft).\n합친 변경 사항은 스테이징된 변경 사항으로 남습니다."
+msgid "Leaves the current tip {short_new} and goes back to {short_old}.\nThe folded changes stay as staged changes."
+msgstr "현재 끝 {short_new}을(를) 떠나 {short_old}(으)로 돌아갑니다.\n합친 변경 사항은 스테이징된 변경 사항으로 남습니다."
 
 msgid "Left: {} / Right: {}"
 msgstr "왼쪽: {} / 오른쪽: {}"
@@ -2103,20 +2106,24 @@ msgstr "기록 다시 쓰기…"
 msgid "Rewrite the selected commits like this?"
 msgstr "선택한 커밋을 이렇게 다시 쓰시겠습니까?"
 
+msgid "Run"
+msgstr "실행"
+
 msgid "Run `git fetch --unshallow` to download the full history"
 msgstr "`git fetch --unshallow`를 실행하여 전체 기록을 다운로드합니다"
 
 msgid "Run `git fetch --unshallow` to download the full history, then show this commit's changes."
 msgstr "`git fetch --unshallow`를 실행하여 전체 기록을 다운로드한 다음 이 커밋의 변경 사항을 표시합니다."
 
+msgid "Run this Git command?"
+msgid_plural "Run these Git commands?"
+msgstr[0] "다음 Git 명령을 실행하시겠습니까?"
+
 msgid "Runs git pack-refs --all. The branches and tags themselves do not change. With tens of thousands of them it takes about a minute, and other Git operations wait meanwhile."
 msgstr "git pack-refs --all을 실행합니다. 브랜치와 태그 자체는 변경되지 않습니다. 수만 개가 있으면 1분 정도 걸리며, 그동안 다른 Git 작업은 대기합니다."
 
 msgid "Runs git remote add."
 msgstr "git remote add를 실행합니다."
-
-msgid "Runs git reset {flag} {short}.\n{kept}"
-msgstr "git reset {flag} {short}을(를) 실행합니다.\n{kept}"
 
 msgid "Same contents as on the development branch."
 msgstr "개발 브랜치와 내용이 같습니다."
@@ -2547,12 +2554,6 @@ msgstr "상자가 비어 있습니다. 커밋을 상자로 드래그하세요."
 msgid "The changes of {short} are undone, and every commit after it gets a new SHA.\nIf the branch was pushed, it needs a force push afterwards."
 msgstr "{short}의 변경 사항이 취소되며, 그 이후의 모든 커밋에 새 SHA가 부여됩니다.\n브랜치를 푸시했다면 이후에 강제 푸시가 필요합니다."
 
-msgid "The changes stay in the working tree."
-msgstr "변경 사항은 작업 트리에 남습니다."
-
-msgid "The changes stay staged."
-msgstr "변경 사항은 스테이징된 상태로 남습니다."
-
 msgid "The commit {} is not in the graph. Refresh the graph and try again."
 msgstr "커밋 {}이(가) 그래프에 없습니다. 그래프를 새로 고친 후 다시 시도하세요."
 
@@ -2743,11 +2744,17 @@ msgstr "이 파일은 기준에서도 변경되었으므로 Diff에 기준의 �
 msgid "This is the tip of the current branch. There is nothing to pick."
 msgstr "현재 브랜치의 끝입니다. 체리픽할 항목이 없습니다."
 
+msgid "This push overwrites {branch_name} on the remote.\nIf others pushed commits since the last fetch, the push stops without overwriting them."
+msgstr "이 푸시는 원격의 {branch_name}을(를) 덮어씁니다.\n마지막 페치 이후 다른 사람이 커밋을 푸시했다면 덮어쓰지 않고 중지합니다."
+
+msgid "This push overwrites {branch_name} on the remote.\nWithout a lease, commits others pushed since the last fetch are lost as well."
+msgstr "이 푸시는 원격의 {branch_name}을(를) 덮어씁니다.\nlease가 없으므로 마지막 페치 이후 다른 사람이 푸시한 커밋도 손실됩니다."
+
 msgid "This remote host's server does not support git accounts ({reason}); update it to pick one. The project commits and pushes as git is configured on the host."
 msgstr "이 원격 호스트의 서버는 Git 계정을 지원하지 않습니다({reason}). 계정을 선택하려면 서버를 업데이트하세요. 이 프로젝트는 호스트의 git 구성대로 커밋하고 푸시합니다."
 
-msgid "This throws away the current tip {short_new} and goes back to {short_old} (git reset --hard).\nThe commits the reorder made can then only be found through the reflog."
-msgstr "현재 끝 {short_new}을(를) 버리고 {short_old}(으)로 돌아갑니다(git reset --hard).\n순서 변경으로 만들어진 커밋은 이후 reflog를 통해서만 찾을 수 있습니다."
+msgid "This throws away the current tip {short_new} and goes back to {short_old}.\nThe commits the reorder made can then only be found through the reflog."
+msgstr "현재 끝 {short_new}을(를) 버리고 {short_old}(으)로 돌아갑니다.\n순서 변경으로 만들어진 커밋은 이후 reflog를 통해서만 찾을 수 있습니다."
 
 msgid "This will update your most recent commit."
 msgstr "가장 최근의 커밋을 업데이트합니다."
@@ -3064,12 +3071,6 @@ msgstr "예: v1.2"
 msgid "file:src/"
 msgstr "file:src/"
 
-msgid "git push --force overwrites {branch_name} on the remote.\nWithout a lease, commits others pushed since the last fetch are lost as well."
-msgstr "git push --force로 원격의 {branch_name}을(를) 덮어씁니다.\nlease가 없으므로 마지막 페치 이후 다른 사람이 푸시한 커밋도 손실됩니다."
-
-msgid "git push --force-with-lease overwrites {branch_name} on the remote.\nIf others pushed commits since the last fetch, it stops without overwriting them."
-msgstr "git push --force-with-lease로 원격의 {branch_name}을(를) 덮어씁니다.\n마지막 페치 이후 다른 사람이 커밋을 푸시했다면 덮어쓰지 않고 중지합니다."
-
 msgid "keep the changes staged"
 msgstr "변경 사항을 스테이징된 상태로 유지"
 
@@ -3093,6 +3094,9 @@ msgstr "{branch}이(가) 다른 워크트리({path})에서 체크아웃되어 �
 
 msgid "{branch}, which is not checked out, will point to {short_sha}. The working tree does not change."
 msgstr "체크아웃되지 않은 {branch}이(가) {short_sha}을(를) 가리키게 됩니다. 작업 트리는 변경되지 않습니다."
+
+msgid "{button} runs:"
+msgstr "'{button}'을(를) 선택하면 실행되는 명령:"
 
 msgid "{count} Changed File"
 msgid_plural "{count} Changed Files"
@@ -3207,8 +3211,8 @@ msgstr "{reason}."
 msgid "{}\nHowever, {}"
 msgstr "{}\n하지만 {}"
 
-msgid "{}\nRuns git {} --abort. If no rebase is running, git refuses; if one is, whatever was partly resolved is lost."
-msgstr "{}\ngit {} --abort를 실행합니다. 리베이스가 실행 중이 아니면 git이 거부하고, 실행 중이면 일부 해결한 내용이 손실됩니다."
+msgid "{}\nIf no rebase is running, git refuses; if one is, whatever was partly resolved is lost."
+msgstr "{}\n리베이스가 실행 중이 아니면 git이 거부하고, 실행 중이면 일부 해결한 내용이 손실됩니다."
 
 msgid "{} Excluded"
 msgstr "{}개 제외됨"

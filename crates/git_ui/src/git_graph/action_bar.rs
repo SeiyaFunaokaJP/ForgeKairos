@@ -1007,6 +1007,7 @@ fn commit_bar_selector(action: CommitBarAction) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::command_confirmation::{accept_git_commands, reject_git_commands};
     use crate::git_graph::tests::{draw_workspace, git_invocations, open_graph};
     use gpui::{TestAppContext, VisualTestContext};
     use std::path::Path;
@@ -1301,6 +1302,8 @@ mod tests {
 
         select_rows(&graph, &[1], &multi_workspace, cx);
         click("git-graph-action-revert", &multi_workspace, cx);
+        assert_eq!(accept_git_commands(cx), format!("git revert {picked}"));
+        cx.run_until_parked();
         let from_button = git_invocations(&fs, "revert");
         assert_eq!(from_button, [vec!["revert".to_string(), picked.clone()]]);
 
@@ -1326,6 +1329,8 @@ mod tests {
             menu.confirm(&menu::Confirm, window, cx);
         });
         cx.run_until_parked();
+        assert_eq!(accept_git_commands(cx), format!("git revert {picked}"));
+        cx.run_until_parked();
         let from_both = git_invocations(&fs, "revert");
         assert_eq!(from_both.len(), 2, "{from_both:?}");
         assert_eq!(from_both[0], from_both[1]);
@@ -1333,8 +1338,75 @@ mod tests {
         select_rows(&graph, &[1], &multi_workspace, cx);
         click("git-graph-action-checkout", &multi_workspace, cx);
         assert_eq!(
+            accept_git_commands(cx),
+            format!("git checkout --detach {picked}")
+        );
+        cx.run_until_parked();
+        assert_eq!(
             git_invocations(&fs, "checkout"),
             [vec!["checkout".to_string(), "--detach".to_string(), picked]]
+        );
+    }
+
+    /// Cherry-picking had no question of its own: it now shows the command first, and only
+    /// "Run" runs it.
+    #[gpui::test]
+    async fn test_cherry_pick_shows_its_command_before_running(cx: &mut TestAppContext) {
+        let commits = vec![commit(3, &[2]), commit(2, &[1]), commit(1, &[])];
+        let picked = commits[2].sha.to_string();
+        let (fs, _repository, multi_workspace, graph, cx) = open_graph(commits, cx).await;
+
+        select_rows(&graph, &[2], &multi_workspace, cx);
+        click("git-graph-action-cherry-pick", &multi_workspace, cx);
+        assert_eq!(reject_git_commands(cx), format!("git cherry-pick {picked}"));
+        cx.run_until_parked();
+        assert!(!cx.has_pending_prompt());
+        assert!(git_invocations(&fs, "cherry-pick").is_empty());
+
+        select_rows(&graph, &[2], &multi_workspace, cx);
+        click("git-graph-action-cherry-pick", &multi_workspace, cx);
+        assert_eq!(accept_git_commands(cx), format!("git cherry-pick {picked}"));
+        cx.run_until_parked();
+        assert!(!cx.has_pending_prompt());
+        assert_eq!(
+            git_invocations(&fs, "cherry-pick"),
+            [vec!["cherry-pick".to_string(), picked]]
+        );
+    }
+
+    /// A hard reset already asked before throwing work away: the command goes into that question
+    /// rather than into a second one.
+    #[gpui::test]
+    async fn test_hard_reset_adds_its_command_to_its_own_question(cx: &mut TestAppContext) {
+        let commits = vec![commit(3, &[2]), commit(2, &[1]), commit(1, &[])];
+        let picked = commits[1].sha.to_string();
+        let (fs, _repository, _multi_workspace, _graph, cx) = open_graph(commits, cx).await;
+        let reset = git::ResetToCommit {
+            sha: picked.clone(),
+            mode: git::ResetToCommitMode::Hard,
+        };
+
+        cx.dispatch_action(reset.clone());
+        cx.run_until_parked();
+        let (title, detail) = cx.pending_prompt().expect("the reset asks first");
+        assert!(title.starts_with("Reset to "), "{title}");
+        assert!(
+            detail.ends_with(&format!("\n\ngit reset --hard {picked}")),
+            "{detail}"
+        );
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+        assert!(!cx.has_pending_prompt());
+        assert!(git_invocations(&fs, "reset").is_empty());
+
+        cx.dispatch_action(reset);
+        cx.run_until_parked();
+        cx.simulate_prompt_answer("Reset (Discard Changes)");
+        cx.run_until_parked();
+        assert!(!cx.has_pending_prompt(), "only one question was asked");
+        assert_eq!(
+            git_invocations(&fs, "reset"),
+            [vec!["reset".to_string(), "--hard".to_string(), picked]]
         );
     }
 
@@ -1352,12 +1424,15 @@ mod tests {
         select_rows(&graph, &[0], &multi_workspace, cx);
         click("git-graph-action-cherry-pick", &multi_workspace, cx);
         click("git-graph-action-revert", &multi_workspace, cx);
+        assert!(!cx.has_pending_prompt());
         assert!(git_invocations(&fs, "cherry-pick").is_empty());
         assert!(git_invocations(&fs, "revert").is_empty());
 
         // A plain commit next to it is not held back.
         select_rows(&graph, &[1], &multi_workspace, cx);
         click("git-graph-action-revert", &multi_workspace, cx);
+        accept_git_commands(cx);
+        cx.run_until_parked();
         assert_eq!(git_invocations(&fs, "revert").len(), 1);
     }
 

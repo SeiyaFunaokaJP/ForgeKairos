@@ -197,6 +197,9 @@ msgstr "追跡中を修正"
 msgid "Another remote operation is running. Push again once it has finished."
 msgstr "別のリモート操作を実行中です。終わってからもう一度プッシュしてください。"
 
+msgid "Another remote operation is running. Try again once it has finished."
+msgstr "別のリモート操作を実行中です。終わってからもう一度実行してください。"
+
 msgid "Applied the patch file with a 3-way merge and staged it."
 msgstr "パッチファイルを 3-way マージで適用し、ステージしました。"
 
@@ -1051,6 +1054,9 @@ msgstr "{short} 以降のコミットの SHA が変わります。"
 msgid "Every commit of the development branch is checked ({} placed / {} excluded)"
 msgstr "開発ブランチのコミットはすべて確認済みです (配置 {} / 除外 {})"
 
+msgid "Every uncommitted change and every commit the remote does not have is lost."
+msgstr "コミットしていない変更と、リモートに無いコミットはすべて失われます。"
+
 msgid "Every uncommitted change is lost."
 msgstr "コミットしていない変更はすべて失われます。"
 
@@ -1135,9 +1141,6 @@ msgstr "欠けていたコミット履歴をフェッチしました"
 
 msgid "Fetches the remote, then makes the current branch the same as the remote branch"
 msgstr "リモートをフェッチしてから、今のブランチをリモートのブランチと同じ内容にします"
-
-msgid "Fetches {remote_name}, then runs git reset --hard {target_ref}.\nEvery uncommitted change and every commit the remote does not have is lost."
-msgstr "{remote_name} をフェッチしてから git reset --hard {target_ref} を実行します。\nコミットしていない変更と、リモートに無いコミットはすべて失われます。"
 
 msgid "Files from another repository cannot go into this graph's commits."
 msgstr "別のリポジトリのファイルは、このグラフのコミットには入れられません。"
@@ -1372,8 +1375,8 @@ msgstr "詳細"
 msgid "Leaves out merge commits (yes, no, only)"
 msgstr "マージコミットを除く (はい・いいえ・だけ)"
 
-msgid "Leaves the current tip {short_new} and goes back to {short_old} (git reset --soft).\nThe folded changes stay as staged changes."
-msgstr "現在の先頭 {short_new} を離れて {short_old} に戻します (git reset --soft)。\n入れた変更は、ステージされた変更として残ります。"
+msgid "Leaves the current tip {short_new} and goes back to {short_old}.\nThe folded changes stay as staged changes."
+msgstr "現在の先頭 {short_new} を離れて {short_old} に戻します。\n入れた変更は、ステージされた変更として残ります。"
 
 msgid "Left: {} / Right: {}"
 msgstr "左: {} / 右: {}"
@@ -2100,20 +2103,24 @@ msgstr "この内容で書き換える…"
 msgid "Rewrite the selected commits like this?"
 msgstr "選択したコミットをこの内容で書き換えますか?"
 
+msgid "Run"
+msgstr "実行"
+
 msgid "Run `git fetch --unshallow` to download the full history"
 msgstr "`git fetch --unshallow` を実行して完全な履歴をダウンロードします"
 
 msgid "Run `git fetch --unshallow` to download the full history, then show this commit's changes."
 msgstr "`git fetch --unshallow` を実行して完全な履歴をダウンロードし、このコミットの変更を表示します。"
 
+msgid "Run this Git command?"
+msgid_plural "Run these Git commands?"
+msgstr[0] "次の Git コマンドを実行しますか?"
+
 msgid "Runs git pack-refs --all. The branches and tags themselves do not change. With tens of thousands of them it takes about a minute, and other Git operations wait meanwhile."
 msgstr "git pack-refs --all を実行します。ブランチ・タグの中身は変わりません。数万個あると 1 分ほどかかり、その間ほかの Git の操作は待たされます。"
 
 msgid "Runs git remote add."
 msgstr "git remote add を実行します。"
-
-msgid "Runs git reset {flag} {short}.\n{kept}"
-msgstr "git reset {flag} {short} を実行します。\n{kept}"
 
 msgid "Same contents as on the development branch."
 msgstr "開発ブランチと同じ中身です。"
@@ -2544,12 +2551,6 @@ msgstr "箱が空です。コミットをドラッグして入れてください
 msgid "The changes of {short} are undone, and every commit after it gets a new SHA.\nIf the branch was pushed, it needs a force push afterwards."
 msgstr "{short} の変更が無かったことになり、その後のコミットの SHA はすべて変わります。\nプッシュ済みのブランチなら、この後に強制プッシュが必要です。"
 
-msgid "The changes stay in the working tree."
-msgstr "変更は作業ツリーに残ります。"
-
-msgid "The changes stay staged."
-msgstr "変更はステージに残ります。"
-
 msgid "The commit {} is not in the graph. Refresh the graph and try again."
 msgstr "コミット {} がグラフにありません。グラフを読み直してからもう一度試してください。"
 
@@ -2740,11 +2741,17 @@ msgstr "基点側でもこのファイルが変わったため、差分に基点
 msgid "This is the tip of the current branch. There is nothing to pick."
 msgstr "現在のブランチの先頭のコミットです。取り込むものがありません。"
 
+msgid "This push overwrites {branch_name} on the remote.\nIf others pushed commits since the last fetch, the push stops without overwriting them."
+msgstr "このプッシュはリモートの {branch_name} を上書きします。\n前回のフェッチ以降に他の人がプッシュしたコミットがあれば、上書きせずに止まります。"
+
+msgid "This push overwrites {branch_name} on the remote.\nWithout a lease, commits others pushed since the last fetch are lost as well."
+msgstr "このプッシュはリモートの {branch_name} を上書きします。\nlease を使わないため、前回のフェッチ以降に他の人がプッシュしたコミットも失われます。"
+
 msgid "This remote host's server does not support git accounts ({reason}); update it to pick one. The project commits and pushes as git is configured on the host."
 msgstr "このリモートのホストのサーバーは Git アカウントに対応していません ({reason})。選ぶにはサーバーを更新してください。このプロジェクトは接続先の git の設定どおりにコミット・プッシュします。"
 
-msgid "This throws away the current tip {short_new} and goes back to {short_old} (git reset --hard).\nThe commits the reorder made can then only be found through the reflog."
-msgstr "現在の先頭 {short_new} を捨てて {short_old} に戻します (git reset --hard)。\n並べ替えでできたコミットは reflog からしか辿れなくなります。"
+msgid "This throws away the current tip {short_new} and goes back to {short_old}.\nThe commits the reorder made can then only be found through the reflog."
+msgstr "現在の先頭 {short_new} を捨てて {short_old} に戻します。\n並べ替えでできたコミットは reflog からしか辿れなくなります。"
 
 msgid "This will update your most recent commit."
 msgstr "直前のコミットを更新します。"
@@ -3061,12 +3068,6 @@ msgstr "例: v1.2"
 msgid "file:src/"
 msgstr "ファイル:src/"
 
-msgid "git push --force overwrites {branch_name} on the remote.\nWithout a lease, commits others pushed since the last fetch are lost as well."
-msgstr "git push --force で {branch_name} をリモートに上書きします。\nlease を使わないため、前回のフェッチ以降に他の人がプッシュしたコミットも失われます。"
-
-msgid "git push --force-with-lease overwrites {branch_name} on the remote.\nIf others pushed commits since the last fetch, it stops without overwriting them."
-msgstr "git push --force-with-lease で {branch_name} をリモートに上書きします。\n前回のフェッチ以降に他の人がプッシュしたコミットがあれば、上書きせずに止まります。"
-
 msgid "keep the changes staged"
 msgstr "変更をステージに残す"
 
@@ -3090,6 +3091,9 @@ msgstr "{branch} は別のワークツリー ({path}) でチェックアウト�
 
 msgid "{branch}, which is not checked out, will point to {short_sha}. The working tree does not change."
 msgstr "チェックアウトしていない {branch} が {short_sha} を指すようになります。作業ツリーは変わりません。"
+
+msgid "{button} runs:"
+msgstr "「{button}」で実行するコマンド:"
 
 msgid "{count} Changed File"
 msgid_plural "{count} Changed Files"
@@ -3204,8 +3208,8 @@ msgstr "{reason}。"
 msgid "{}\nHowever, {}"
 msgstr "{}\nただし、{}"
 
-msgid "{}\nRuns git {} --abort. If no rebase is running, git refuses; if one is, whatever was partly resolved is lost."
-msgstr "{}\ngit {} --abort を実行します。リベースが動いていなければ git が断り、動いていれば解決しかけた内容は失われます。"
+msgid "{}\nIf no rebase is running, git refuses; if one is, whatever was partly resolved is lost."
+msgstr "{}\nリベースが動いていなければ git が断り、動いていれば解決しかけた内容は失われます。"
 
 msgid "{} Excluded"
 msgstr "除外 {} 件"

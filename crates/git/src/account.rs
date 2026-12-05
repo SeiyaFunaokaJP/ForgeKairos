@@ -121,7 +121,12 @@ impl GitIdentity {
     /// Options that go before the subcommand. None of them holds a secret: the token is handed
     /// over through askpass, never on the command line or in the environment, where other
     /// processes of the same user can read it.
-    pub fn config_args(&self) -> Vec<OsString> {
+    ///
+    /// `empty_helper_resets_list` is whether this git empties its list of credential helpers on
+    /// an empty one. An older git reads the empty value as a missing one and fails every command
+    /// that asks for credentials, so the reset is left out there, and the remote commands that
+    /// would sign in with the login are refused instead.
+    pub fn config_args(&self, empty_helper_resets_list: bool) -> Vec<OsString> {
         let mut args = Vec::new();
         if let Some(signing_key) = &self.signing_key {
             args.push("-c".into());
@@ -132,8 +137,10 @@ impl GitIdentity {
             // An empty helper empties the list git has collected so far for this URL, so a
             // credential helper (such as Git Credential Manager) cannot answer with another
             // account's login; git then asks through askpass, which answers with the token.
-            args.push("-c".into());
-            args.push(format!("credential.{url}.helper=").into());
+            if empty_helper_resets_list {
+                args.push("-c".into());
+                args.push(format!("credential.{url}.helper=").into());
+            }
             args.push("-c".into());
             args.push(format!("credential.{url}.username={}", login.login).into());
         }
@@ -172,6 +179,31 @@ impl GitHttpsLogin {
 
     fn url(&self) -> String {
         format!("https://{}", self.host)
+    }
+
+    /// The host the login's token signs in to, as `credential.<url>` options name it.
+    pub fn host(&self) -> &str {
+        &self.host
+    }
+
+    /// Whether git, fetching from or pushing to the remote `url`, would ask for credentials
+    /// that this login's `credential.<url>` options apply to: HTTPS to exactly this host.
+    pub fn applies_to_remote_url(&self, url: &str) -> bool {
+        let url = url.trim();
+        let Some(after_scheme) = url
+            .get(..8)
+            .filter(|scheme| scheme.eq_ignore_ascii_case("https://"))
+            .and_then(|_| url.get(8..))
+        else {
+            return false;
+        };
+        let authority = after_scheme
+            .split_once('/')
+            .map_or(after_scheme, |(authority, _)| authority);
+        let host = authority
+            .rsplit_once('@')
+            .map_or(authority, |(_, host)| host);
+        host.eq_ignore_ascii_case(&self.host)
     }
 
     /// Whether `prompt`, as git words it for askpass, asks for this login's user name or
@@ -243,7 +275,7 @@ mod tests {
     fn test_config_args_reset_the_helper_for_the_host_only() {
         let identity = identity();
         assert_eq!(
-            identity.config_args(),
+            identity.config_args(true),
             [
                 "-c",
                 "user.signingkey=ABCD1234",
@@ -254,9 +286,50 @@ mod tests {
             ]
             .map(OsString::from)
         );
+        assert_eq!(
+            identity.config_args(false),
+            [
+                "-c",
+                "user.signingkey=ABCD1234",
+                "-c",
+                "credential.https://github.com.username=ada-work",
+            ]
+            .map(OsString::from),
+            "a git that cannot reset the helpers fails on the empty value"
+        );
 
         let without_login = GitIdentity::new("Ada", "ada@example.com", None, None).unwrap();
-        assert!(without_login.config_args().is_empty());
+        assert!(without_login.config_args(true).is_empty());
+        assert!(without_login.config_args(false).is_empty());
+    }
+
+    #[test]
+    fn test_login_applies_to_https_remotes_on_its_host_only() {
+        let login = GitHttpsLogin::new("github.com", "ada-work").unwrap();
+        for url in [
+            "https://github.com/owner/repository.git",
+            "HTTPS://GitHub.com/owner/repository",
+            "https://ada-work@github.com/owner/repository.git",
+            "https://github.com",
+            " https://github.com/owner/repository.git\n",
+        ] {
+            assert!(login.applies_to_remote_url(url), "{url}");
+        }
+        for url in [
+            "git@github.com:owner/repository.git",
+            "ssh://git@github.com/owner/repository.git",
+            "http://github.com/owner/repository.git",
+            "https://github.com.evil.example/owner/repository.git",
+            "https://gist.github.com/owner/repository.git",
+            "https://github.com:8443/owner/repository.git",
+            "/srv/git/repository.git",
+            "",
+        ] {
+            assert!(!login.applies_to_remote_url(url), "{url}");
+        }
+        let with_port = GitHttpsLogin::new("git.example.com:8443", "ada").unwrap();
+        assert!(with_port.applies_to_remote_url("https://git.example.com:8443/repository.git"));
+        assert!(!with_port.applies_to_remote_url("https://git.example.com/repository.git"));
     }
 
     #[test]

@@ -1058,6 +1058,7 @@ impl CommitView {
             workspace,
             i18n::t!("Apply"),
             |stash| i18n::t!("Apply stash@{{{}}}?", stash),
+            "apply",
             window,
             cx,
             async move |repository, sha, stash, commit_view, workspace, cx| {
@@ -1086,6 +1087,7 @@ impl CommitView {
             workspace,
             i18n::t!("Pop"),
             |stash| i18n::t!("Pop stash@{{{}}}?", stash),
+            "pop",
             window,
             cx,
             async move |repository, sha, stash, commit_view, workspace, cx| {
@@ -1114,6 +1116,7 @@ impl CommitView {
             workspace,
             i18n::t!("Drop"),
             |stash| i18n::t!("Drop stash@{{{}}}?", stash),
+            "drop",
             window,
             cx,
             async move |repository, sha, stash, commit_view, workspace, cx| {
@@ -1143,6 +1146,7 @@ impl CommitView {
         workspace: &mut Workspace,
         str_action: &str,
         prompt_message: fn(usize) -> String,
+        stash_subcommand: &str,
         window: &mut Window,
         cx: &mut App,
         callback: AsyncFn,
@@ -1164,10 +1168,13 @@ impl CommitView {
             return;
         };
         let sha = commit_view.read(cx).commit.sha.clone();
+        let commands = crate::command_confirmation::GitCommands::one(
+            git::repository::stash_entry_args(stash_subcommand, Some(stash)),
+        );
         let answer = window.prompt(
             PromptLevel::Info,
             &prompt_message(stash),
-            None,
+            Some(&commands.detail(cx)),
             &[str_action, i18n::t!("Cancel")],
             cx,
         );
