@@ -1533,6 +1533,29 @@ impl GitRepository for FakeGitRepository {
         self.fake_run_command(args, stdin, command_env, true)
     }
 
+    fn write_patch(
+        &self,
+        source: git::repository::PatchSource,
+        destination: PathBuf,
+        _env: Arc<HashMap<String, String>>,
+    ) -> BoxFuture<'_, Result<git::repository::PatchFileOutput>> {
+        let fs = self.fs.clone();
+        let output = self.fake_run_command(source.args(), None, HashMap::default(), false);
+        async move {
+            let mut output = output.await?;
+            let patch = std::mem::take(&mut output.stdout);
+            let written = output.succeeded() && !patch.is_empty();
+            if written {
+                fs.atomic_write(destination, patch).await?;
+            }
+            Ok(git::repository::PatchFileOutput {
+                git: output,
+                written,
+            })
+        }
+        .boxed()
+    }
+
     fn diff_stat(
         &self,
         diff: git::repository::DiffStatType,

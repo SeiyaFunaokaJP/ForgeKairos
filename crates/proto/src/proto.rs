@@ -74,6 +74,8 @@ messages!(
     (InstallDevToolResponse, Background),
     (GitRunCommand, Background),
     (GitRunCommandResponse, Background),
+    (GitWritePatch, Background),
+    (GitWritePatchResponse, Background),
     (SetGitAccountIdentity, Background),
     (CancelSearchCommits, Background),
     (GetClangdMemoryUsage, Background),

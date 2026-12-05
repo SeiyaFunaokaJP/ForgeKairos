@@ -42,11 +42,11 @@ use git::{
         Branch, BranchesScanResult, CommitData, CommitDetails, CommitFileStatus, CommitOptions,
         CreateWorktreeTarget, DiffStatType, DiffType, FetchOptions, FileHistoryChangedFileSets,
         GIT_COMMAND_WITHOUT_HOOKS_ENV_KEY, GitCommandOutput, GitCommitTemplate, GitRepository,
-        InitialGraphCommitData, LogOrder, LogSource, LooseRefCount, PatchSource, PushOptions,
-        RefStorageScan, Remote, RemoteCommandOutput, RepoPath, ResetMode, SearchCommitArgs,
-        SequencerKind, SequencerProbes, SequencerState, TAG_LIST_FORMAT, TagDistance, TagInfo,
-        UpstreamTrackingStatus, Worktree as GitWorktree, delete_branch_flag, is_binary_content,
-        sequencer_state_from_probes,
+        InitialGraphCommitData, LogOrder, LogSource, LooseRefCount, PatchFileOutput, PatchSource,
+        PushOptions, RefStorageScan, Remote, RemoteCommandOutput, RepoPath, ResetMode,
+        SearchCommitArgs, SequencerKind, SequencerProbes, SequencerState, TAG_LIST_FORMAT,
+        TagDistance, TagInfo, UpstreamTrackingStatus, Worktree as GitWorktree, delete_branch_flag,
+        is_binary_content, sequencer_state_from_probes,
     },
     stash::{GitStash, StashEntry},
     status::{
@@ -1545,6 +1545,7 @@ impl GitStore {
         client.add_entity_request_handler(Self::handle_create_remote);
         client.add_entity_request_handler(Self::handle_remove_remote);
         client.add_entity_request_handler(Self::handle_run_command);
+        client.add_entity_request_handler(Self::handle_write_patch);
         client.add_entity_request_handler(Self::handle_delete_branch);
         client.add_entity_request_handler(Self::handle_git_init);
         client.add_entity_request_handler(Self::handle_push);
@@ -5324,6 +5325,34 @@ impl GitStore {
             stderr: output.stderr,
             exit_code: output.exit_code,
             hooks_disabled: without_hooks,
+        })
+    }
+
+    async fn handle_write_patch(
+        this: Entity<Self>,
+        envelope: TypedEnvelope<proto::GitWritePatch>,
+        mut cx: AsyncApp,
+    ) -> Result<proto::GitWritePatchResponse> {
+        let repository_id = RepositoryId::from_proto(envelope.payload.repository_id);
+        let repository_handle = Self::repository_for_request(&this, repository_id, &mut cx)?;
+        let source = match envelope.payload.source() {
+            proto::git_write_patch::PatchSource::Uncommitted => PatchSource::Uncommitted,
+            proto::git_write_patch::PatchSource::Worktree => PatchSource::Worktree,
+            proto::git_write_patch::PatchSource::Index => PatchSource::Index,
+            proto::git_write_patch::PatchSource::HeadCommit => PatchSource::HeadCommit,
+        };
+        let destination = PathBuf::from(envelope.payload.destination);
+
+        let output = repository_handle
+            .update(&mut cx, |repository_handle, _| {
+                repository_handle.write_patch(source, destination)
+            })
+            .await??;
+
+        Ok(proto::GitWritePatchResponse {
+            stderr: output.git.stderr,
+            exit_code: output.git.exit_code,
+            written: output.written,
         })
     }
 
@@ -11084,7 +11113,9 @@ impl Repository {
         receiver
     }
 
-    /// Produces the text of a patch file without touching the working tree.
+    /// Produces the text of a patch without touching the working tree, to tell whether
+    /// there is anything to put in a patch file. The file itself comes from
+    /// [`Self::write_patch`]: this text is not the patch byte for byte.
     pub fn create_patch(
         &mut self,
         source: PatchSource,
@@ -11092,23 +11123,147 @@ impl Repository {
         self.run_git_command(source.args(), None)
     }
 
-    /// `git apply` of a patch produced elsewhere. `contents` is streamed to the
-    /// repository host over stdin so this works for remote projects, where the
-    /// chosen patch file may not exist on the host at all.
+    /// Writes the patch for `source` to `destination`, a path on the repository's host, byte
+    /// for byte as git printed it (see [`GitRepository::write_patch`]).
+    pub fn write_patch(
+        &mut self,
+        source: PatchSource,
+        destination: PathBuf,
+    ) -> oneshot::Receiver<Result<PatchFileOutput>> {
+        let id = self.id;
+        self.send_job(
+            "write_patch",
+            Some(format!("git {}", source.args().join(" ")).into()),
+            move |repo, _cx| async move {
+                match repo {
+                    RepositoryState::Local(LocalRepositoryState {
+                        backend,
+                        environment,
+                        ..
+                    }) => {
+                        backend
+                            .write_patch(source, destination, environment.clone())
+                            .await
+                    }
+                    RepositoryState::Remote(RemoteRepositoryState { project_id, client }) => {
+                        let source = match source {
+                            PatchSource::Uncommitted => {
+                                proto::git_write_patch::PatchSource::Uncommitted
+                            }
+                            PatchSource::Worktree => proto::git_write_patch::PatchSource::Worktree,
+                            PatchSource::Index => proto::git_write_patch::PatchSource::Index,
+                            PatchSource::HeadCommit => {
+                                proto::git_write_patch::PatchSource::HeadCommit
+                            }
+                        };
+                        let response = client
+                            .request(proto::GitWritePatch {
+                                project_id: project_id.0,
+                                repository_id: id.to_proto(),
+                                source: source.into(),
+                                destination: destination.to_string_lossy().into_owned(),
+                            })
+                            .await?;
+                        Ok(PatchFileOutput {
+                            git: GitCommandOutput {
+                                stdout: String::new(),
+                                stderr: response.stderr,
+                                exit_code: response.exit_code,
+                            },
+                            written: response.written,
+                        })
+                    }
+                }
+            },
+        )
+    }
+
+    /// `git apply` of the patch file at `patch_path`, a path on the repository's host. Git
+    /// reads the file itself, so that its bytes reach git unchanged: read into a text
+    /// buffer, a patch loses its CRLF line endings and whatever is not UTF-8.
     pub fn apply_patch(
         &mut self,
-        contents: String,
+        patch_path: PathBuf,
         three_way: bool,
         cx: &mut Context<Self>,
     ) -> oneshot::Receiver<Result<GitCommandOutput>> {
-        let mut args = vec!["apply".to_string()];
-        if three_way {
-            args.push("--3way".into());
-        }
-        // No file argument: `git apply` reads the patch from stdin.
-        let receiver = self.run_git_command(args, Some(contents));
+        // Git for Windows cannot open a verbatim path (`\\?\C:\…`).
+        let patch_path = SanitizedPath::new(&patch_path)
+            .as_path()
+            .to_string_lossy()
+            .into_owned();
+        let receiver = if three_way {
+            self.apply_patch_three_way(patch_path)
+        } else {
+            self.run_git_command(vec!["apply".to_string(), "--".into(), patch_path], None)
+        };
         self.schedule_scan_after_worktree_change(cx);
         receiver
+    }
+
+    /// `git apply --3way`, which stages everything it applies. Left that way, the applied
+    /// changes are missing from `git diff` and from the next patch made of the unstaged
+    /// changes, so the paths it staged are taken back out of the index, which is how a plain
+    /// `git apply` leaves them. A path that had staged changes before stays staged, and
+    /// nothing is unstaged when the merge stopped at a conflict.
+    fn apply_patch_three_way(
+        &mut self,
+        patch_path: String,
+    ) -> oneshot::Receiver<Result<GitCommandOutput>> {
+        // Keeps one `git reset` well under the length a Windows command line may have.
+        const UNSTAGED_PATHS_PER_COMMAND: usize = 50;
+
+        fn staged_paths_args() -> Vec<String> {
+            vec![
+                "diff".into(),
+                "--cached".into(),
+                "--name-only".into(),
+                "--no-renames".into(),
+                "-z".into(),
+            ]
+        }
+
+        let id = self.id;
+        self.send_job(
+            "run_git_command",
+            Some("git apply --3way".into()),
+            move |repo, _cx| async move {
+                let staged_before = Self::run_step_in_job(&repo, id, staged_paths_args()).await?;
+                if !staged_before.succeeded() {
+                    return Ok(staged_before);
+                }
+                let applied = Self::run_step_in_job(
+                    &repo,
+                    id,
+                    vec!["apply".into(), "--3way".into(), "--".into(), patch_path],
+                )
+                .await?;
+                if !applied.succeeded() {
+                    return Ok(applied);
+                }
+                let staged_after = Self::run_step_in_job(&repo, id, staged_paths_args()).await?;
+                if !staged_after.succeeded() {
+                    return Ok(staged_after);
+                }
+                let staged_before = staged_before.stdout.split('\0').collect::<HashSet<_>>();
+                let newly_staged = staged_after
+                    .stdout
+                    .split('\0')
+                    .filter(|path| !path.is_empty() && !staged_before.contains(path))
+                    .collect::<Vec<_>>();
+                for paths in newly_staged.chunks(UNSTAGED_PATHS_PER_COMMAND) {
+                    let mut args = vec!["reset".to_string(), "--quiet".into(), "--".into()];
+                    // Literal, so that a file name with `*` or `[` in it is not a pattern, and
+                    // never read as an option even when the name starts with `-`.
+                    args.extend(paths.iter().map(|path| format!(":(top,literal){path}")));
+                    let unstaged = Self::run_step_in_job(&repo, id, args).await?;
+                    if !unstaged.succeeded() {
+                        return Ok(unstaged);
+                    }
+                }
+                Ok(applied)
+            },
+        )
     }
 
     /// `git cherry-pick [-n] <sha>…`, oldest first so the commits land in their original order.

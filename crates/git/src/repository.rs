@@ -1340,6 +1340,15 @@ impl GitCommandOutput {
     }
 }
 
+/// Result of [`GitRepository::write_patch`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PatchFileOutput {
+    /// What git reported, with an empty `stdout`: the patch went to the file.
+    pub git: GitCommandOutput,
+    /// False when git failed or had no changes to print; no file is written then.
+    pub written: bool,
+}
+
 /// Subcommands that [`GitRepository::run_command`] accepts.
 ///
 /// `run_command` is reachable from the remote-project RPC, and git treats
@@ -2074,6 +2083,8 @@ fn ensure_arguments_are_supported(
 /// What a patch file created from the git panel should contain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PatchSource {
+    /// Every change since the last commit, staged or not (`git diff HEAD`).
+    Uncommitted,
     /// Unstaged changes in the working tree (`git diff`).
     Worktree,
     /// Staged changes (`git diff --cached`).
@@ -2087,6 +2098,7 @@ impl PatchSource {
         match self {
             // `--binary` keeps the patch applicable when a binary file changed;
             // without it `git apply` rejects the hunk with "no binary data".
+            Self::Uncommitted => vec!["diff".into(), "--binary".into(), "HEAD".into()],
             Self::Worktree => vec!["diff".into(), "--binary".into()],
             Self::Index => vec!["diff".into(), "--binary".into(), "--cached".into()],
             Self::HeadCommit => vec![
@@ -2102,7 +2114,8 @@ impl PatchSource {
     /// Default file name offered in the save dialog.
     pub fn suggested_file_name(self) -> &'static str {
         match self {
-            Self::Worktree => "worktree.patch",
+            Self::Uncommitted => "uncommitted.patch",
+            Self::Worktree => "unstaged.patch",
             Self::Index => "staged.patch",
             Self::HeadCommit => "head-commit.patch",
         }
@@ -3512,6 +3525,17 @@ pub trait GitRepository: Send + Sync {
         env: Arc<HashMap<String, String>>,
         command_env: HashMap<String, String>,
     ) -> BoxFuture<'_, Result<GitCommandOutput>>;
+
+    /// Writes the patch for `source` to the file `destination`, byte for byte as git printed
+    /// it. A patch must not pass through a `String` or a text buffer on its way to the file:
+    /// either would turn CRLF line endings into LF and replace bytes that are not UTF-8 (a
+    /// Shift-JIS source file, say), and `git apply` then rejects the patch.
+    fn write_patch(
+        &self,
+        source: PatchSource,
+        destination: PathBuf,
+        env: Arc<HashMap<String, String>>,
+    ) -> BoxFuture<'_, Result<PatchFileOutput>>;
 
     fn diff_stat(
         &self,
@@ -5160,6 +5184,37 @@ impl GitRepository for RealGitRepository {
                 command_env,
                 HookPolicy::Disabled,
             ))
+            .boxed()
+    }
+
+    fn write_patch(
+        &self,
+        source: PatchSource,
+        destination: PathBuf,
+        env: Arc<HashMap<String, String>>,
+    ) -> BoxFuture<'_, Result<PatchFileOutput>> {
+        let git = self.git_binary_in_worktree();
+        self.executor
+            .spawn(async move {
+                let git = git?;
+                let mut command = git.build_command(&source.args()).await;
+                command.envs(env.iter());
+                let output = command.output().await?;
+                let written = output.status.success() && !output.stdout.is_empty();
+                if written {
+                    smol::fs::write(&destination, &output.stdout)
+                        .await
+                        .with_context(|| format!("failed to write {}", destination.display()))?;
+                }
+                Ok(PatchFileOutput {
+                    git: GitCommandOutput {
+                        stdout: String::new(),
+                        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+                        exit_code: output.status.code(),
+                    },
+                    written,
+                })
+            })
             .boxed()
     }
 

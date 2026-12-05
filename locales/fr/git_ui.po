@@ -188,6 +188,9 @@ msgstr "Tous les conflits sont marqués comme résolus"
 msgid "All three move the current branch back to the chosen commit and undo the commits after it. soft keeps the undone commits' changes as staged changes and mixed as unstaged ones, so you can commit them again. hard throws away the undone commits' changes and the changes you have not committed yet as well (uncommitted changes cannot be recovered)."
 msgstr "Les trois ramènent la branche actuelle à la validation choisie et annulent les validations qui la suivent. soft conserve les modifications des validations annulées comme modifications indexées, et mixed comme modifications non indexées : vous pouvez donc les valider à nouveau. hard abandonne les modifications des validations annulées ainsi que les modifications que vous n'avez pas encore validées (les modifications non validées ne peuvent pas être récupérées)."
 
+msgid "All uncommitted changes (git diff HEAD)"
+msgstr "Toutes les modifications non validées (git diff HEAD)"
+
 msgid "Already pushed, so a force push (with lease) is needed afterwards"
 msgstr "Déjà envoyée : un envoi forcé (avec bail) sera nécessaire ensuite"
 
@@ -209,8 +212,8 @@ msgstr "Une autre opération distante est en cours. Envoyez à nouveau une fois 
 msgid "Another remote operation is running. Try again once it has finished."
 msgstr "Une autre opération distante est en cours. Réessayez une fois qu'elle sera terminée."
 
-msgid "Applied the patch file with a 3-way merge and staged it."
-msgstr "Le fichier patch a été appliqué avec une fusion à 3 voies et indexé."
+msgid "Applied the patch file with a 3-way merge."
+msgstr "Le fichier patch a été appliqué avec une fusion à 3 voies."
 
 msgid "Applied the patch file."
 msgstr "Le fichier patch a été appliqué."
@@ -343,9 +346,6 @@ msgstr "Modifications"
 
 msgid "Changes how the list of changes is shown (list or tree, sort order, grouping). Does nothing to the files"
 msgstr "Modifie l'affichage de la liste des modifications (liste ou arborescence, ordre de tri, regroupement). Ne touche pas aux fichiers"
-
-msgid "Changes in the working tree (git diff)"
-msgstr "Modifications de la copie de travail (git diff)"
 
 msgid "Changes only this commit's message"
 msgstr "Modifie uniquement le message de cette validation"
@@ -728,9 +728,6 @@ msgstr "Impossible de lire la plage de la branche de développement : {}"
 
 msgid "Could not read the excluded commits: {}"
 msgstr "Impossible de lire les validations exclues : {}"
-
-msgid "Could not read the patch file {}"
-msgstr "Impossible de lire le fichier patch {}"
 
 msgid "Could not read the range to reorder."
 msgstr "Impossible de lire la plage à réordonner."
@@ -2947,6 +2944,9 @@ msgstr "Non indexés"
 
 msgid "Unstaged Changes"
 msgstr "Modifications non indexées"
+
+msgid "Unstaged changes (git diff)"
+msgstr "Modifications non indexées (git diff)"
 
 msgid "Unstaged edits are lost"
 msgstr "Les modifications non indexées sont perdues"
