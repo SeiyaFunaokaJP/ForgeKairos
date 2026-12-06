@@ -269,6 +269,32 @@ message GitRunCommandResponse {
   bool hooks_disabled = 4;
 }
 
+// Writes a patch file on the repository's host, straight from git's output. The
+// patch never travels as text: that would change CRLF line endings and bytes
+// that are not UTF-8, and git would then reject the patch.
+message GitWritePatch {
+  uint64 project_id = 1;
+  uint64 repository_id = 2;
+  PatchSource source = 3;
+  // Absolute path on the host.
+  string destination = 4;
+
+  enum PatchSource {
+    UNCOMMITTED = 0;
+    WORKTREE = 1;
+    INDEX = 2;
+    HEAD_COMMIT = 3;
+  }
+}
+
+message GitWritePatchResponse {
+  string stderr = 1;
+  // Absent when the process was terminated by a signal.
+  optional int32 exit_code = 2;
+  // False when git failed or printed no changes; no file is written then.
+  bool written = 3;
+}
+
 // client -> remote_server (ADR-F93). The git account a repository on the host
 // commits as, picked in the client's settings. Only what the host's git may be
 // told: never a token, nor a key file of the client's machine. A host from

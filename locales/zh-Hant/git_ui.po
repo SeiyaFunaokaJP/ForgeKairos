@@ -182,6 +182,9 @@ msgstr "所有衝突皆已標記為已解決"
 msgid "All three move the current branch back to the chosen commit and undo the commits after it. soft keeps the undone commits' changes as staged changes and mixed as unstaged ones, so you can commit them again. hard throws away the undone commits' changes and the changes you have not committed yet as well (uncommitted changes cannot be recovered)."
 msgstr "三者都會將目前分支退回至選擇的提交，並復原其後的提交。soft 會將被復原提交的變更保留為已暫存的變更，mixed 則保留為未暫存的變更，因此可以重新提交。hard 會捨棄被復原提交的變更，以及尚未提交的變更（未提交的變更無法復原）。"
 
+msgid "All uncommitted changes (git diff HEAD)"
+msgstr "所有未提交的變更（git diff HEAD）"
+
 msgid "Already pushed, so a force push (with lease) is needed afterwards"
 msgstr "已推送，因此之後需要強制推送（with lease）"
 
@@ -203,8 +206,8 @@ msgstr "另一個遠端作業正在執行。完成後請再推送一次。"
 msgid "Another remote operation is running. Try again once it has finished."
 msgstr "另一個遠端作業正在執行。完成後請再試一次。"
 
-msgid "Applied the patch file with a 3-way merge and staged it."
-msgstr "已以三向合併套用修補檔並加以暫存。"
+msgid "Applied the patch file with a 3-way merge."
+msgstr "已以三向合併套用修補檔。"
 
 msgid "Applied the patch file."
 msgstr "已套用修補檔。"
@@ -337,9 +340,6 @@ msgstr "變更"
 
 msgid "Changes how the list of changes is shown (list or tree, sort order, grouping). Does nothing to the files"
 msgstr "變更變更清單的顯示方式（清單或樹狀、排序方式、分組）。不會對檔案做任何處理"
-
-msgid "Changes in the working tree (git diff)"
-msgstr "工作樹中的變更（git diff）"
 
 msgid "Changes only this commit's message"
 msgstr "只變更此提交的訊息"
@@ -717,9 +717,6 @@ msgstr "無法讀取開發分支的範圍：{}"
 
 msgid "Could not read the excluded commits: {}"
 msgstr "無法讀取被排除的提交：{}"
-
-msgid "Could not read the patch file {}"
-msgstr "無法讀取修補檔 {}"
 
 msgid "Could not read the range to reorder."
 msgstr "無法讀取要重新排序的範圍。"
@@ -2905,6 +2902,9 @@ msgstr "未暫存"
 
 msgid "Unstaged Changes"
 msgstr "未暫存的變更"
+
+msgid "Unstaged changes (git diff)"
+msgstr "未暫存的變更（git diff）"
 
 msgid "Unstaged edits are lost"
 msgstr "未暫存的編輯會遺失"

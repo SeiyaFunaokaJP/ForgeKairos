@@ -188,6 +188,9 @@ msgstr "Todos los conflictos marcados como resueltos"
 msgid "All three move the current branch back to the chosen commit and undo the commits after it. soft keeps the undone commits' changes as staged changes and mixed as unstaged ones, so you can commit them again. hard throws away the undone commits' changes and the changes you have not committed yet as well (uncommitted changes cannot be recovered)."
 msgstr "Las tres opciones devuelven la rama actual al commit elegido y deshacen los commits posteriores. soft conserva los cambios de los commits deshechos como cambios preparados y mixed como cambios sin preparar, para que pueda volver a hacer commit de ellos. hard descarta los cambios de los commits deshechos y también los cambios de los que aún no hizo commit (los cambios sin commit no se pueden recuperar)."
 
+msgid "All uncommitted changes (git diff HEAD)"
+msgstr "Todos los cambios sin commit (git diff HEAD)"
+
 msgid "Already pushed, so a force push (with lease) is needed afterwards"
 msgstr "Ya se hizo push, así que después será necesario un push forzado (con lease)"
 
@@ -209,8 +212,8 @@ msgstr "Hay otra operación remota en ejecución. Vuelva a hacer push cuando ter
 msgid "Another remote operation is running. Try again once it has finished."
 msgstr "Hay otra operación remota en ejecución. Vuelva a intentarlo cuando termine."
 
-msgid "Applied the patch file with a 3-way merge and staged it."
-msgstr "Se aplicó el archivo de parche con una fusión de 3 vías y se preparó."
+msgid "Applied the patch file with a 3-way merge."
+msgstr "Se aplicó el archivo de parche con una fusión de 3 vías."
 
 msgid "Applied the patch file."
 msgstr "Se aplicó el archivo de parche."
@@ -343,9 +346,6 @@ msgstr "Cambios"
 
 msgid "Changes how the list of changes is shown (list or tree, sort order, grouping). Does nothing to the files"
 msgstr "Cambia cómo se muestra la lista de cambios (lista o árbol, orden, agrupación). No modifica los archivos"
-
-msgid "Changes in the working tree (git diff)"
-msgstr "Cambios en el árbol de trabajo (git diff)"
 
 msgid "Changes only this commit's message"
 msgstr "Cambia solo el mensaje de este commit"
@@ -728,9 +728,6 @@ msgstr "No se pudo leer el intervalo de la rama de desarrollo: {}"
 
 msgid "Could not read the excluded commits: {}"
 msgstr "No se pudieron leer los commits excluidos: {}"
-
-msgid "Could not read the patch file {}"
-msgstr "No se pudo leer el archivo de parche {}"
 
 msgid "Could not read the range to reorder."
 msgstr "No se pudo leer el intervalo para reordenar."
@@ -2947,6 +2944,9 @@ msgstr "Sin preparar"
 
 msgid "Unstaged Changes"
 msgstr "Cambios sin preparar"
+
+msgid "Unstaged changes (git diff)"
+msgstr "Cambios sin preparar (git diff)"
 
 msgid "Unstaged edits are lost"
 msgstr "Se pierden las ediciones sin preparar"

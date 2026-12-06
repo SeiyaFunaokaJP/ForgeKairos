@@ -182,6 +182,9 @@ msgstr "모든 충돌이 해결된 것으로 표시됨"
 msgid "All three move the current branch back to the chosen commit and undo the commits after it. soft keeps the undone commits' changes as staged changes and mixed as unstaged ones, so you can commit them again. hard throws away the undone commits' changes and the changes you have not committed yet as well (uncommitted changes cannot be recovered)."
 msgstr "세 가지 모두 현재 브랜치를 선택한 커밋으로 되돌리고 그 이후의 커밋을 취소합니다. soft는 취소된 커밋의 변경 사항을 스테이징된 변경 사항으로, mixed는 스테이징되지 않은 변경 사항으로 남기므로 다시 커밋할 수 있습니다. hard는 취소된 커밋의 변경 사항과 아직 커밋하지 않은 변경 사항까지 모두 버립니다(커밋되지 않은 변경 사항은 복구할 수 없습니다)."
 
+msgid "All uncommitted changes (git diff HEAD)"
+msgstr "커밋되지 않은 모든 변경 사항 (git diff HEAD)"
+
 msgid "Already pushed, so a force push (with lease) is needed afterwards"
 msgstr "이미 푸시했으므로 이후에 강제 푸시(lease 사용)가 필요합니다"
 
@@ -203,8 +206,8 @@ msgstr "다른 원격 작업이 실행 중입니다. 완료된 후 다시 푸시
 msgid "Another remote operation is running. Try again once it has finished."
 msgstr "다른 원격 작업이 실행 중입니다. 완료된 후 다시 시도하세요."
 
-msgid "Applied the patch file with a 3-way merge and staged it."
-msgstr "3-way 병합으로 패치 파일을 적용하고 스테이징했습니다."
+msgid "Applied the patch file with a 3-way merge."
+msgstr "3-way 병합으로 패치 파일을 적용했습니다."
 
 msgid "Applied the patch file."
 msgstr "패치 파일을 적용했습니다."
@@ -337,9 +340,6 @@ msgstr "변경 사항"
 
 msgid "Changes how the list of changes is shown (list or tree, sort order, grouping). Does nothing to the files"
 msgstr "변경 사항 목록의 표시 방식(목록 또는 트리, 정렬 순서, 그룹화)을 변경합니다. 파일에는 아무 영향이 없습니다"
-
-msgid "Changes in the working tree (git diff)"
-msgstr "작업 트리의 변경 사항 (git diff)"
 
 msgid "Changes only this commit's message"
 msgstr "이 커밋의 메시지만 변경합니다"
@@ -717,9 +717,6 @@ msgstr "개발 브랜치의 범위를 읽지 못했습니다: {}"
 
 msgid "Could not read the excluded commits: {}"
 msgstr "제외한 커밋을 읽지 못했습니다: {}"
-
-msgid "Could not read the patch file {}"
-msgstr "패치 파일 {}을(를) 읽지 못했습니다"
 
 msgid "Could not read the range to reorder."
 msgstr "순서를 변경할 범위를 읽지 못했습니다."
@@ -2905,6 +2902,9 @@ msgstr "스테이징되지 않음"
 
 msgid "Unstaged Changes"
 msgstr "스테이징되지 않은 변경 사항"
+
+msgid "Unstaged changes (git diff)"
+msgstr "스테이징되지 않은 변경 사항 (git diff)"
 
 msgid "Unstaged edits are lost"
 msgstr "스테이징되지 않은 편집 내용이 손실됩니다"

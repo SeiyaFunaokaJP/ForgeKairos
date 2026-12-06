@@ -188,6 +188,9 @@ msgstr "Alle Konflikte als aufgelöst markiert"
 msgid "All three move the current branch back to the chosen commit and undo the commits after it. soft keeps the undone commits' changes as staged changes and mixed as unstaged ones, so you can commit them again. hard throws away the undone commits' changes and the changes you have not committed yet as well (uncommitted changes cannot be recovered)."
 msgstr "Alle drei setzen den aktuellen Branch auf den gewählten Commit zurück und machen die Commits danach rückgängig. soft behält die Änderungen der rückgängig gemachten Commits als gestagte Änderungen, mixed als nicht gestagte, sodass Sie sie erneut committen können. hard verwirft die Änderungen der rückgängig gemachten Commits und auch die noch nicht committeten Änderungen (nicht committete Änderungen können nicht wiederhergestellt werden)."
 
+msgid "All uncommitted changes (git diff HEAD)"
+msgstr "Alle nicht committeten Änderungen (git diff HEAD)"
+
 msgid "Already pushed, so a force push (with lease) is needed afterwards"
 msgstr "Bereits gepusht, daher ist danach ein Force-Push (mit Lease) erforderlich"
 
@@ -209,8 +212,8 @@ msgstr "Ein anderer Remote-Vorgang wird ausgeführt. Pushen Sie erneut, sobald e
 msgid "Another remote operation is running. Try again once it has finished."
 msgstr "Ein anderer Remote-Vorgang wird ausgeführt. Versuchen Sie es erneut, sobald er abgeschlossen ist."
 
-msgid "Applied the patch file with a 3-way merge and staged it."
-msgstr "Die Patchdatei wurde mit einem 3-Way-Merge angewendet und gestagt."
+msgid "Applied the patch file with a 3-way merge."
+msgstr "Die Patchdatei wurde mit einem 3-Way-Merge angewendet."
 
 msgid "Applied the patch file."
 msgstr "Die Patchdatei wurde angewendet."
@@ -343,9 +346,6 @@ msgstr "Änderungen"
 
 msgid "Changes how the list of changes is shown (list or tree, sort order, grouping). Does nothing to the files"
 msgstr "Ändert die Darstellung der Änderungsliste (Liste oder Baum, Sortierung, Gruppierung). Die Dateien bleiben unverändert"
-
-msgid "Changes in the working tree (git diff)"
-msgstr "Änderungen im Arbeitsverzeichnis (git diff)"
 
 msgid "Changes only this commit's message"
 msgstr "Ändert nur die Nachricht dieses Commits"
@@ -728,9 +728,6 @@ msgstr "Der Bereich des Entwicklungsbranches konnte nicht gelesen werden: {}"
 
 msgid "Could not read the excluded commits: {}"
 msgstr "Die ausgeschlossenen Commits konnten nicht gelesen werden: {}"
-
-msgid "Could not read the patch file {}"
-msgstr "Die Patchdatei {} konnte nicht gelesen werden"
 
 msgid "Could not read the range to reorder."
 msgstr "Der neu anzuordnende Bereich konnte nicht gelesen werden."
@@ -2947,6 +2944,9 @@ msgstr "Nicht gestagt"
 
 msgid "Unstaged Changes"
 msgstr "Nicht gestagte Änderungen"
+
+msgid "Unstaged changes (git diff)"
+msgstr "Nicht gestagte Änderungen (git diff)"
 
 msgid "Unstaged edits are lost"
 msgstr "Nicht gestagte Bearbeitungen gehen verloren"

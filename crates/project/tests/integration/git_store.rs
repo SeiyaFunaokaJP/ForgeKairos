@@ -1824,7 +1824,7 @@ mod fixup_tests {
 
     use collections::HashSet;
     use fs::RealFs;
-    use git::repository::{FixupChanges, FixupOutcome, repo_path};
+    use git::repository::{FixupChanges, FixupOutcome, PatchSource, repo_path};
     use gpui::{Entity, TestAppContext};
     use project::{
         Project,
@@ -1982,6 +1982,124 @@ mod fixup_tests {
             .await
             .expect("the fixup should run");
         (root, work_dir, shas, outcome)
+    }
+
+    /// `git apply --3way` stages what it applies, which would hide the applied changes from
+    /// `git diff`. They come out unstaged, a new file untracked, the way a plain `git apply`
+    /// leaves them, and a change that was staged beforehand stays staged.
+    #[gpui::test]
+    async fn test_three_way_patch_application_leaves_the_changes_unstaged(cx: &mut TestAppContext) {
+        init_test(cx);
+        let root = TempTree::new(json!({ "project": {} }));
+        let work_dir = root.path().join("project");
+        init_repository(&work_dir);
+        commit_file(
+            &work_dir,
+            "a.txt",
+            "one\ntwo\nthree\nfour\nfive\n",
+            "a",
+            ANN,
+        );
+        commit_file(&work_dir, "staged.txt", "staged\n", "staged", ANN);
+
+        write(&work_dir, "a.txt", "one\ntwo\nthree\nfour\nfive\nsix\n");
+        write(&work_dir, "n[1].txt", "new\n");
+        git(&work_dir, &["add", "-A"]);
+        let patch = format!("{}\n", git(&work_dir, &["diff", "--cached", "--binary"]));
+        git(&work_dir, &["reset", "-q", "--hard"]);
+
+        // The patch's context no longer matches, so only a 3-way merge can apply it.
+        commit_file(
+            &work_dir,
+            "a.txt",
+            "ONE\ntwo\nthree\nfour\nfive\n",
+            "drift",
+            BOB,
+        );
+        write(&work_dir, "staged.txt", "staged\nmore\n");
+        git(&work_dir, &["add", "staged.txt"]);
+
+        let patch_path = root.path().join("drifted.patch");
+        std::fs::write(&patch_path, patch).expect("the patch should be written");
+
+        let (_project, repository) = open_repository(&work_dir, cx).await;
+        let output = repository
+            .update(cx, |repository, cx| {
+                repository.apply_patch(patch_path, true, cx)
+            })
+            .await
+            .expect("the git job should not be dropped")
+            .expect("git should run");
+        assert!(output.succeeded(), "{}", output.failure_message());
+
+        assert_eq!(
+            read(&work_dir, "a.txt"),
+            "ONE\ntwo\nthree\nfour\nfive\nsix\n"
+        );
+        assert_eq!(read(&work_dir, "n[1].txt"), "new\n");
+        assert_eq!(
+            git(
+                &work_dir,
+                &["status", "--porcelain", "--untracked-files=all"]
+            ),
+            " M a.txt\nM  staged.txt\n?? n[1].txt"
+        );
+    }
+
+    /// A patch file holds the bytes git printed and is applied from those bytes: CRLF line
+    /// endings and text that is not UTF-8 (Shift-JIS here) survive the round trip, which they
+    /// do not when the patch passes through a `String` or a text buffer. The staged half of
+    /// the changes is in the patch too.
+    #[gpui::test]
+    async fn test_patch_file_round_trip_keeps_crlf_and_non_utf8_bytes(cx: &mut TestAppContext) {
+        init_test(cx);
+        let root = TempTree::new(json!({ "project": {} }));
+        let work_dir = root.path().join("project");
+        init_repository(&work_dir);
+        let write_bytes = |path: &str, contents: &[u8]| {
+            std::fs::write(work_dir.join(path), contents).expect("the file should be written");
+        };
+        let read_bytes =
+            |path: &str| std::fs::read(work_dir.join(path)).expect("the file should be readable");
+
+        // "日本語" in Shift-JIS, which is not valid UTF-8.
+        const SHIFT_JIS: &[u8] = b"\x93\xfa\x96\x7b\x8c\xea";
+        write_bytes("crlf.txt", b"one\r\ntwo\r\n");
+        write_bytes("sjis.txt", &[SHIFT_JIS, b"\n"].concat());
+        git(&work_dir, &["add", "-A"]);
+        git_output(&work_dir, &["commit", "-q", "-m", "base"], Some(ANN));
+
+        let changed_crlf = b"one\r\ntwo\r\nthree\r\n".to_vec();
+        let changed_sjis = [SHIFT_JIS, b"\n", SHIFT_JIS, SHIFT_JIS, b"\n"].concat();
+        write_bytes("crlf.txt", &changed_crlf);
+        write_bytes("sjis.txt", &changed_sjis);
+        git(&work_dir, &["add", "crlf.txt"]);
+
+        let patch_path = root.path().join("out.patch");
+        let (_project, repository) = open_repository(&work_dir, cx).await;
+        let written = repository
+            .update(cx, |repository, _| {
+                repository.write_patch(PatchSource::Uncommitted, patch_path.clone())
+            })
+            .await
+            .expect("the git job should not be dropped")
+            .expect("git should run");
+        assert!(written.git.succeeded(), "{}", written.git.failure_message());
+        assert!(written.written);
+
+        git(&work_dir, &["reset", "-q", "--hard"]);
+        assert_eq!(read_bytes("crlf.txt"), b"one\r\ntwo\r\n");
+
+        let applied = repository
+            .update(cx, |repository, cx| {
+                repository.apply_patch(patch_path, false, cx)
+            })
+            .await
+            .expect("the git job should not be dropped")
+            .expect("git should run");
+        assert!(applied.succeeded(), "{}", applied.failure_message());
+        assert_eq!(read_bytes("crlf.txt"), changed_crlf);
+        assert_eq!(read_bytes("sjis.txt"), changed_sjis);
     }
 
     /// The staged changes go into the older commit; the commits after it keep their authors,

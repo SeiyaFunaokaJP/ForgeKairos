@@ -6482,12 +6482,17 @@ impl GitPanel {
         cx: &mut Context<Self>,
     ) {
         let workspace = self.workspace.clone();
-        let project = self.project.clone();
 
         let sources = [
+            // First, so that it is what Enter picks: a patch of the unstaged changes alone
+            // comes out empty once the changes are staged, which reads as "nothing changed".
+            (
+                PatchSource::Uncommitted,
+                i18n::t!("All uncommitted changes (git diff HEAD)"),
+            ),
             (
                 PatchSource::Worktree,
-                i18n::t!("Changes in the working tree (git diff)"),
+                i18n::t!("Unstaged changes (git diff)"),
             ),
             (
                 PatchSource::Index,
@@ -6523,9 +6528,7 @@ impl GitPanel {
                 return;
             };
 
-            match Self::write_new_patch(repository, workspace, project, source, start_directory, cx)
-                .await
-            {
+            match Self::write_new_patch(repository, workspace, source, start_directory, cx).await {
                 Ok(Some(destination)) => {
                     this.update(cx, |this, cx| {
                         this.show_success_toast(
@@ -6553,7 +6556,6 @@ impl GitPanel {
     async fn write_new_patch(
         repository: Entity<Repository>,
         workspace: WeakEntity<Workspace>,
-        project: Entity<Project>,
         source: PatchSource,
         start_directory: Option<PathBuf>,
         cx: &mut AsyncWindowContext,
@@ -6593,49 +6595,20 @@ impl GitPanel {
             return Ok(None);
         };
 
-        let fs = project.read_with(cx, |project, _| {
-            project.is_local().then(|| project.fs().clone())
-        });
-        if let Some(fs) = fs {
-            // Written straight to the file system. Routing this through
-            // `find_or_create_worktree` + `save_buffer_as` would attach a
-            // worktree for the destination to the project and start scanning
-            // it, just to write one file the user does not want opened.
-            fs.atomic_write(destination.clone(), output.stdout)
-                .await
-                .with_context(|| {
-                    i18n::t!("Could not save the patch file {}", destination.display())
-                })?;
-        } else {
-            // Remote project: the path came from the host's own directory
-            // lister, so it exists there and not necessarily on this machine.
-            // Writing through the project is what gets the bytes to the host.
-            let (worktree, relative_path) = project
-                .update(cx, |project, cx| {
-                    project.find_or_create_worktree(&destination, false, cx)
-                })
-                .await?;
-            let worktree_id = worktree.read_with(cx, |worktree, _| worktree.id());
-            let buffer = project
-                .update(cx, |project, cx| project.create_buffer(None, false, cx))
-                .await?;
-            buffer.update(cx, |buffer, cx| {
-                buffer.set_line_ending(language::LineEnding::Unix, cx);
-                buffer.set_text(output.stdout.as_str(), cx);
-            });
-            project
-                .update(cx, |project, cx| {
-                    project.save_buffer_as(
-                        buffer,
-                        ProjectPath {
-                            worktree_id,
-                            path: relative_path,
-                        },
-                        cx,
-                    )
-                })
-                .await?;
-        }
+        // Written by git's host straight from git's output. As text, the patch would lose
+        // its CRLF line endings and any byte that is not UTF-8, and no longer apply.
+        let written = repository
+            .update(cx, |repository, _| {
+                repository.write_patch(source, destination.clone())
+            })
+            .await?
+            .with_context(|| i18n::t!("Could not save the patch file {}", destination.display()))?;
+        anyhow::ensure!(written.git.succeeded(), "{}", written.git.failure_message());
+        anyhow::ensure!(
+            written.written,
+            "{}",
+            i18n::t!("There were no changes to put in a patch file.")
+        );
 
         Ok(Some(destination.to_string_lossy().into_owned()))
     }
@@ -6645,11 +6618,10 @@ impl GitPanel {
             return;
         };
         let workspace = self.workspace.clone();
-        let project = self.project.clone();
 
         cx.spawn_in(window, async move |this, cx| {
             // `None` means the user dismissed the file dialog.
-            let Some(result) = Self::apply_chosen_patch(repository, workspace, project, cx)
+            let Some(result) = Self::apply_chosen_patch(repository, workspace, cx)
                 .await
                 .transpose()
             else {
@@ -6698,8 +6670,7 @@ impl GitPanel {
                     .context(i18n::t!(
                         "The folder of the patch file was removed from the project."
                     ))?;
-                let contents = Self::load_patch_file(&project, abs_path, cx).await?;
-                Self::apply_patch_contents(repository, contents, cx).await
+                Self::apply_patch_at(repository, abs_path, cx).await
             }
             .await;
             this.update(cx, |this, cx| {
@@ -6717,7 +6688,6 @@ impl GitPanel {
     async fn apply_chosen_patch(
         repository: Entity<Repository>,
         workspace: WeakEntity<Workspace>,
-        project: Entity<Project>,
         cx: &mut AsyncWindowContext,
     ) -> Result<Option<(git::repository::GitCommandOutput, bool)>> {
         // Opened from inside the task for the same reason as in
@@ -6747,69 +6717,27 @@ impl GitPanel {
             return Ok(None);
         };
 
-        let contents = Self::load_patch_file(&project, patch_path, cx).await?;
-        Self::apply_patch_contents(repository, contents, cx)
+        Self::apply_patch_at(repository, patch_path, cx)
             .await
             .map(Some)
     }
 
-    /// Reads the patch file at `abs_path`, a path on the machine the project
-    /// lives on.
-    async fn load_patch_file(
-        project: &Entity<Project>,
-        abs_path: PathBuf,
-        cx: &mut AsyncWindowContext,
-    ) -> Result<String> {
-        let fs = project.read_with(cx, |project, _| {
-            project.is_local().then(|| project.fs().clone())
-        });
-        if let Some(fs) = fs {
-            // Read directly, for the same reason the local save writes
-            // directly: opening the patch through the project would add a
-            // worktree and a buffer for a file the user only wants applied.
-            return fs
-                .load(&abs_path)
-                .await
-                .with_context(|| i18n::t!("Could not read the patch file {}", abs_path.display()));
-        }
-        // Remote project: the file is on the host, and the project is how its
-        // contents get here. A patch inside one of the project's folders is
-        // read through that folder's worktree; only one outside them gets a
-        // hidden worktree of its own.
-        let (worktree, relative_path) = project
-            .update(cx, |project, cx| {
-                project.find_or_create_worktree(&abs_path, false, cx)
-            })
-            .await?;
-        let worktree_id = worktree.read_with(cx, |worktree, _| worktree.id());
-        let buffer = project
-            .update(cx, |project, cx| {
-                project.open_buffer(
-                    ProjectPath {
-                        worktree_id,
-                        path: relative_path,
-                    },
-                    cx,
-                )
-            })
-            .await?;
-        Ok(buffer.read_with(cx, |buffer, _| buffer.text()))
-    }
-
     /// Returns git's output plus whether the `--3way` retry produced it.
-    async fn apply_patch_contents(
+    ///
+    /// `patch_path` is a path on the machine the repository is on. Git reads the
+    /// file there itself, so the patch is applied byte for byte.
+    async fn apply_patch_at(
         repository: Entity<Repository>,
-        contents: String,
+        patch_path: PathBuf,
         cx: &mut AsyncWindowContext,
     ) -> Result<(git::repository::GitCommandOutput, bool)> {
         // Plain `git apply` is all-or-nothing, so it is the safe first
         // attempt. `--3way` is the "try harder" retry: it can apply a patch
-        // whose context has drifted, but it also stages what it applies and
-        // may leave conflict markers behind, which must not happen on top of
-        // an already half-applied patch.
+        // whose context has drifted, but it may leave conflict markers behind,
+        // which must not happen on top of an already half-applied patch.
         let plain = repository
             .update(cx, |repository, cx| {
-                repository.apply_patch(contents.clone(), false, cx)
+                repository.apply_patch(patch_path.clone(), false, cx)
             })
             .await??;
         if plain.succeeded() {
@@ -6817,7 +6745,7 @@ impl GitPanel {
         }
         let three_way = repository
             .update(cx, |repository, cx| {
-                repository.apply_patch(contents, true, cx)
+                repository.apply_patch(patch_path, true, cx)
             })
             .await??;
         Ok((three_way, true))
@@ -6833,7 +6761,7 @@ impl GitPanel {
                 if output.succeeded() && used_three_way {
                     self.show_git_output_toast(
                         "apply",
-                        i18n::t!("Applied the patch file with a 3-way merge and staged it."),
+                        i18n::t!("Applied the patch file with a 3-way merge."),
                         &output,
                         cx,
                     );
@@ -15888,16 +15816,16 @@ mod tests {
     ) {
         init_test(cx);
         let (fs, project, _workspace, _panel, mut cx) = setup_docked_git_panel(cx).await;
-        set_fake_git_command_output(&fs, "diff --binary", TEST_PATCH);
+        set_fake_git_command_output(&fs, "diff --binary HEAD", TEST_PATCH);
 
         cx.dispatch_action(git::CreatePatch);
         cx.run_until_parked();
 
-        // Confirm the first source, "作業ツリーの変更 (git diff)".
+        // Confirm the first source, "All uncommitted changes (git diff HEAD)".
         cx.dispatch_action(menu::Confirm);
         cx.run_until_parked();
 
-        let destination = PathBuf::from(path!("/elsewhere/worktree.patch"));
+        let destination = PathBuf::from(path!("/elsewhere/uncommitted.patch"));
         cx.simulate_new_path_selection({
             let destination = destination.clone();
             move |_| Some(destination)
@@ -15906,10 +15834,18 @@ mod tests {
 
         assert_eq!(
             fake_git_command_log(&fs),
-            vec![(
-                vec!["diff".to_string(), "--binary".to_string()],
-                None::<String>
-            )]
+            // Once to see whether there is anything to save, once to write the file.
+            vec![
+                (
+                    vec![
+                        "diff".to_string(),
+                        "--binary".to_string(),
+                        "HEAD".to_string()
+                    ],
+                    None::<String>
+                );
+                2
+            ]
         );
         assert_eq!(
             fs.load(&destination).await.expect("patch file was written"),
@@ -15927,7 +15863,7 @@ mod tests {
     async fn test_create_patch_reports_an_empty_diff(cx: &mut TestAppContext) {
         init_test(cx);
         let (fs, _project, _workspace, _panel, mut cx) = setup_docked_git_panel(cx).await;
-        set_fake_git_command_output(&fs, "diff --binary", "");
+        set_fake_git_command_output(&fs, "diff --binary HEAD", "");
 
         cx.dispatch_action(git::CreatePatch);
         cx.run_until_parked();
@@ -15951,7 +15887,11 @@ mod tests {
             }),
         )
         .await;
-        set_fake_git_command_output(&fs, "apply", "");
+        set_fake_git_command_output(
+            &fs,
+            &format!("apply -- {}", path!("/elsewhere/fix.patch")),
+            "",
+        );
 
         cx.dispatch_action(git::ApplyPatch);
         cx.run_until_parked();
@@ -15964,11 +15904,18 @@ mod tests {
         });
         cx.run_until_parked();
 
-        // A single plain `git apply` with the patch on stdin: the `--3way`
+        // A single plain `git apply` that reads the file itself: the `--3way`
         // retry only runs when the plain attempt fails.
         assert_eq!(
             fake_git_command_log(&fs),
-            vec![(vec!["apply".to_string()], Some(TEST_PATCH.to_string()))]
+            vec![(
+                vec![
+                    "apply".to_string(),
+                    "--".to_string(),
+                    path!("/elsewhere/fix.patch").to_string()
+                ],
+                None::<String>
+            )]
         );
         // Reading the patch must not pull its directory into the project.
         project.read_with(&cx, |project, cx| {
@@ -15989,7 +15936,7 @@ mod tests {
         .await;
         fs.with_git_state(path!("/project/.git").as_ref(), false, |state| {
             state.command_outputs.insert(
-                "apply".into(),
+                format!("apply -- {}", path!("/elsewhere/fix.patch")),
                 git::repository::GitCommandOutput {
                     stdout: String::new(),
                     stderr: "error: patch does not apply\n".into(),
@@ -15997,7 +15944,15 @@ mod tests {
                 },
             );
             state.command_outputs.insert(
-                "apply --3way".into(),
+                "diff --cached --name-only --no-renames -z".into(),
+                git::repository::GitCommandOutput {
+                    stdout: String::new(),
+                    stderr: String::new(),
+                    exit_code: Some(0),
+                },
+            );
+            state.command_outputs.insert(
+                format!("apply --3way -- {}", path!("/elsewhere/fix.patch")),
                 git::repository::GitCommandOutput {
                     stdout: String::new(),
                     stderr: String::new(),
@@ -16014,14 +15969,30 @@ mod tests {
         });
         cx.run_until_parked();
 
+        // The staged paths are listed on both sides of the retry, so that what it staged
+        // can be unstaged again.
+        let staged_paths = ["diff", "--cached", "--name-only", "--no-renames", "-z"]
+            .map(str::to_string)
+            .to_vec();
+        let patch_path = path!("/elsewhere/fix.patch").to_string();
         assert_eq!(
             fake_git_command_log(&fs),
             vec![
-                (vec!["apply".to_string()], Some(TEST_PATCH.to_string())),
                 (
-                    vec!["apply".to_string(), "--3way".to_string()],
-                    Some(TEST_PATCH.to_string())
+                    vec!["apply".to_string(), "--".to_string(), patch_path.clone()],
+                    None
                 ),
+                (staged_paths.clone(), None),
+                (
+                    vec![
+                        "apply".to_string(),
+                        "--3way".to_string(),
+                        "--".to_string(),
+                        patch_path
+                    ],
+                    None
+                ),
+                (staged_paths, None),
             ]
         );
     }

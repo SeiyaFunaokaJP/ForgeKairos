@@ -13553,7 +13553,7 @@ fn click_context_menu_item(item: &'static str, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// Picks the first patch source, "作業ツリーの変更 (git diff)", then answers
+/// Picks the first patch source, "All uncommitted changes (git diff HEAD)", then answers
 /// the save dialog with `destination` and returns the directory it opened in.
 fn finish_creating_patch(destination: &Path, cx: &mut VisualTestContext) -> Option<PathBuf> {
     cx.dispatch_action(menu::Confirm);
@@ -13661,7 +13661,7 @@ async fn test_create_patch_from_folder_context_menu(cx: &mut gpui::TestAppContex
     set_fake_git_command_output(
         &fs,
         path!("/project/.git"),
-        "diff --binary",
+        "diff --binary HEAD",
         PATCH_FILE_CONTENTS,
     );
     let (panel, cx) = add_project_and_git_panels(&project, cx);
@@ -13678,10 +13678,18 @@ async fn test_create_patch_from_folder_context_menu(cx: &mut gpui::TestAppContex
     );
     assert_eq!(
         fake_git_command_log(&fs, path!("/project/.git")),
-        vec![(
-            vec!["diff".to_string(), "--binary".to_string()],
-            None::<String>
-        )]
+        // Once to see whether there is anything to save, once to write the file.
+        vec![
+            (
+                vec![
+                    "diff".to_string(),
+                    "--binary".to_string(),
+                    "HEAD".to_string()
+                ],
+                None::<String>
+            );
+            2
+        ]
     );
     assert_eq!(
         fs.load(&destination)
@@ -13752,13 +13760,13 @@ async fn setup_two_repository_project(
     set_fake_git_command_output(
         &fs,
         path!("/active/.git"),
-        "diff --binary",
+        "diff --binary HEAD",
         PATCH_FILE_CONTENTS,
     );
     set_fake_git_command_output(
         &fs,
         path!("/other/.git"),
-        "diff --binary",
+        "diff --binary HEAD",
         PATCH_FILE_CONTENTS,
     );
     (fs, project)
@@ -13767,10 +13775,18 @@ async fn setup_two_repository_project(
 fn assert_patch_taken_from_the_other_repository(fs: &FakeFs) {
     assert_eq!(
         fake_git_command_log(fs, path!("/other/.git")),
-        vec![(
-            vec!["diff".to_string(), "--binary".to_string()],
-            None::<String>
-        )]
+        // Once to see whether there is anything to save, once to write the file.
+        vec![
+            (
+                vec![
+                    "diff".to_string(),
+                    "--binary".to_string(),
+                    "HEAD".to_string()
+                ],
+                None::<String>
+            );
+            2
+        ]
     );
     assert_eq!(
         fake_git_command_log(fs, path!("/active/.git")),
@@ -13868,7 +13884,7 @@ async fn test_create_patch_from_a_folded_folder_uses_its_active_part(
     set_fake_git_command_output(
         &fs,
         path!("/project/.git"),
-        "diff --binary",
+        "diff --binary HEAD",
         PATCH_FILE_CONTENTS,
     );
     let (panel, cx) = add_project_and_git_panels(&project, cx);
@@ -13904,7 +13920,12 @@ async fn setup_patch_file_project(cx: &mut gpui::TestAppContext) -> (Arc<FakeFs>
     .await;
     let project = Project::test(fs.clone(), [path!("/project").as_ref()], cx).await;
     cx.run_until_parked();
-    set_fake_git_command_output(&fs, path!("/project/.git"), "apply", "");
+    set_fake_git_command_output(
+        &fs,
+        path!("/project/.git"),
+        &format!("apply -- {}", path!("/project/fix.patch")),
+        "",
+    );
     (fs, project)
 }
 
@@ -13938,8 +13959,12 @@ async fn test_apply_patch_from_context_menu_asks_and_runs_git_apply(cx: &mut gpu
     assert_eq!(
         fake_git_command_log(&fs, path!("/project/.git")),
         vec![(
-            vec!["apply".to_string()],
-            Some(PATCH_FILE_CONTENTS.to_string())
+            vec![
+                "apply".to_string(),
+                "--".to_string(),
+                path!("/project/fix.patch").to_string()
+            ],
+            None::<String>
         )]
     );
     assert!(!cx.did_prompt_for_paths());
