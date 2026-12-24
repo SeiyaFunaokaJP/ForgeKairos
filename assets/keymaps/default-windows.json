@@ -634,6 +634,13 @@
     },
   },
   {
+    "context": "Editor && mode == full && (extension == c || extension == cc || extension == cpp || extension == cxx || extension == m || extension == mm || extension == h || extension == hh || extension == hpp || extension == hxx)",
+    "use_key_equivalents": true,
+    "bindings": {
+      "alt-o": "editor::SwitchSourceHeader",
+    },
+  },
+  {
     "context": "Editor && extension == svg",
     "use_key_equivalents": true,
     "bindings": {

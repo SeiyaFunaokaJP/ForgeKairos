@@ -1,4 +1,5 @@
 use super::*;
+use editor::SelectionEffects;
 use futures::{StreamExt as _, channel::oneshot};
 use gpui::{TestAppContext, VisualTestContext};
 use language::{FakeLspAdapter, Language, LanguageConfig, LanguageMatcher, LanguageName, Point};
@@ -781,6 +782,156 @@ async fn test_opening_goes_to_each_call_site_in_turn(cx: &mut TestAppContext) {
         panel.focus_handle.contains_focused(window, cx)
     });
     assert!(panel_focused, "previewing keeps the focus in the panel");
+}
+
+/// Opens `src/main.rs` and `src/long.rs`, which has calls of `helper` on rows 20, 24 and 60,
+/// leaving `src/long.rs` open behind with its cursor on row 40.
+async fn setup_with_long_file(cx: &mut TestAppContext) -> (Harness, &mut VisualTestContext) {
+    let long_source = "// padding\n".repeat(80);
+    let (harness, cx) = setup_project(
+        json!({ "main.rs": MAIN_SOURCE, "long.rs": long_source }),
+        "src/main.rs",
+        rust_lang(),
+        true,
+        graph_with_incoming(vec![(
+            "helper",
+            vec![FakeCall {
+                sites: vec![(20, 3, 6), (24, 3, 6), (60, 3, 6)],
+                ..call("long_caller", "long.rs", 19)
+            }],
+        )]),
+        cx,
+    )
+    .await;
+    let long_editor = open_file(&harness, "src/long.rs", cx).await;
+    long_editor.update_in(cx, |editor, window, cx| {
+        editor.change_selections(
+            SelectionEffects::no_scroll().nav_history(false),
+            window,
+            cx,
+            |selections| selections.select_ranges([Point::new(40, 0)..Point::new(40, 0)]),
+        );
+    });
+    open_file(&harness, "src/main.rs", cx).await;
+    harness.show_callers_at(1, cx);
+    harness.select("long_caller", cx);
+    (harness, cx)
+}
+
+async fn open_file(harness: &Harness, path: &str, cx: &mut VisualTestContext) -> Entity<Editor> {
+    let editor = harness
+        .workspace
+        .update_in(cx, |workspace, window, cx| {
+            workspace.open_path(
+                (harness.worktree_id, rel_path(path)),
+                None,
+                true,
+                window,
+                cx,
+            )
+        })
+        .await
+        .expect("the file opens")
+        .downcast::<Editor>()
+        .expect("the file opens in an editor");
+    cx.executor().run_until_parked();
+    editor
+}
+
+async fn go_back(harness: &Harness, cx: &mut VisualTestContext) {
+    harness
+        .workspace
+        .update_in(cx, |workspace, window, cx| {
+            workspace.go_back(workspace.active_pane().downgrade(), window, cx)
+        })
+        .await
+        .expect("going back");
+    cx.executor().run_until_parked();
+}
+
+/// The active editor's file and the row of its cursor.
+fn place(harness: &Harness, cx: &mut VisualTestContext) -> (String, u32) {
+    harness.workspace.update(cx, |workspace, cx| {
+        let editor = workspace
+            .active_item_as::<Editor>(cx)
+            .expect("an editor is active");
+        editor.update(cx, |editor, cx| {
+            let file = editor
+                .buffer()
+                .read(cx)
+                .as_singleton()
+                .and_then(|buffer| Some(buffer.read(cx).file()?.path().as_unix_str().to_string()))
+                .expect("a file");
+            let row = editor
+                .selections
+                .newest::<Point>(&editor.display_snapshot(cx))
+                .head()
+                .row;
+            (file, row)
+        })
+    })
+}
+
+#[gpui::test]
+async fn test_going_back_from_an_opened_call_returns_to_where_it_started(cx: &mut TestAppContext) {
+    let (harness, cx) = setup_with_long_file(cx).await;
+
+    harness.dispatch(OpenSelected, cx);
+    assert_eq!(place(&harness, cx), ("src/long.rs".to_string(), 20));
+    go_back(&harness, cx).await;
+    assert_eq!(place(&harness, cx), ("src/main.rs".to_string(), 1));
+}
+
+#[gpui::test]
+async fn test_going_back_between_calls_close_to_each_other(cx: &mut TestAppContext) {
+    let (harness, cx) = setup_with_long_file(cx).await;
+
+    harness.dispatch(OpenSelected, cx);
+    harness.dispatch(OpenSelected, cx);
+    assert_eq!(place(&harness, cx), ("src/long.rs".to_string(), 24));
+    go_back(&harness, cx).await;
+    assert_eq!(place(&harness, cx), ("src/long.rs".to_string(), 20));
+    go_back(&harness, cx).await;
+    assert_eq!(place(&harness, cx), ("src/main.rs".to_string(), 1));
+}
+
+#[gpui::test]
+async fn test_previewing_adds_little_to_the_history(cx: &mut TestAppContext) {
+    let (harness, cx) = setup_with_long_file(cx).await;
+
+    harness.dispatch(PreviewSelected, cx);
+    assert_eq!(place(&harness, cx), ("src/long.rs".to_string(), 20));
+    harness.dispatch(PreviewSelected, cx);
+    assert_eq!(place(&harness, cx), ("src/long.rs".to_string(), 24));
+    go_back(&harness, cx).await;
+    assert_eq!(
+        place(&harness, cx),
+        ("src/main.rs".to_string(), 1),
+        "a preview close to the last one is not a stop of its own"
+    );
+}
+
+#[gpui::test]
+async fn test_opened_calls_join_the_tag_history_and_previews_do_not(cx: &mut TestAppContext) {
+    let (harness, cx) = setup_with_long_file(cx).await;
+    let go_to_older_tag = |cx: &mut VisualTestContext| {
+        harness.workspace.update_in(cx, |workspace, window, cx| {
+            workspace.active_pane().clone().update(cx, |pane, cx| {
+                pane.go_to_older_tag(&workspace::GoToOlderTag, window, cx)
+            })
+        });
+        cx.executor().run_until_parked();
+    };
+
+    harness.dispatch(PreviewSelected, cx);
+    go_to_older_tag(cx);
+    assert_eq!(place(&harness, cx), ("src/long.rs".to_string(), 20));
+
+    open_file(&harness, "src/main.rs", cx).await;
+    harness.dispatch(OpenSelected, cx);
+    assert_eq!(place(&harness, cx), ("src/long.rs".to_string(), 24));
+    go_to_older_tag(cx);
+    assert_eq!(place(&harness, cx), ("src/main.rs".to_string(), 1));
 }
 
 #[gpui::test]

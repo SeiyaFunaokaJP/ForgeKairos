@@ -687,6 +687,8 @@ mod tests {
         ("Step Out", "ステップアウト"),
         ("Step Over", "ステップオーバー"),
         ("Switch Branch…", "ブランチを切り替え…"),
+        // Added by ForgeKairos (ADR-F109).
+        ("Switch Header/Source", "ヘッダー/ソースを切り替え"),
         ("Terminal Panel", "ターミナルパネル"),
         ("Toggle All Docks", "すべてのドックの表示切り替え"),
         ("Toggle Bottom Dock", "下ドックの表示切り替え"),
@@ -825,6 +827,8 @@ mod tests {
         "呼び出し先を表示",
         "呼び出しグラフで呼び出し元を表示",
         "呼び出しグラフで呼び出し先を表示",
+        // Added by ForgeKairos (ADR-F109).
+        "ヘッダー/ソースを切り替え",
         "次の問題へ",
         "前の問題へ",
         "実行",

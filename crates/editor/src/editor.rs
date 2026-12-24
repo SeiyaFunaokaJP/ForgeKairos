@@ -28,6 +28,7 @@ mod emmet_ext;
 mod fold;
 mod folding_ranges;
 mod git;
+mod header_source_switch;
 mod highlight_matching_bracket;
 pub mod hover_links;
 pub mod hover_popover;
@@ -49,6 +50,7 @@ pub mod semantic_tokens;
 mod split;
 pub mod split_editor_view;
 mod symbol_index_definitions;
+pub mod symbol_jump;
 mod type_contents_hover;
 
 mod bookmarks;

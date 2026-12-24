@@ -6243,6 +6243,69 @@ mod tests {
         );
     }
 
+    /// The first action the shipped `keymaps`, loaded in order, resolve for `keystroke` in an
+    /// editor with `editor_context`.
+    fn first_binding_in(
+        keymaps: &[&str],
+        keystroke: &'static str,
+        editor_context: &str,
+        cx: &mut TestAppContext,
+    ) -> Option<String> {
+        cx.update(|cx| {
+            let bindings = keymaps
+                .iter()
+                .flat_map(|keymap| {
+                    settings::KeymapFile::load_asset_allow_partial_failure(keymap, cx).unwrap()
+                })
+                .collect::<Vec<_>>();
+            let contexts = ["Workspace", "Pane", editor_context]
+                .map(|context| gpui::KeyContext::parse(context).unwrap());
+            gpui::Keymap::new(bindings)
+                .bindings_for_input(&[gpui::Keystroke::parse(keystroke).unwrap()], &contexts)
+                .0
+                .first()
+                .map(|binding| binding.action().name().to_string())
+        })
+    }
+
+    #[gpui::test]
+    fn test_header_source_key_works_in_c_files_only(cx: &mut TestAppContext) {
+        init_keymap_test(cx);
+        let switch = Some("editor::SwitchSourceHeader".to_string());
+        for (keymap, keystroke) in [
+            ("keymaps/default-windows.json", "alt-o"),
+            ("keymaps/default-linux.json", "alt-o"),
+            ("keymaps/default-macos.json", "ctrl-alt-o"),
+        ] {
+            for extension in ["c", "cc", "cpp", "cxx", "m", "mm", "h", "hh", "hpp", "hxx"] {
+                let context = format!("Editor mode=full extension={extension}");
+                assert_eq!(
+                    first_binding_in(&[keymap], keystroke, &context, cx),
+                    switch,
+                    "{keymap} in a .{extension} file"
+                );
+            }
+            assert_eq!(
+                first_binding_in(&[keymap], keystroke, "Editor mode=full extension=rs", cx),
+                None,
+                "{keymap} in a Rust file"
+            );
+
+            let vim = [keymap, "keymaps/vim.json"];
+            let normal = "Editor mode=full extension=c VimControl vim_mode=normal";
+            assert_eq!(first_binding_in(&vim, keystroke, normal, cx), switch);
+        }
+
+        let helix = "Editor mode=full extension=c VimControl vim_mode=helix_normal";
+        for keymap in ["keymaps/default-windows.json", "keymaps/default-linux.json"] {
+            assert_eq!(
+                first_binding_in(&[keymap, "keymaps/vim.json"], "alt-o", helix, cx),
+                Some("editor::SelectLargerSyntaxNode".to_string()),
+                "Helix keeps its own key with {keymap}"
+            );
+        }
+    }
+
     #[gpui::test]
     async fn test_base_keymap(cx: &mut gpui::TestAppContext) {
         let executor = cx.executor();

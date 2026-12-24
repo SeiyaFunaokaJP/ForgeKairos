@@ -13,7 +13,10 @@ use std::{
 use anyhow::Context as _;
 use collections::HashMap;
 use db::kvp::KeyValueStore;
-use editor::{Editor, EditorEvent, SelectionEffects, scroll::Autoscroll};
+use editor::{
+    Editor, EditorEvent,
+    symbol_jump::{JumpKind, jump_to_position},
+};
 use futures::FutureExt as _;
 use gpui::{
     Action, App, AsyncWindowContext, ClickEvent, ClipboardItem, Context, Entity, EventEmitter,
@@ -1375,24 +1378,12 @@ impl CallGraphPanel {
                         .range
                         .start
                         .to_point(&location.buffer.read(cx).snapshot());
-                    let editor = workspace.open_project_item::<Editor>(
-                        None,
-                        location.buffer,
-                        true,
-                        focus,
-                        true,
-                        true,
-                        window,
-                        cx,
-                    );
-                    editor.update(cx, |editor, cx| {
-                        editor.change_selections(
-                            SelectionEffects::scroll(Autoscroll::center()),
-                            window,
-                            cx,
-                            |selections| selections.select_ranges([position..position]),
-                        );
-                    });
+                    let kind = if focus {
+                        JumpKind::Open
+                    } else {
+                        JumpKind::Preview
+                    };
+                    jump_to_position(workspace, location.buffer, position, kind, window, cx);
                 })
                 .ok();
         }));
