@@ -9,24 +9,37 @@
 use std::{ops::Range, time::Duration};
 
 use anyhow::Result;
-use collections::HashSet;
-use futures::FutureExt as _;
+use futures::{FutureExt as _, StreamExt as _, future::Shared};
 use gpui::{App, AsyncApp, Context, Entity, EntityId, Global, Task, WeakEntity};
 use language::{
-    Bias, Buffer, BufferSnapshot, CharKind, OffsetRangeExt as _, Point, ToOffset as _, ToPoint as _,
+    Bias, Buffer, BufferSnapshot, CharKind, Node, OffsetRangeExt as _, Point, ToOffset as _,
+    ToPoint as _,
 };
 use project::{
     Location, LocationLink, Project, ProjectPath,
     project_settings::ProjectSettings,
-    symbol_index_store::{DefinitionKind, IndexedDefinition, SourceLanguage},
+    symbol_index_store::{
+        ChainRootOrigin, DefinitionKind, IndexedDefinition, MemberSummaryKind, SourceLanguage,
+        SymbolIndexStatus, TypeHoverSubject, sort_definitions_by_distance,
+    },
 };
 use settings::Settings as _;
 use util::ResultExt as _;
 use workspace::{Toast, Workspace, notifications::NotificationId};
 
+use crate::hover_links::HoverLink;
+
 /// More candidates than this are not opened; a name this common is better
 /// searched for.
 const MAX_CANDIDATES: usize = 64;
+
+/// On a remote host, each candidate's file is a round trip.
+const MAX_CONCURRENT_OPENS: usize = 8;
+
+/// How long the language server has before the index may answer instead, when the index's answer
+/// is all but certain. A busy clangd (still indexing a large project) would otherwise hold up
+/// every jump until `symbol_index.language_server_timeout_ms`.
+const LANGUAGE_SERVER_HEAD_START: Duration = Duration::from_millis(400);
 
 /// How far past a name to look for the end of its declaration.
 const MAX_DECLARATION_LENGTH: usize = 4096;
@@ -39,12 +52,35 @@ pub(crate) enum NameMatchReason {
     OnlyDeclarations,
 }
 
+/// What the caller does with the definitions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DefinitionsUse {
+    Jump,
+    /// Only whether there are any matters, until [`remaining_name_matches`] is asked for.
+    Underline,
+}
+
 /// The targets of the most recent answer that came from the index, so that
 /// the list they are shown in can say they are name matches.
 #[derive(Default)]
 struct NameMatchTargets {
-    targets: HashSet<(EntityId, Range<Point>)>,
+    /// The closest to the cursor first.
+    targets: Vec<(EntityId, Range<Point>)>,
     reason: NameMatchReason,
+    /// The targets after those, when only the first was opened.
+    unopened: Option<UnopenedTargets>,
+}
+
+struct UnopenedTargets {
+    origin: Location,
+    targets: Vec<IndexTarget>,
+}
+
+/// Places that are all from the index's most recent answer.
+pub(crate) struct NameMatch {
+    pub(crate) reason: NameMatchReason,
+    /// The one of them closest to the cursor.
+    pub(crate) nearest: (EntityId, Range<Point>),
 }
 
 impl Global for NameMatchTargets {}
@@ -53,21 +89,54 @@ struct IndexQuery {
     name: String,
     near: Option<ProjectPath>,
     origin: Location,
-    is_called: bool,
+    position: text::Anchor,
+    language: SourceLanguage,
+    context: NameContext,
 }
 
-fn is_c_family(buffer: &Buffer) -> bool {
-    buffer
-        .language()
-        .is_some_and(|language| matches!(language.name().as_ref(), "C" | "C++"))
+/// What the syntax around a name says it can be. The index knows names only, and in C one name
+/// can be a function, a type and a member at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NameContext {
+    /// `foo(...)`
+    Call,
+    /// `a->foo`, `.foo =` and a member's own declaration.
+    Member,
+    /// `struct foo`, and the kinds of definition it can mean.
+    Tag(&'static [DefinitionKind]),
+    /// `foo_t`
+    Type,
+    Other,
+}
+
+/// A place the index knows, not opened yet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct IndexTarget {
+    path: ProjectPath,
+    name_range: Range<Point>,
+}
+
+impl From<IndexedDefinition> for IndexTarget {
+    fn from(definition: IndexedDefinition) -> Self {
+        Self {
+            path: definition.path,
+            name_range: definition.name_range,
+        }
+    }
+}
+
+fn source_language(buffer: &Buffer) -> Option<SourceLanguage> {
+    match buffer.language()?.name().as_ref() {
+        "C" => Some(SourceLanguage::C),
+        "C++" => Some(SourceLanguage::Cpp),
+        _ => None,
+    }
 }
 
 /// The identifier at `position`, for C and C++ buffers only.
 fn index_query(buffer: &Entity<Buffer>, position: text::Anchor, cx: &App) -> Option<IndexQuery> {
     let buffer_ref = buffer.read(cx);
-    if !is_c_family(buffer_ref) {
-        return None;
-    }
+    let language = source_language(buffer_ref)?;
     let snapshot = buffer_ref.snapshot();
     let offset = position.to_offset(&snapshot);
     let (range, kind) = snapshot.surrounding_word(offset, None);
@@ -81,7 +150,7 @@ fn index_query(buffer: &Entity<Buffer>, position: text::Anchor, cx: &App) -> Opt
     if is_in_comment_or_string(&snapshot, range.clone()) {
         return None;
     }
-    let is_called = is_called_function(&snapshot, range.clone());
+    let context = name_context(&snapshot, range.clone());
     let near = buffer_ref.file().map(|file| ProjectPath {
         worktree_id: file.worktree_id(cx),
         path: file.path().clone(),
@@ -93,32 +162,128 @@ fn index_query(buffer: &Entity<Buffer>, position: text::Anchor, cx: &App) -> Opt
             buffer: buffer.clone(),
             range: snapshot.anchor_after(range.start)..snapshot.anchor_before(range.end),
         },
-        is_called,
+        position,
+        language,
+        context,
     })
 }
 
-/// Whether `range` is the name of the function in a call, the only place where C has an
-/// implicit declaration. Elsewhere, a language server answering with the name itself is right:
-/// the name is that of a local variable, a parameter or a field being declared, which the
-/// index does not hold, and the index's namesakes are other things.
-fn is_called_function(snapshot: &BufferSnapshot, range: Range<usize>) -> bool {
+pub(crate) fn name_context(snapshot: &BufferSnapshot, range: Range<usize>) -> NameContext {
     snapshot
         .syntax_layers_for_range(range.clone(), false)
-        .any(|layer| {
-            let Some(node) = layer
+        .find_map(|layer| {
+            let node = layer
                 .node()
-                .descendant_for_byte_range(range.start, range.end)
-            else {
-                return false;
+                .descendant_for_byte_range(range.start, range.end)?;
+            let parent = node.parent()?;
+            let is_field = |field: &str| {
+                parent
+                    .child_by_field_name(field)
+                    .is_some_and(|child| child.id() == node.id())
             };
-            node.kind() == "identifier"
-                && node.parent().is_some_and(|parent| {
-                    parent.kind() == "call_expression"
-                        && parent
-                            .child_by_field_name("function")
-                            .is_some_and(|function| function.id() == node.id())
-                })
+            match node.kind() {
+                "field_identifier" => Some(NameContext::Member),
+                "identifier" if parent.kind() == "call_expression" && is_field("function") => {
+                    Some(NameContext::Call)
+                }
+                "type_identifier" => {
+                    let kinds = parent
+                        .kind()
+                        .strip_suffix("_specifier")
+                        .filter(|_| is_field("name"))
+                        .and_then(tag_kinds);
+                    Some(kinds.map_or(NameContext::Type, NameContext::Tag))
+                }
+                _ => None,
+            }
         })
+        .unwrap_or(NameContext::Other)
+}
+
+/// What a name after `keyword` can be defined as.
+fn tag_kinds(keyword: &str) -> Option<&'static [DefinitionKind]> {
+    match keyword {
+        "struct" => Some(&[DefinitionKind::Struct, DefinitionKind::Class]),
+        // `enum class name;` as well.
+        "class" => Some(&[
+            DefinitionKind::Struct,
+            DefinitionKind::Class,
+            DefinitionKind::Enum,
+        ]),
+        "union" => Some(&[DefinitionKind::Union]),
+        "enum" => Some(&[DefinitionKind::Enum]),
+        _ => None,
+    }
+}
+
+fn is_type_kind(kind: DefinitionKind) -> bool {
+    match kind {
+        DefinitionKind::Struct
+        | DefinitionKind::Union
+        | DefinitionKind::Enum
+        | DefinitionKind::Class
+        | DefinitionKind::Typedef => true,
+        DefinitionKind::Function
+        | DefinitionKind::Method
+        | DefinitionKind::Macro
+        | DefinitionKind::FunctionMacro
+        | DefinitionKind::EnumConstant
+        | DefinitionKind::Variable => false,
+    }
+}
+
+impl NameContext {
+    /// Leaves out the namesakes that a name in this place cannot mean.
+    pub(crate) fn retain_possible(
+        self,
+        definitions: &mut Vec<IndexedDefinition>,
+        language: SourceLanguage,
+    ) {
+        match self {
+            NameContext::Call => definitions.retain(|definition| match definition.kind {
+                DefinitionKind::Function
+                | DefinitionKind::Method
+                | DefinitionKind::Macro
+                | DefinitionKind::FunctionMacro
+                | DefinitionKind::Variable => true,
+                // `Point(1, 2)` makes a value of the type in C++.
+                kind => language == SourceLanguage::Cpp && is_type_kind(kind),
+            }),
+            // A macro can stand for a member (`#define f_dentry f_path.dentry`).
+            NameContext::Member => definitions.retain(|definition| {
+                definition.kind == DefinitionKind::Method || definition.kind.is_macro()
+            }),
+            NameContext::Tag(kinds) => {
+                definitions.retain(|definition| kinds.contains(&definition.kind));
+            }
+            NameContext::Type => {
+                // Code the grammar cannot follow (an unknown macro) can make other names look
+                // like types.
+                let is_possible = |kind: DefinitionKind| is_type_kind(kind) || kind.is_macro();
+                if definitions
+                    .iter()
+                    .any(|definition| is_possible(definition.kind))
+                {
+                    definitions.retain(|definition| is_possible(definition.kind));
+                }
+                // `typedef struct a { ... } a;` is one place, not two.
+                let tags = definitions
+                    .iter()
+                    .filter(|definition| {
+                        is_type_kind(definition.kind) && definition.kind != DefinitionKind::Typedef
+                    })
+                    .map(|definition| (definition.path.clone(), definition.name_range.clone()))
+                    .collect::<Vec<_>>();
+                definitions.retain(|definition| {
+                    definition.kind != DefinitionKind::Typedef
+                        || !tags.iter().any(|(path, name_range)| {
+                            *path == definition.path && overlaps(name_range, &definition.item_range)
+                        })
+                });
+            }
+            NameContext::Other => {}
+        }
+    }
 }
 
 /// Whether `range` is in a comment, or in a string literal other than an `#include`'s path:
@@ -165,6 +330,7 @@ pub(crate) fn definitions_with_index_fallback(
     project: &mut Project,
     buffer: &Entity<Buffer>,
     position: text::Anchor,
+    definitions_use: DefinitionsUse,
     cx: &mut Context<Project>,
 ) -> Task<Result<Option<Vec<LocationLink>>>> {
     let from_language_server = project.definitions(buffer, position, cx);
@@ -184,28 +350,97 @@ pub(crate) fn definitions_with_index_fallback(
                 .symbol_index
                 .language_server_timeout
         });
+    // Asked for at once, so that a wait for the language server is not followed by another for
+    // an index on a remote host.
+    let definitions = {
+        let definitions = project.symbol_index_store().update(cx, |store, cx| {
+            store.definitions(&query.name, query.near.clone(), cx)
+        });
+        cx.spawn(async move |_, cx| within(timeout, definitions, cx).await)
+            .shared()
+    };
     cx.spawn(async move |project, cx| {
-        let timer = cx.background_executor().timer(timeout);
+        let mut deadline = cx.background_executor().timer(timeout).fuse();
+        let head_start = LANGUAGE_SERVER_HEAD_START.min(timeout);
+        let head_start = cx.background_executor().timer(head_start);
         let mut from_language_server = from_language_server.fuse();
-        let answered = futures::select_biased! {
+        let mut answered = futures::select_biased! {
             answer = from_language_server => Some(answer),
-            _ = timer.fuse() => None,
+            _ = head_start.fuse() => None,
         };
+        let mut found = None;
+        if answered.is_none() {
+            let mut lookup_cx = cx.clone();
+            let lookup = targets_from_index(
+                &project,
+                &query,
+                definitions.clone(),
+                timeout,
+                &mut lookup_cx,
+            )
+            .fuse();
+            futures::pin_mut!(lookup);
+            loop {
+                futures::select_biased! {
+                    answer = from_language_server => {
+                        answered = Some(answer);
+                        break;
+                    }
+                    targets = lookup => {
+                        if targets.are_certain {
+                            let links = open_targets(
+                                &project,
+                                &query.origin,
+                                targets.targets.clone(),
+                                NameMatchReason::NoAnswer,
+                                definitions_use,
+                                cx,
+                            )
+                            .await;
+                            if !links.is_empty() {
+                                return Ok(Some(links));
+                            }
+                        }
+                        found = Some(targets);
+                    }
+                    _ = deadline => {
+                        if found.is_none() {
+                            found = Some((&mut lookup).await);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
         match answered {
             Some(Ok(Some(links))) if !links.is_empty() => {
                 // clangd without the file's compile flags (no `compile_commands.json`) cannot
                 // find a function from a header it cannot resolve, takes the call for an
                 // implicit declaration and answers with the name under the cursor itself.
-                let points_back = query.is_called
+                //
+                // A call is the only place where C has an implicit declaration. Elsewhere, an
+                // answer with the name itself is right: the name is that of a local variable, a
+                // parameter or a field being declared, which the index does not hold, and the
+                // index's namesakes are other things.
+                let points_back = query.context == NameContext::Call
                     && cx.update(|cx| links.iter().all(|link| points_at(link, &query.origin, cx)));
                 if !points_back {
-                    let definitions =
-                        definitions_of_declarations(&project, &query, &links, timeout, cx).await;
-                    let from_index = open_definitions(
+                    let definitions = definitions_of_declarations(
+                        &project,
+                        &query,
+                        &links,
+                        definitions.clone(),
+                        timeout,
+                        cx,
+                    )
+                    .await;
+                    let targets = nearest_first(definitions, &query, cx).await;
+                    let from_index = open_targets(
                         &project,
                         &query.origin,
-                        definitions,
+                        targets,
                         NameMatchReason::OnlyDeclarations,
+                        definitions_use,
                         cx,
                     )
                     .await;
@@ -215,7 +450,16 @@ pub(crate) fn definitions_with_index_fallback(
                     forget_name_matches(cx);
                     return Ok(Some(links));
                 }
-                let from_index = links_from_index(&project, query, timeout, cx).await;
+                let from_index = links_from_index(
+                    &project,
+                    &query,
+                    found,
+                    definitions,
+                    timeout,
+                    definitions_use,
+                    cx,
+                )
+                .await;
                 if from_index.is_empty() {
                     forget_name_matches(cx);
                     Ok(Some(links))
@@ -224,7 +468,16 @@ pub(crate) fn definitions_with_index_fallback(
                 }
             }
             Some(answer) => {
-                let from_index = links_from_index(&project, query, timeout, cx).await;
+                let from_index = links_from_index(
+                    &project,
+                    &query,
+                    found,
+                    definitions,
+                    timeout,
+                    definitions_use,
+                    cx,
+                )
+                .await;
                 if from_index.is_empty() {
                     answer
                 } else {
@@ -232,7 +485,16 @@ pub(crate) fn definitions_with_index_fallback(
                 }
             }
             None => {
-                let from_index = links_from_index(&project, query, timeout, cx).await;
+                let from_index = links_from_index(
+                    &project,
+                    &query,
+                    found,
+                    definitions,
+                    timeout,
+                    definitions_use,
+                    cx,
+                )
+                .await;
                 if from_index.is_empty() {
                     let answer = from_language_server.await;
                     if matches!(&answer, Ok(Some(links)) if !links.is_empty()) {
@@ -264,12 +526,53 @@ fn forget_name_matches(cx: &mut AsyncApp) {
 
 async fn links_from_index(
     project: &WeakEntity<Project>,
-    query: IndexQuery,
+    query: &IndexQuery,
+    found: Option<TargetsFromIndex>,
+    definitions: Shared<Task<Vec<IndexedDefinition>>>,
     timeout: Duration,
+    definitions_use: DefinitionsUse,
     cx: &mut AsyncApp,
 ) -> Vec<LocationLink> {
-    let mut definitions =
-        index_definitions(project, &query.name, query.near.clone(), timeout, cx).await;
+    let found = match found {
+        Some(found) => found,
+        None => targets_from_index(project, query, definitions, timeout, cx).await,
+    };
+    open_targets(
+        project,
+        &query.origin,
+        found.targets,
+        NameMatchReason::NoAnswer,
+        definitions_use,
+        cx,
+    )
+    .await
+}
+
+#[derive(Default)]
+struct TargetsFromIndex {
+    /// The closest to the cursor first.
+    targets: Vec<IndexTarget>,
+    /// There is one target, and nothing else in the project the name could mean here.
+    are_certain: bool,
+}
+
+async fn targets_from_index(
+    project: &WeakEntity<Project>,
+    query: &IndexQuery,
+    definitions: Shared<Task<Vec<IndexedDefinition>>>,
+    timeout: Duration,
+    cx: &mut AsyncApp,
+) -> TargetsFromIndex {
+    if query.context == NameContext::Member {
+        let found = member_targets(project, query, timeout, cx).await;
+        if !found.targets.is_empty() {
+            return found;
+        }
+    }
+    let mut definitions = definitions.await;
+    query
+        .context
+        .retain_possible(&mut definitions, query.language);
     // Like a language server, go to the function's body rather than also
     // listing its prototype in a header; declarations only stand in for a
     // definition the index does not have.
@@ -279,14 +582,225 @@ async fn links_from_index(
     {
         definitions.retain(|definition| !definition.is_declaration);
     }
-    open_definitions(
-        project,
-        &query.origin,
-        definitions,
-        NameMatchReason::NoAnswer,
-        cx,
-    )
-    .await
+    let are_certain = is_only_meaning(project, query, &definitions, cx);
+    TargetsFromIndex {
+        targets: nearest_first(definitions, query, cx).await,
+        are_certain,
+    }
+}
+
+/// Whether the one definition in `definitions` is what the name under the cursor means, as far
+/// as can be told without a language server.
+fn is_only_meaning(
+    project: &WeakEntity<Project>,
+    query: &IndexQuery,
+    definitions: &[IndexedDefinition],
+    cx: &mut AsyncApp,
+) -> bool {
+    let [definition] = definitions else {
+        return false;
+    };
+    if definition.is_declaration || definition.is_static {
+        return false;
+    }
+    project
+        .read_with(cx, |project, cx| {
+            // While the index is being built, others may be missing.
+            if !is_index_complete(project, query, cx) {
+                return false;
+            }
+            let snapshot = query.origin.buffer.read(cx).snapshot();
+            let origin = query.origin.range.to_offset(&snapshot);
+            match query.context {
+                NameContext::Call => {
+                    definition.kind != DefinitionKind::Method
+                        && is_declared_in_function(&snapshot, origin) == Some(false)
+                }
+                // From a definition, language servers go elsewhere.
+                NameContext::Tag(_) | NameContext::Type => {
+                    is_type_kind(definition.kind) && !is_name_of_definition(&snapshot, origin)
+                }
+                NameContext::Member | NameContext::Other => false,
+            }
+        })
+        .unwrap_or(false)
+}
+
+fn is_index_complete(project: &Project, query: &IndexQuery, cx: &App) -> bool {
+    query.near.as_ref().is_some_and(|near| {
+        matches!(
+            project
+                .symbol_index_store()
+                .read(cx)
+                .status(near.worktree_id),
+            SymbolIndexStatus::Ready { .. }
+        )
+    })
+}
+
+/// Whether the function around `range` has a variable or a parameter of the same name: a
+/// function pointer, which a function elsewhere can share its name with. `None` outside of
+/// functions, and where the grammar could not make one out.
+fn is_declared_in_function(snapshot: &BufferSnapshot, range: Range<usize>) -> Option<bool> {
+    let name = snapshot.text_for_range(range.clone()).collect::<String>();
+    snapshot
+        .syntax_layers_for_range(range.clone(), false)
+        .find_map(|layer| {
+            let mut node = layer
+                .node()
+                .descendant_for_byte_range(range.start, range.end)?;
+            let mut function = None;
+            while let Some(parent) = node.parent() {
+                node = parent;
+                if node.kind() == "function_definition" {
+                    function = Some(node);
+                }
+            }
+            let mut unvisited = vec![function?];
+            while let Some(node) = unvisited.pop() {
+                let mut cursor = node.walk();
+                // Declarators nest, and only the outermost tells a function from a variable.
+                let is_declaration = !node.kind().ends_with("_declarator");
+                let declares_name = is_declaration
+                    && node
+                        .children_by_field_name("declarator", &mut cursor)
+                        .filter_map(declared_object)
+                        .any(|object| {
+                            snapshot
+                                .text_for_range(object.byte_range())
+                                .equals_str(&name)
+                        });
+                if declares_name {
+                    return Some(true);
+                }
+                unvisited.extend(node.named_children(&mut cursor));
+            }
+            Some(false)
+        })
+}
+
+/// The name in `declarator`, unless it is that of a function.
+fn declared_object(declarator: Node) -> Option<Node> {
+    let mut node = declarator;
+    let mut is_function = false;
+    loop {
+        match node.kind() {
+            "identifier" => return (!is_function).then_some(node),
+            "function_declarator" => is_function = true,
+            "parenthesized_declarator" => {}
+            _ => is_function = false,
+        }
+        node = node
+            .child_by_field_name("declarator")
+            .or_else(|| node.named_child(0))?;
+    }
+}
+
+/// The closest to the cursor's file first, which decides what is left out of many and where the
+/// cursor goes in a list.
+async fn nearest_first(
+    mut definitions: Vec<IndexedDefinition>,
+    query: &IndexQuery,
+    cx: &mut AsyncApp,
+) -> Vec<IndexTarget> {
+    if definitions.len() > 1
+        && let Some(near) = query.near.clone()
+    {
+        let snapshot = query
+            .origin
+            .buffer
+            .read_with(cx, |buffer, _| buffer.snapshot());
+        definitions = cx
+            .background_executor()
+            .spawn(async move {
+                sort_definitions_by_distance(&mut definitions, &near, &snapshot.text());
+                definitions
+            })
+            .await;
+    }
+    definitions.into_iter().map(IndexTarget::from).collect()
+}
+
+/// Where the member under the cursor is declared, found by following the types of what comes
+/// before it (`file->f_op->open`). Empty when one of them is not known.
+async fn member_targets(
+    project: &WeakEntity<Project>,
+    query: &IndexQuery,
+    timeout: Duration,
+    cx: &mut AsyncApp,
+) -> TargetsFromIndex {
+    let Some(near) = query.near.clone() else {
+        return TargetsFromIndex::default();
+    };
+    let Ok(described) = project.update(cx, |project, cx| {
+        let snapshot = query.origin.buffer.read(cx).snapshot();
+        let position = query.position.to_point(&snapshot);
+        project.symbol_index_store().update(cx, |store, cx| {
+            store.describe_type_at(
+                near.clone(),
+                position,
+                Some(snapshot),
+                Some(query.language),
+                1,
+                cx,
+            )
+        })
+    }) else {
+        return TargetsFromIndex::default();
+    };
+    let described = within(timeout, described, cx).await;
+    let Some(TypeHoverSubject::Member {
+        steps,
+        complete: true,
+        root_origin,
+        ..
+    }) = described.map(|described| described.subject)
+    else {
+        return TargetsFromIndex::default();
+    };
+    let is_only_member = root_origin == Some(ChainRootOrigin::InFile)
+        && steps.iter().all(|step| {
+            step.owner
+                .as_ref()
+                .is_none_or(|owner| owner.candidates == 1)
+        });
+    let Some(step) = steps
+        .into_iter()
+        .last()
+        .filter(|step| step.name == query.name)
+    else {
+        return TargetsFromIndex::default();
+    };
+    let Some(member) = step.member else {
+        return TargetsFromIndex::default();
+    };
+    let owner = step.owner;
+    if member.kind == MemberSummaryKind::Method
+        && let Some(class) = owner.as_ref().and_then(|owner| owner.type_ref.as_ref())
+    {
+        let name = format!("{}::{}", class.name, query.name);
+        let mut definitions =
+            index_definitions(project, &name, query.near.clone(), timeout, cx).await;
+        definitions.retain(|definition| !definition.is_declaration);
+        if !definitions.is_empty() {
+            return TargetsFromIndex {
+                targets: nearest_first(definitions, query, cx).await,
+                are_certain: false,
+            };
+        }
+    }
+    let are_certain = is_only_member
+        && member.kind != MemberSummaryKind::Method
+        && project
+            .read_with(cx, |project, cx| is_index_complete(project, query, cx))
+            .unwrap_or(false);
+    TargetsFromIndex {
+        targets: vec![IndexTarget {
+            path: owner.and_then(|owner| owner.path).unwrap_or(near),
+            name_range: member.range,
+        }],
+        are_certain,
+    }
 }
 
 async fn index_definitions(
@@ -303,50 +817,136 @@ async fn index_definitions(
     }) else {
         return Vec::new();
     };
-    // A remote index that never answers must not hold the jump up for long.
+    within(timeout, definitions, cx).await
+}
+
+/// A remote index that never answers must not hold the jump up for long.
+async fn within<T: Default + 'static>(
+    timeout: Duration,
+    answer: Task<Result<T>>,
+    cx: &mut AsyncApp,
+) -> T {
     let timer = cx.background_executor().timer(timeout);
     futures::select_biased! {
-        definitions = definitions.fuse() => definitions.log_err().unwrap_or_default(),
-        _ = timer.fuse() => Vec::new(),
+        answer = answer.fuse() => answer.log_err().unwrap_or_default(),
+        _ = timer.fuse() => T::default(),
     }
 }
 
-async fn open_definitions(
+async fn open_targets(
     project: &WeakEntity<Project>,
     origin: &Location,
-    definitions: Vec<IndexedDefinition>,
+    mut index_targets: Vec<IndexTarget>,
     reason: NameMatchReason,
+    definitions_use: DefinitionsUse,
     cx: &mut AsyncApp,
 ) -> Vec<LocationLink> {
+    index_targets.truncate(MAX_CANDIDATES);
+    let mut index_targets = index_targets.into_iter();
     let mut links = Vec::new();
-    let mut targets = HashSet::default();
-    for definition in definitions.into_iter().take(MAX_CANDIDATES) {
-        let Ok(open) = project.update(cx, |project, cx| {
-            project.open_buffer(definition.path.clone(), cx)
-        }) else {
+    let mut targets = Vec::new();
+    loop {
+        let batch = match definitions_use {
+            DefinitionsUse::Jump => index_targets.by_ref().collect::<Vec<_>>(),
+            DefinitionsUse::Underline => index_targets.by_ref().take(1).collect(),
+        };
+        if batch.is_empty() {
             break;
-        };
-        let Some(buffer) = open.await.log_err() else {
-            continue;
-        };
+        }
+        open_links(project, origin, batch, &mut links, &mut targets, cx).await;
+        if !links.is_empty() {
+            break;
+        }
+    }
+    let unopened = index_targets.collect::<Vec<_>>();
+    // A single target left behind cannot label a later list, which has more
+    // than one location; a language server's answer forgets it.
+    cx.update(|cx| {
+        cx.set_global(NameMatchTargets {
+            targets,
+            reason,
+            unopened: (!unopened.is_empty()).then(|| UnopenedTargets {
+                origin: origin.clone(),
+                targets: unopened,
+            }),
+        })
+    });
+    links
+}
+
+/// Adds what could be opened of `index_targets` to `links` and `targets`, in the same order.
+async fn open_links(
+    project: &WeakEntity<Project>,
+    origin: &Location,
+    index_targets: Vec<IndexTarget>,
+    links: &mut Vec<LocationLink>,
+    targets: &mut Vec<(EntityId, Range<Point>)>,
+    cx: &mut AsyncApp,
+) {
+    let mut opened = futures::stream::iter(index_targets)
+        .map(|target| {
+            let open = project.update(cx, |project, cx| {
+                project.open_buffer(target.path.clone(), cx)
+            });
+            async move { anyhow::Ok((open?.await?, target.name_range)) }
+        })
+        .buffered(MAX_CONCURRENT_OPENS)
+        .collect::<Vec<_>>()
+        .await;
+    for (buffer, name_range) in opened.drain(..).filter_map(|opened| opened.log_err()) {
         let (range, point_range) = buffer.read_with(cx, |buffer, _| {
-            let start = buffer.clip_point(definition.name_range.start, Bias::Left);
-            let end = buffer.clip_point(definition.name_range.end, Bias::Left);
+            let start = buffer.clip_point(name_range.start, Bias::Left);
+            let end = buffer.clip_point(name_range.end, Bias::Left);
             (
                 buffer.anchor_after(start)..buffer.anchor_before(end),
                 start..end,
             )
         });
-        targets.insert((buffer.entity_id(), point_range));
+        targets.push((buffer.entity_id(), point_range));
         links.push(LocationLink {
             origin: Some(origin.clone()),
             target: Location { buffer, range },
         });
     }
-    // A single target left behind cannot label a later list, which has more
-    // than one location; a language server's answer forgets it.
-    cx.update(|cx| cx.set_global(NameMatchTargets { targets, reason }));
-    links
+}
+
+/// The rest of the index's most recent answer, when `links` has the only one of its targets
+/// opened for [`DefinitionsUse::Underline`].
+pub(crate) fn remaining_name_matches(
+    project: &Entity<Project>,
+    links: &[HoverLink],
+    cx: &mut App,
+) -> Option<Task<Result<Option<Vec<LocationLink>>>>> {
+    let (opened, opened_range) = cx.try_global::<NameMatchTargets>()?.targets.first()?;
+    links.iter().find(|link| match link {
+        HoverLink::Text(link) => {
+            let buffer = &link.target.buffer;
+            buffer.entity_id() == *opened
+                && link.target.range.to_point(buffer.read(cx)) == *opened_range
+        }
+        _ => false,
+    })?;
+    let unopened = cx.global_mut::<NameMatchTargets>().unopened.take()?;
+    let project = project.downgrade();
+    Some(cx.spawn(async move |cx| {
+        let mut links = Vec::new();
+        let mut targets = Vec::new();
+        open_links(
+            &project,
+            &unopened.origin,
+            unopened.targets,
+            &mut links,
+            &mut targets,
+            cx,
+        )
+        .await;
+        cx.update(|cx| {
+            if cx.has_global::<NameMatchTargets>() {
+                cx.global_mut::<NameMatchTargets>().targets.extend(targets);
+            }
+        });
+        Ok(Some(links))
+    }))
 }
 
 /// What the text around a name says it could be a declaration of. Only the index can tell a
@@ -374,6 +974,7 @@ async fn definitions_of_declarations(
     project: &WeakEntity<Project>,
     query: &IndexQuery,
     links: &[LocationLink],
+    definitions: Shared<Task<Vec<IndexedDefinition>>>,
     timeout: Duration,
     cx: &mut AsyncApp,
 ) -> Vec<IndexedDefinition> {
@@ -397,7 +998,7 @@ async fn definitions_of_declarations(
         return Vec::new();
     };
 
-    let mut found = index_definitions(project, &query.name, query.near.clone(), timeout, cx).await;
+    let mut found = definitions.await;
     let origin_range = query.origin.buffer.read_with(cx, |buffer, _| {
         query.origin.range.start.to_point(buffer)..query.origin.range.end.to_point(buffer)
     });
@@ -542,19 +1143,7 @@ fn declaration_shape(snapshot: &BufferSnapshot, name: Range<usize>) -> Option<De
         .take_while(|character| character.is_alphanumeric() || *character == '_')
         .take("struct".len() + 1)
         .collect::<Vec<_>>();
-    let tag_kinds: Option<&'static [DefinitionKind]> =
-        match keyword.into_iter().rev().collect::<String>().as_str() {
-            "struct" => Some(&[DefinitionKind::Struct, DefinitionKind::Class]),
-            // `enum class name;` as well.
-            "class" => Some(&[
-                DefinitionKind::Struct,
-                DefinitionKind::Class,
-                DefinitionKind::Enum,
-            ]),
-            "union" => Some(&[DefinitionKind::Union]),
-            "enum" => Some(&[DefinitionKind::Enum]),
-            _ => None,
-        };
+    let tag_kinds = tag_kinds(&keyword.into_iter().rev().collect::<String>());
 
     let mut characters = snapshot
         .chars_at(name.end)
@@ -746,19 +1335,18 @@ struct NameMatchJump;
 
 /// Says that a jump went to the index's only name match: unlike a list, a jump
 /// has no title to tell a guess from a language server's answer.
+///
+/// Not when the language server found the declaration: the index then only had to find its
+/// definition, and in a project without compile flags every jump would say so.
 pub(crate) fn note_name_match_jump(
     workspace: &Entity<Workspace>,
     reason: NameMatchReason,
     cx: &mut App,
 ) {
-    let message = match reason {
-        NameMatchReason::NoAnswer => {
-            i18n::t!("Jumped by name match (no result from the language server)")
-        }
-        NameMatchReason::OnlyDeclarations => {
-            i18n::t!("Jumped by name match (the language server only found the declaration)")
-        }
-    };
+    if reason == NameMatchReason::OnlyDeclarations {
+        return;
+    }
+    let message = i18n::t!("Jumped by name match (no result from the language server)");
     workspace.update(cx, |workspace, cx| {
         workspace.show_toast(
             Toast::new(NotificationId::unique::<NameMatchJump>(), message).autohide(),
@@ -767,29 +1355,31 @@ pub(crate) fn note_name_match_jump(
     });
 }
 
-/// Whether every one of `locations` is a target of the index's most recent
-/// answer, so that their list (or jump) is labelled as name matches, and why the
-/// index was asked. The answer is used up by what it labels.
-pub(crate) fn name_match_reason<'a>(
+/// When every one of `locations` is a target of the index's most recent
+/// answer: why the index was asked, so that their list (or jump) is labelled as
+/// name matches, and which of them is the closest. The answer is used up by what it labels.
+pub(crate) fn take_name_match<'a>(
     locations: impl IntoIterator<Item = (&'a Entity<Buffer>, &'a Range<Point>)>,
     cx: &mut App,
-) -> Option<NameMatchReason> {
+) -> Option<NameMatch> {
     let matches = cx.try_global::<NameMatchTargets>()?;
-    let reason = matches.reason;
-    let mut any = false;
-    for (buffer, range) in locations {
-        any = true;
-        if !matches
-            .targets
-            .contains(&(buffer.entity_id(), range.clone()))
-        {
-            return None;
-        }
-    }
-    if any {
-        cx.set_global(NameMatchTargets::default());
-    }
-    any.then_some(reason)
+    let nearest = locations
+        .into_iter()
+        .map(|(buffer, range)| {
+            matches
+                .targets
+                .iter()
+                .position(|(entity_id, target)| *entity_id == buffer.entity_id() && target == range)
+        })
+        .collect::<Option<Vec<_>>>()?
+        .into_iter()
+        .min()?;
+    let name_match = NameMatch {
+        reason: matches.reason,
+        nearest: matches.targets.get(nearest)?.clone(),
+    };
+    cx.set_global(NameMatchTargets::default());
+    Some(name_match)
 }
 
 #[cfg(test)]
@@ -799,7 +1389,7 @@ mod tests {
     use futures::StreamExt as _;
     use gpui::{Modifiers, TestAppContext};
     use language::{Language, LanguageConfig, LanguageMatcher};
-    use project::symbol_index_store::build_index_for_tests;
+    use project::symbol_index_store::{SymbolIndexStatus, build_index_for_tests};
     use workspace::notifications::NotificationId;
 
     use crate::{
@@ -981,6 +1571,14 @@ mod tests {
             },
             Some(tree_sitter_c::LANGUAGE.into()),
         )
+        .with_injection_query(
+            r#"
+            (preproc_function_def
+              value: (preproc_arg) @injection.content
+              (#set! injection.language "c"))
+            "#,
+        )
+        .expect("a valid query")
     }
 
     #[gpui::test]
@@ -1494,7 +2092,7 @@ mod tests {
 
         assert_eq!(test.go().await, ("dir/impl.c".to_string(), 2));
         assert_eq!(active_selection_text(&mut test.cx), "foo");
-        assert!(has_name_match_notice(&mut test.cx));
+        assert!(!has_name_match_notice(&mut test.cx));
     }
 
     #[gpui::test]
@@ -1523,7 +2121,7 @@ mod tests {
         test.cx.executor().run_until_parked();
 
         assert_eq!(test.place(), ("dir/impl.c".to_string(), 0));
-        assert!(has_name_match_notice(&mut test.cx));
+        assert!(!has_name_match_notice(&mut test.cx));
     }
 
     #[gpui::test]
@@ -1891,6 +2489,524 @@ mod tests {
             .await;
             assert_eq!(test.go().await, expected);
         }
+    }
+
+    /// The language server has no answer. `text` has a `|` in front of each name to go from.
+    async fn check_jumps_without_a_language_server_answer(
+        language: Language,
+        edited: &str,
+        text: &str,
+        others: &[(&str, &str)],
+        expected: &[Option<(&str, u32)>],
+        cx: &mut TestAppContext,
+    ) {
+        let context = c_context_for(language, cx).await;
+        let plain = text.replace('|', "");
+        let mut test =
+            DeclarationTest::with_context(context, edited, &format!("ˇ{plain}"), others, &[]).await;
+        let original = active_editor(&mut test.cx);
+        let mut segments = text.split('|');
+        let mut offset = segments.next().map_or(0, str::len);
+        let mut places = Vec::new();
+        for segment in segments {
+            test.cx.update_workspace(|workspace, window, cx| {
+                workspace.activate_item(&original, true, true, window, cx);
+            });
+            test.cx
+                .set_state(&format!("{}ˇ{}", &plain[..offset], &plain[offset..]));
+            test.cx.executor().run_until_parked();
+            let navigated = go_to_definition(&mut test.cx).await;
+            test.cx.executor().run_until_parked();
+            places.push((navigated == Navigated::Yes).then(|| test.place()));
+            offset += segment.len();
+        }
+        let expected = expected
+            .iter()
+            .map(|place| place.map(|(path, row)| (path.to_string(), row)))
+            .collect::<Vec<_>>();
+        assert_eq!(places, expected);
+    }
+
+    #[gpui::test]
+    async fn test_a_member_is_not_taken_for_a_function_or_a_global(cx: &mut TestAppContext) {
+        check_jumps_without_a_language_server_answer(
+            c_language_with_grammar(),
+            "dir/file.c",
+            concat!(
+                "#include \"foo.h\"\n",
+                "#define OPEN(f) (f)->ops->|open(f)\n",
+                "int use(struct file *file, struct lost *lost) {\n",
+                "  file->ops->|open(file);\n",
+                "  file->|flags = 1;\n",
+                "  lost->|open(file);\n",
+                "  lost->|alias = 1;\n",
+                "  |open(file);\n",
+                "  return |flags;\n",
+                "}\n",
+                "struct ops ops = { .|open = use };\n",
+            ),
+            &[
+                (
+                    "dir/foo.h",
+                    "struct ops {\n  int size;\n  int (*open)(struct file *);\n};\nstruct file {\n  struct ops *ops;\n  int flags;\n};\n#define alias real.alias\n",
+                ),
+                ("dir/other.c", "int flags;\nint open(struct file *file) { return 1; }\n"),
+            ],
+            &[
+                None,
+                Some(("dir/foo.h", 2)),
+                Some(("dir/foo.h", 6)),
+                None,
+                Some(("dir/foo.h", 8)),
+                Some(("dir/other.c", 1)),
+                Some(("dir/other.c", 0)),
+                Some(("dir/foo.h", 2)),
+            ],
+            cx,
+        )
+        .await;
+    }
+
+    #[gpui::test]
+    async fn test_a_type_and_a_function_of_one_name_are_told_apart(cx: &mut TestAppContext) {
+        check_jumps_without_a_language_server_answer(
+            c_language_with_grammar(),
+            "dir/file.c",
+            concat!(
+                "int use(struct |stat *s, |pair *p) {\n",
+                "  return |stat(s);\n",
+                "}\n",
+                "union |stat *u;\n",
+            ),
+            &[
+                ("dir/a.h", "\nstruct stat { int size; };\n"),
+                (
+                    "dir/b.c",
+                    "int stat(struct stat *s) { return 1; }\nint pair(void) { return 1; }\n",
+                ),
+                (
+                    "dir/c.h",
+                    "\n\ntypedef struct pair {\n  int x;\n\n\n\n\n\n\n\n} pair;\n",
+                ),
+            ],
+            &[
+                Some(("dir/a.h", 1)),
+                Some(("dir/c.h", 2)),
+                Some(("dir/b.c", 0)),
+                None,
+            ],
+            cx,
+        )
+        .await;
+    }
+
+    #[gpui::test]
+    async fn test_a_member_moved_by_unsaved_edits_is_found(cx: &mut TestAppContext) {
+        // The index has the text of `edited` as it was before `set_state`.
+        let mut test = DeclarationTest::new(
+            "ˇstruct file { int flags; };\n",
+            &[("dir/other.c", "int added;\n")],
+            &[],
+            cx,
+        )
+        .await;
+        test.cx.set_state(
+            "struct file {\n  int flags;\n  int added;\n};\nint use(struct file *file) { return file->ˇadded; }\n",
+        );
+        test.cx.executor().run_until_parked();
+        assert_eq!(test.go().await, ("dir/file.c".to_string(), 2));
+    }
+
+    #[gpui::test]
+    async fn test_a_called_member_function_leads_to_its_own_class(cx: &mut TestAppContext) {
+        check_jumps_without_a_language_server_answer(
+            cpp_language(),
+            "dir/file.cpp",
+            concat!(
+                "class Box {\npublic:\n  void set(int value);\n  void only_declared();\n};\n",
+                "void use(Box &box, Unknown &unknown) {\n",
+                "  box.|set(1);\n",
+                "  box.|only_declared();\n",
+                "  unknown.|clear();\n",
+                "  |Point(1, 2);\n",
+                "}\n",
+            ),
+            &[
+                (
+                    "dir/a.cpp",
+                    "void set(int value) {}\nvoid Lid::set(int value) {}\n",
+                ),
+                ("dir/b.cpp", "\n\nvoid Box::set(int value) {}\n"),
+                ("dir/c.cpp", "\nvoid Tray::clear() {}\nvoid clear() {}\n"),
+                ("dir/d.cpp", "\nstruct Point { int x; int y; };\n"),
+            ],
+            &[
+                Some(("dir/b.cpp", 2)),
+                Some(("dir/file.cpp", 3)),
+                Some(("dir/c.cpp", 1)),
+                Some(("dir/d.cpp", 1)),
+            ],
+            cx,
+        )
+        .await;
+    }
+
+    /// The path of the file the cursor is in, in a list.
+    fn path_of_cursor(cx: &mut EditorLspTestContext) -> String {
+        let editor = active_editor(cx);
+        cx.update_workspace(|_, _, cx| {
+            let editor = editor.read(cx);
+            let head = editor.selections.newest_anchor().head();
+            let (buffer, _) = editor
+                .buffer()
+                .read(cx)
+                .text_anchor_for_position(head, cx)
+                .expect("a buffer under the cursor");
+            let file = buffer.read(cx).file().expect("a file").clone();
+            file.path().as_unix_str().to_string()
+        })
+    }
+
+    #[gpui::test]
+    async fn test_a_list_starts_at_the_closest_definition(cx: &mut TestAppContext) {
+        for (include, expected) in [
+            ("", "dir/sub/foo.h"),
+            ("#include <far/foo.h>\n", "zone/far/foo.h"),
+        ] {
+            let mut test = DeclarationTest::new(
+                &format!("{include}int main(void) {{ return ˇfoo(); }}\n"),
+                &[
+                    ("arch/foo.h", "static int foo(void) { return 1; }\n"),
+                    ("dir/sub/deep/foo.h", "static int foo(void) { return 2; }\n"),
+                    ("dir/sub/foo.h", "static int foo(void) { return 3; }\n"),
+                    ("zone/far/foo.h", "static int foo(void) { return 4; }\n"),
+                ],
+                &[],
+                cx,
+            )
+            .await;
+            go_to_definition(&mut test.cx).await;
+            test.cx.executor().run_until_parked();
+            let (title, text) = test.list_title_and_text();
+            assert_eq!(title, "Definitions (name match) for foo");
+            let order = ["return 1", "return 2", "return 3", "return 4"]
+                .map(|needle| text.find(needle).expect("every definition is listed"));
+            assert!(order.is_sorted(), "the list itself stays in path order");
+            assert_eq!(path_of_cursor(&mut test.cx), expected);
+            assert_eq!(active_selection_text(&mut test.cx), "foo");
+        }
+    }
+
+    #[gpui::test]
+    async fn test_what_is_left_out_of_many_definitions_is_far_away(cx: &mut TestAppContext) {
+        let far = (0..super::MAX_CANDIDATES + 5)
+            .map(|index| format!("arch/a{index:03}.c"))
+            .collect::<Vec<_>>();
+        let mut others = far
+            .iter()
+            .map(|path| (path.as_str(), "int foo(void) { return 1; }\n"))
+            .collect::<Vec<_>>();
+        others.push(("dir/sub/near.c", "int foo(void) { return 2; }\n"));
+        let mut test = DeclarationTest::new(CALL, &others, &[], cx).await;
+        go_to_definition(&mut test.cx).await;
+        let (_, text) = test.list_title_and_text();
+        assert!(text.contains("return 2"));
+        assert_eq!(
+            text.matches("return").count(),
+            super::MAX_CANDIDATES,
+            "the closest ones are listed"
+        );
+    }
+
+    #[gpui::test]
+    async fn test_hovering_opens_one_definition_and_clicking_the_rest(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            CALL,
+            &[
+                ("arch/one.c", "int foo(void) { return 1; }\n"),
+                ("dir/two.c", "int foo(void) { return 2; }\n"),
+                ("zone/three.c", "int foo(void) { return 3; }\n"),
+            ],
+            &[],
+            cx,
+        )
+        .await;
+        let opened_buffers = |cx: &mut EditorLspTestContext| {
+            cx.update_workspace(|workspace, _, cx| {
+                workspace.project().read(cx).opened_buffers(cx).len()
+            })
+        };
+        assert_eq!(opened_buffers(&mut test.cx), 1);
+
+        let modifiers = test.cx.update(|_, cx| Modifiers::secondary_key(cx));
+        let point = test
+            .cx
+            .pixel_position("#include \"foo.h\"\nint main(void) { return fˇoo(); }\n");
+        test.cx.simulate_mouse_move(point, None, modifiers);
+        test.cx.executor().run_until_parked();
+        test.cx.assert_editor_text_highlights(
+            crate::display_map::HighlightKey::HoveredLinkState,
+            "#include \"foo.h\"\nint main(void) { return «fooˇ»(); }\n",
+        );
+        assert_eq!(opened_buffers(&mut test.cx), 2, "only the closest one");
+
+        test.cx.simulate_click(point, modifiers);
+        test.cx.executor().run_until_parked();
+        let (title, text) = test.list_title_and_text();
+        assert_eq!(title, "Definitions (name match) for foo");
+        for needle in ["return 1", "return 2", "return 3"] {
+            assert!(text.contains(needle), "{needle} is listed");
+        }
+        assert_eq!(path_of_cursor(&mut test.cx), "dir/two.c");
+    }
+
+    #[gpui::test]
+    async fn test_clicking_a_definition_lists_its_namesakes(cx: &mut TestAppContext) {
+        // The closest match, the one opened for the hover, is the clicked name itself.
+        let mut test = DeclarationTest::new(
+            "ˇint foo(void) { return 0; }\n",
+            &[
+                ("arch/one.c", "int foo(void) { return 1; }\n"),
+                ("zone/three.c", "int foo(void) { return 3; }\n"),
+            ],
+            &[],
+            cx,
+        )
+        .await;
+        let modifiers = test.cx.update(|_, cx| Modifiers::secondary_key(cx));
+        let point = test.cx.pixel_position("int fˇoo(void) { return 0; }\n");
+        test.cx.simulate_mouse_move(point, None, modifiers);
+        test.cx.executor().run_until_parked();
+        test.cx.simulate_click(point, modifiers);
+        test.cx.executor().run_until_parked();
+        let (_, text) = test.list_title_and_text();
+        assert!(text.contains("return 1") && text.contains("return 3"));
+        assert!(!text.contains("return 0"));
+    }
+
+    impl DeclarationTest {
+        /// Makes the language server answer `delay` after it is asked, with nothing or with the
+        /// start of `dir/file.c`.
+        fn answer_after(&mut self, delay: Duration, has_answer: bool) {
+            let executor = self.cx.executor();
+            self.cx
+                .lsp
+                .set_request_handler::<lsp::request::GotoDefinition, _, _>(move |params, _| {
+                    let timer = executor.timer(delay);
+                    async move {
+                        timer.await;
+                        Ok(has_answer.then(|| {
+                            lsp::GotoDefinitionResponse::Scalar(lsp::Location {
+                                uri: params.text_document_position_params.text_document.uri,
+                                range: lsp::Range::new(
+                                    lsp::Position::new(0, 0),
+                                    lsp::Position::new(0, 1),
+                                ),
+                            })
+                        }))
+                    }
+                });
+        }
+
+        /// How many milliseconds after "go to definition" the cursor moves, in steps of 50.
+        fn milliseconds_to_jump(&mut self) -> Option<u64> {
+            let before = self.place();
+            let navigation = self.cx.update_editor(|editor, window, cx| {
+                editor.go_to_definition(&GoToDefinition::default(), window, cx)
+            });
+            for step in 0..60 {
+                self.cx.executor().run_until_parked();
+                let editor = active_editor(&mut self.cx);
+                let is_list = self
+                    .cx
+                    .update_workspace(|_, _, cx| !editor.read(cx).buffer().read(cx).is_singleton());
+                if is_list || self.place() != before {
+                    drop(navigation);
+                    return Some(step * 50);
+                }
+                self.cx.executor().advance_clock(Duration::from_millis(50));
+            }
+            None
+        }
+    }
+
+    const SLOW: Duration = Duration::from_secs(60);
+
+    #[gpui::test]
+    async fn test_a_certain_match_does_not_wait_for_a_slow_language_server(
+        cx: &mut TestAppContext,
+    ) {
+        const FOO: (&str, &str) = ("dir/foo.c", "int foo(void) { return 1; }\n");
+        const TYPES: (&str, &str) = (
+            "dir/types.h",
+            "struct ops { int (*open)(void); };\nstruct file { struct ops *ops; };\n",
+        );
+        const OTHER_OPS: (&str, &str) = ("arch/types.h", "struct ops { int open; };\n");
+        let call = "\nint main(void) { return ˇfoo(); }\n";
+        let member = "\nint use(struct file *file) { return file->ops->ˇopen(); }\n";
+        let mut unexpected = Vec::new();
+        for (name, state, others, expected) in [
+            ("a call", call, vec![FOO], 400),
+            (
+                "a call of a function declared in a header too",
+                call,
+                vec![FOO, ("dir/foo.h", "int foo(void);\n")],
+                400,
+            ),
+            (
+                "a call of either of two functions",
+                call,
+                vec![FOO, ("dir/bar.c", "int foo(void) { return 2; }\n")],
+                1500,
+            ),
+            (
+                "a call of a function only declared",
+                call,
+                vec![("dir/foo.h", "int foo(void);\n")],
+                1500,
+            ),
+            (
+                "a call of a static function",
+                call,
+                vec![("dir/foo.h", "static int foo(void) { return 1; }\n")],
+                1500,
+            ),
+            (
+                "a call of a parameter",
+                "\nint main(int (*foo)(void)) { return ˇfoo(); }\n",
+                vec![FOO],
+                1500,
+            ),
+            (
+                "a call of a local variable",
+                "\nint main(void) { int (*foo)(void) = 0; if (1) { return ˇfoo(); } }\n",
+                vec![FOO],
+                1500,
+            ),
+            (
+                "a call next to a prototype",
+                "\nint main(void) { int *foo(void); return *ˇfoo(); }\n",
+                vec![FOO],
+                400,
+            ),
+            (
+                "a name that may be a local variable's",
+                "\nint main(void) { return ˇfoo; }\n",
+                vec![FOO],
+                1500,
+            ),
+            ("a member", member, vec![TYPES], 400),
+            (
+                "a member of either of two types",
+                member,
+                vec![TYPES, OTHER_OPS],
+                1500,
+            ),
+            (
+                "a member of a global",
+                "\nint use(void) { return files->ops->ˇopen(); }\n",
+                vec![TYPES, ("dir/files.c", "struct file *files;\n")],
+                1500,
+            ),
+            (
+                "a type",
+                "\nint use(struct ˇfile *file);\n",
+                vec![TYPES],
+                400,
+            ),
+            (
+                "a type of a function's name",
+                "\nint use(struct ˇfoo *foo);\n",
+                vec![FOO, ("dir/foo.h", "\n\nstruct foo { int x; };\n")],
+                400,
+            ),
+        ] {
+            let mut test = DeclarationTest::new(state, &others, &[], cx).await;
+            test.answer_after(SLOW, false);
+            let milliseconds = test.milliseconds_to_jump();
+            if milliseconds != Some(expected) {
+                unexpected.push((name, milliseconds));
+            }
+        }
+        assert_eq!(unexpected, []);
+    }
+
+    #[gpui::test]
+    async fn test_a_match_in_an_unfinished_index_waits(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            CALL,
+            &[("dir/foo.c", "int foo(void) { return 1; }\n")],
+            &[],
+            cx,
+        )
+        .await;
+        test.answer_after(SLOW, false);
+        test.cx.update_workspace(|workspace, _, cx| {
+            let project = workspace.project().read(cx);
+            let worktree_id = project
+                .worktrees(cx)
+                .next()
+                .expect("a worktree")
+                .read(cx)
+                .id();
+            project
+                .symbol_index_store()
+                .clone()
+                .update(cx, |store, cx| {
+                    store.set_status_for_tests(
+                        worktree_id,
+                        SymbolIndexStatus::Indexing { done: 1, total: 2 },
+                        cx,
+                    )
+                });
+        });
+        assert_eq!(test.milliseconds_to_jump(), Some(1500));
+    }
+
+    #[gpui::test]
+    async fn test_the_language_server_is_waited_for_when_the_index_is_not_certain(
+        cx: &mut TestAppContext,
+    ) {
+        const ONE: (&str, &str) = ("dir/one.c", "int foo(void) { return 1; }\n");
+        const TWO: (&str, &str) = ("dir/two.c", "int foo(void) { return 2; }\n");
+        for (delay, others, expected) in [
+            (300, vec![ONE], (300, "dir/file.c")),
+            (1000, vec![ONE], (400, "dir/one.c")),
+            (1000, vec![ONE, TWO], (1000, "dir/file.c")),
+        ] {
+            let mut test = DeclarationTest::new(CALL, &others, &[], cx).await;
+            test.answer_after(Duration::from_millis(delay), true);
+            let milliseconds = test.milliseconds_to_jump();
+            assert_eq!(
+                (milliseconds, test.place().0.as_str()),
+                (Some(expected.0), expected.1)
+            );
+        }
+    }
+
+    #[gpui::test]
+    async fn test_a_shorter_language_server_timeout_is_kept_to(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            CALL,
+            &[("dir/foo.c", "int foo(void) { return 1; }\n")],
+            &[],
+            cx,
+        )
+        .await;
+        test.answer_after(SLOW, false);
+        test.cx.update(|_, cx| {
+            use gpui::UpdateGlobal as _;
+            settings::SettingsStore::update_global(cx, |store, cx| {
+                store.update_user_settings(cx, |settings| {
+                    settings
+                        .project
+                        .symbol_index
+                        .get_or_insert_default()
+                        .language_server_timeout_ms = Some(150);
+                });
+            });
+        });
+        assert_eq!(test.milliseconds_to_jump(), Some(150));
     }
 
     #[gpui::test]

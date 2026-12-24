@@ -2470,14 +2470,78 @@ fn order_definitions(
                 || is_header_path(&definition.path)
         })
         .collect::<Vec<_>>();
-    definitions.sort_by_key(|(worktree_id, definition)| {
+    let near_file = near.map(|near| {
+        (
+            near.worktree_id,
+            symbol_index::NearFile::path_only(near.path.as_unix_str()),
+        )
+    });
+    definitions.sort_by_cached_key(|(worktree_id, definition)| {
         (
             definition.is_declaration,
-            !is_near_file(*worktree_id, definition),
-            near.is_some_and(|near| near.worktree_id != *worktree_id),
+            near_file.as_ref().map(|(near_worktree_id, near_file)| {
+                Distance::new(near_file, near_worktree_id == worktree_id, &definition.path)
+            }),
         )
     });
     definitions
+}
+
+/// How far a definition is from the file a request is made from; the closest sorts first.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Distance {
+    in_other_worktree: bool,
+    proximity: symbol_index::Proximity,
+    shared_folders: std::cmp::Reverse<usize>,
+    folders_below_shared: usize,
+}
+
+impl Distance {
+    fn new(near: &symbol_index::NearFile, in_same_worktree: bool, path: &str) -> Self {
+        if !in_same_worktree {
+            return Self {
+                in_other_worktree: true,
+                proximity: symbol_index::Proximity::Other,
+                shared_folders: std::cmp::Reverse(0),
+                folders_below_shared: 0,
+            };
+        }
+        let folders = |path: &str| path.matches('/').count();
+        let shared = near
+            .path
+            .split('/')
+            .take(folders(&near.path))
+            .zip(path.split('/').take(folders(path)))
+            .take_while(|(near, candidate)| near == candidate)
+            .count();
+        Self {
+            in_other_worktree: false,
+            proximity: near.proximity(path),
+            shared_folders: std::cmp::Reverse(shared),
+            folders_below_shared: folders(path).saturating_sub(shared),
+        }
+    }
+}
+
+/// Puts the definitions closest to `near` first, and declarations last. `contents` is the text
+/// of `near`: a header it includes is closer than the folders tell. A remote host orders its
+/// answer without the contents, and one from before this does not go by folders.
+pub fn sort_definitions_by_distance(
+    definitions: &mut [IndexedDefinition],
+    near: &ProjectPath,
+    contents: &str,
+) {
+    let near_file = symbol_index::NearFile::new(near.path.as_unix_str(), contents.as_bytes());
+    definitions.sort_by_cached_key(|definition| {
+        (
+            definition.is_declaration,
+            Distance::new(
+                &near_file,
+                near.worktree_id == definition.path.worktree_id,
+                definition.path.path.as_unix_str(),
+            ),
+        )
+    });
 }
 
 fn stats_from_index(stats: &symbol_index::IndexStats) -> SymbolIndexStats {
@@ -2922,6 +2986,65 @@ mod tests {
         cancel.store(true, Ordering::SeqCst);
         assert_eq!(open_failing(1), Err(failure()));
         assert_eq!(attempts.get(), 1);
+    }
+
+    #[test]
+    fn test_definitions_are_ordered_by_distance() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let definition = "int foo(void) { return 1; }\n";
+        let index = build_index_for_tests(
+            directory.path(),
+            &[
+                ("arch/arm/kernel/foo.c", definition),
+                ("arch/arm/mm/sub/foo.c", definition),
+                ("arch/arm/mm/z.c", definition),
+                ("arch/x86/mm/foo.c", definition),
+                ("arch/x86/mm/fault.c", "int foo(void);\n"),
+                ("arch/arm/mm/fault.c", "int foo(void);\n"),
+                ("foo.c", definition),
+            ],
+        )
+        .expect("building the index");
+        let (here, elsewhere) = (WorktreeId::from_usize(1), WorktreeId::from_usize(2));
+        let found = [elsewhere, here]
+            .into_iter()
+            .flat_map(|worktree_id| {
+                index
+                    .definitions("foo")
+                    .into_iter()
+                    .map(move |definition| (worktree_id, definition))
+            })
+            .collect::<Vec<_>>();
+        let near = ProjectPath {
+            worktree_id: here,
+            path: util::rel_path::rel_path("arch/arm/mm/fault.c").into_arc(),
+        };
+        let ordered = order_definitions(found, Some(&near));
+        let paths = ordered
+            .iter()
+            .filter(|(worktree_id, _)| *worktree_id == here)
+            .map(|(_, definition)| definition.path.as_ref())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            paths,
+            [
+                "arch/arm/mm/z.c",
+                "arch/arm/mm/sub/foo.c",
+                "arch/arm/kernel/foo.c",
+                "arch/x86/mm/foo.c",
+                "foo.c",
+                "arch/arm/mm/fault.c",
+                "arch/x86/mm/fault.c",
+            ],
+            "declarations last"
+        );
+        assert!(
+            ordered
+                .iter()
+                .take(5)
+                .all(|(worktree_id, _)| *worktree_id == here),
+            "another worktree's definitions come after"
+        );
     }
 
     #[test]

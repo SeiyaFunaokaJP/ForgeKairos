@@ -6,7 +6,7 @@ use editor::{GotoDefinitionKind, SemanticsProvider as _};
 use fs::FakeFs;
 use futures::{FutureExt as _, StreamExt as _};
 use gpui::{AppContext as _, Entity, TestAppContext};
-use language::{FakeLspAdapter, LanguageConfig, LanguageMatcher};
+use language::{FakeLspAdapter, Language, LanguageConfig, LanguageMatcher};
 use lsp::LanguageServerName;
 use project::{
     Project, ProjectPath, SymbolIndexStore, SymbolIndexUnavailable, WorktreeId,
@@ -819,5 +819,96 @@ async fn test_a_remote_prototype_leads_to_the_definition(
             })
             .collect::<Vec<_>>();
         assert_eq!(places, vec![(expected.0.to_string(), expected.1)]);
+    }
+}
+
+/// ADR-F109: without a language server, by the syntax around the name and the closest first.
+#[gpui::test]
+async fn test_remote_name_matches_go_by_the_syntax_and_the_distance(
+    cx: &mut TestAppContext,
+    server_cx: &mut TestAppContext,
+) {
+    cx.executor().allow_parking();
+    server_cx.executor().allow_parking();
+    let fs = FakeFs::new(server_cx.executor());
+    let main = "int use(struct file *file) { file->open(); return open(); }\n";
+    fs.insert_tree(
+        path!("/code"),
+        json!({ "project1": {
+            "arch": { "open.c": "int open(void) { return 1; }\n" },
+            "main.c": main,
+            "types.h": "struct file {\n  int (*open)(void);\n};\n",
+            "zone.c": "int open(void) { return 2; }\n",
+        } }),
+    )
+    .await;
+    let (project, headless) = init_test(&fs, cx, server_cx).await;
+    project.read_with(cx, |project, _| {
+        project.languages().add(std::sync::Arc::new(Language::new(
+            LanguageConfig {
+                name: "C".into(),
+                matcher: (LanguageMatcher {
+                    path_suffixes: vec!["c".into()],
+                    ..LanguageMatcher::default()
+                })
+                .into(),
+                ..LanguageConfig::default()
+            },
+            Some(tree_sitter_c::LANGUAGE.into()),
+        )))
+    });
+    let index_root = tempfile::tempdir().expect("a temporary directory");
+    set_server_index_root(&headless, index_root.path(), server_cx);
+    let worktree_id = add_worktree(&project, cx).await;
+    let store = client_store(&project, cx);
+    wait_until(cx, server_cx, "the client hears the index is ready", |cx| {
+        matches!(
+            store.read_with(cx, |store, _| store.status(worktree_id)),
+            SymbolIndexStatus::Ready { .. }
+        )
+    });
+    let buffer = project
+        .update(cx, |project, cx| {
+            project.open_buffer((worktree_id, rel_path("main.c")), cx)
+        })
+        .await
+        .expect("opening main.c");
+    cx.run_until_parked();
+
+    let member = main.find("open").expect("the member");
+    let call = main.rfind("open").expect("the call");
+    for (offset, expected) in [
+        (member, vec![("types.h", 1)]),
+        (call, vec![("zone.c", 0), ("arch/open.c", 0)]),
+    ] {
+        let position = buffer.read_with(cx, |buffer, _| buffer.anchor_after(offset));
+        let links = cx
+            .update(|cx| {
+                project
+                    .downgrade()
+                    .definitions(&buffer, position, GotoDefinitionKind::Symbol, cx)
+            })
+            .expect("a request")
+            .await
+            .expect("an answer")
+            .expect("links");
+        let places = links
+            .iter()
+            .map(|link| {
+                link.target.buffer.read_with(cx, |buffer, _| {
+                    use language::ToPoint as _;
+                    let file = buffer.file().expect("a file");
+                    (
+                        file.path().as_unix_str().to_string(),
+                        link.target.range.start.to_point(buffer).row,
+                    )
+                })
+            })
+            .collect::<Vec<_>>();
+        let expected = expected
+            .into_iter()
+            .map(|(path, row)| (path.to_string(), row))
+            .collect::<Vec<_>>();
+        assert_eq!(places, expected);
     }
 }
