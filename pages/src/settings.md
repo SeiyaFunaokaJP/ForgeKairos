@@ -44,7 +44,7 @@ The outbound network allowlist is not a setting in `settings.json`; it is kept i
 | `symbol_index.language_server_timeout_ms` | `1500` | How long "go to definition" waits for the language server before it also offers name matches. |
 | `symbol_index.hover_type_contents` | `true` | Show what a type holds (struct members, enum constants, a macro's definition) in the hover. |
 | `clangd.index_mode` | `"full"` | `full`: clangd indexes the whole project in the background. `light`: only open files. |
-| `clangd.max_workers` | `0` | clangd's thread count (`-j`). `0` keeps clangd's default. |
+| `clangd.max_workers` | `0` | clangd's thread count (`-j`). `0` uses half of the CPU cores. |
 | `clangd.memory_limit_mb` | `0` | Restart clangd when its memory goes over this many MB (checked every 30 s, at most once per 10 min). `0` never restarts. |
 | `call_graph_panel.button` | `true` | Show the call graph panel button in the status bar. |
 | `call_graph_panel.dock` | `"right"` | Dock of the call graph panel (`left`, `right`). |

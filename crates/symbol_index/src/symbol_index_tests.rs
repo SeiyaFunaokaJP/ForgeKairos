@@ -2764,3 +2764,114 @@ fn cpp_functions_are_found_by_qualified_and_plain_names() {
             .collect()
     );
 }
+
+/// The threads that read the files of an update, and how many of them still run.
+#[derive(Default)]
+struct ObservedThreads {
+    readers: Mutex<Vec<std::thread::ThreadId>>,
+    running: Arc<AtomicUsize>,
+}
+
+struct RunningThread(Arc<AtomicUsize>);
+
+impl Drop for RunningThread {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+thread_local! {
+    static RUNNING_THREAD: std::cell::RefCell<Option<RunningThread>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+struct ObservingSource<'a> {
+    inner: &'a MemorySource,
+    threads: ObservedThreads,
+}
+
+impl FileSource for ObservingSource<'_> {
+    fn read(&self, path: &str) -> io::Result<Vec<u8>> {
+        RUNNING_THREAD.with_borrow_mut(|running| {
+            running.get_or_insert_with(|| {
+                self.threads.running.fetch_add(1, Ordering::SeqCst);
+                RunningThread(self.threads.running.clone())
+            });
+        });
+        self.threads
+            .readers
+            .lock()
+            .push(std::thread::current().id());
+        self.inner.read(path)
+    }
+}
+
+#[test]
+fn workers_end_with_the_update() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let index = SymbolIndex::open(directory.path(), config()).expect("open");
+    let files = MemorySource::default();
+    for number in 0..40 {
+        files.set(
+            &format!("file{number}.c"),
+            &format!("void function{number}(void) {{}}\n"),
+        );
+    }
+    let source = ObservingSource {
+        inner: &files,
+        threads: ObservedThreads::default(),
+    };
+    let stats = index
+        .update(
+            &files.entries(100),
+            &source,
+            &|_| {},
+            &AtomicBool::new(false),
+        )
+        .expect("update");
+    assert_eq!(stats.files_parsed, 40);
+
+    let readers = source.threads.readers.lock().clone();
+    assert_eq!(readers.len(), 40);
+    assert!(!readers.contains(&std::thread::current().id()));
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while source.threads.running.load(Ordering::SeqCst) > 0 {
+        assert!(
+            Instant::now() < deadline,
+            "the workers outlive the update while the index stays open"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(index.definitions("function7").len(), 1);
+}
+
+#[test]
+fn a_few_changed_files_are_parsed_without_workers() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let index = SymbolIndex::open(directory.path(), config()).expect("open");
+    let files = MemorySource::default();
+    for number in 0..MAX_FILES_WITHOUT_WORKERS {
+        files.set(
+            &format!("file{number}.c"),
+            &format!("void function{number}(void) {{}}\n"),
+        );
+    }
+    let source = ObservingSource {
+        inner: &files,
+        threads: ObservedThreads::default(),
+    };
+    let stats = index
+        .update_files(&files.entries(100), &[], &source, &AtomicBool::new(false))
+        .expect("update");
+    assert_eq!(stats.files_parsed, MAX_FILES_WITHOUT_WORKERS);
+    let own_thread = std::thread::current().id();
+    assert!(
+        source
+            .threads
+            .readers
+            .lock()
+            .iter()
+            .all(|thread| *thread == own_thread)
+    );
+}

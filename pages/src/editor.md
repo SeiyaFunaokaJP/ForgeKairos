@@ -75,15 +75,17 @@ them off with `symbol_index.hover_type_contents`.
 | Setting | Effect |
 |---|---|
 | `clangd.index_mode` | `"full"` (default) indexes the whole project in the background. `"light"` indexes only open files and uses the least memory; references, call hierarchy and renames then cover only open files. |
-| `clangd.max_workers` | clangd's thread count (`-j`). `0` keeps clangd's default. |
+| `clangd.max_workers` | clangd's thread count (`-j`). `0` uses half of the CPU cores. |
 | `clangd.memory_limit_mb` | Restart clangd when its memory, checked every 30 seconds, goes over this many MB. A second time within 10 minutes only notifies. `0` never restarts. |
 
-- The defaults add no arguments. If your `lsp.clangd.binary.arguments` already has the same
-  kind of flag, nothing is added. Changing a setting restarts clangd.
+- By default, only the thread count is added to clangd's arguments. If your
+  `lsp.clangd.binary.arguments` already has the same kind of flag, nothing is added. Changing a setting restarts clangd.
 - `memory_limit_mb` and `max_workers` are read only from your user settings.
 - Memory is measured over clangd and all its child processes. The language server menu
   shows it.
-- The notification for a memory limit offers to switch to light mode.
+- Without a memory limit, a notification appears when clangd uses more than a quarter of the
+  machine's memory. clangd keeps running.
+- Both notifications offer to switch to light mode.
 
 ## AI tools
 

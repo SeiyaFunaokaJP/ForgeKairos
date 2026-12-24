@@ -3758,7 +3758,7 @@ fn languages_and_tools_page(cx: &App) -> SettingsPage {
             }),
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Maximum Workers",
-                description: "How many threads clangd builds and indexes files with (`-j`). Fewer threads use less memory at once but index more slowly. 0 leaves clangd's own default. Ignored when `lsp.clangd.binary.arguments` already has `-j`. Changing it restarts clangd. This setting only takes effect in your user settings.",
+                description: "How many threads clangd builds and indexes files with (`-j`). Fewer threads use less memory at once but index more slowly. 0 uses half of the CPU cores. Ignored when `lsp.clangd.binary.arguments` already has `-j`. Changing it restarts clangd. This setting only takes effect in your user settings.",
                 field: Box::new(SettingField {
                     organization_override: None,
                     json_path: Some("clangd.max_workers"),
