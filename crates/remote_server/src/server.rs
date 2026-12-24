@@ -4,6 +4,7 @@ pub mod display_language;
 mod global_skills;
 mod headless_project;
 mod stale_files;
+mod tcp;
 pub mod terminal_session;
 
 #[cfg(test)]
@@ -107,6 +108,12 @@ pub enum Commands {
         #[command(subcommand)]
         command: terminal_session::TerminalSessionCommand,
     },
+    Tcp {
+        address: std::net::SocketAddr,
+        timeout: u64,
+        #[arg(last = true)]
+        command: Vec<String>,
+    },
     #[cfg(unix)]
     Exec,
 }
@@ -126,6 +133,19 @@ pub fn run(command: Commands) -> anyhow::Result<()> {
         } => execute_proxy(identifier, reconnect).context("running proxy on the remote server"),
         #[cfg(unix)]
         Commands::Exec => execute_command(),
+        Commands::Tcp {
+            address,
+            timeout,
+            command,
+        } => smol::block_on(tcp::proxy(
+            address,
+            std::time::Duration::from_millis(timeout),
+            &command,
+            smol::net::TcpStream::connect,
+            smol::Unblock::new(std::io::stdin()),
+            smol::Unblock::new(std::io::stdout()),
+            tcp::stdin_closed(),
+        )),
         Commands::Version => {
             let release_channel = *RELEASE_CHANNEL;
             match release_channel {

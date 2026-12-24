@@ -25,6 +25,7 @@ indexmap.workspace = true
 itertools.workspace = true
 regex = { workspace = true, features = ["unicode-perl"] }
 resvg.workspace = true
+semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml = "0.9.34"

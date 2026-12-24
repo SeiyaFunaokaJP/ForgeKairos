@@ -2803,6 +2803,7 @@ pub mod test {
         /// How often the dock said the user asked for this panel by name.
         pub reveal_calls: usize,
         pub is_agent_panel: bool,
+        pub pane: Option<Entity<Pane>>,
     }
     actions!(test_only, [ToggleTestPanel]);
 
@@ -2824,6 +2825,7 @@ pub mod test {
                 set_active_calls: Vec::new(),
                 reveal_calls: 0,
                 is_agent_panel: false,
+                pane: None,
             }
         }
 
@@ -2975,6 +2977,10 @@ pub mod test {
 
         fn activation_priority(&self) -> u32 {
             self.activation_priority
+        }
+
+        fn pane(&self) -> Option<Entity<Pane>> {
+            self.pane.clone()
         }
     }
 

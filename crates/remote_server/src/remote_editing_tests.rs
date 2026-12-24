@@ -1814,6 +1814,44 @@ async fn test_remote_local_settings_survive_new_worktree(
 }
 
 #[gpui::test]
+async fn test_remote_lsp_data_dropped_with_buffer(
+    cx: &mut TestAppContext,
+    server_cx: &mut TestAppContext,
+) {
+    let fs = FakeFs::new(server_cx.executor());
+    fs.insert_tree(path!("/code"), json!({ "lib.rs": "fn one() {}" }))
+        .await;
+    let (project, _headless) = init_test(&fs, cx, server_cx).await;
+    let (worktree, _) = project
+        .update(cx, |project, cx| {
+            project.find_or_create_worktree(path!("/code"), true, cx)
+        })
+        .await
+        .unwrap();
+    cx.executor().run_until_parked();
+    let worktree_id = worktree.read_with(cx, |worktree, _| worktree.id());
+    let buffer = project
+        .update(cx, |project, cx| {
+            project.open_buffer((worktree_id, rel_path("lib.rs")), cx)
+        })
+        .await
+        .unwrap();
+    let buffer_id = buffer.read_with(cx, |buffer, _| buffer.remote_id());
+    let lsp_store = project.read_with(cx, |project, _| project.lsp_store());
+    lsp_store.update(cx, |lsp_store, cx| {
+        lsp_store.latest_lsp_data(&buffer, cx);
+        assert!(lsp_store.current_lsp_data(buffer_id).is_some());
+    });
+
+    drop(buffer);
+    cx.update(|_| {});
+    cx.executor().run_until_parked();
+    lsp_store.update(cx, |lsp_store, _| {
+        assert!(lsp_store.current_lsp_data(buffer_id).is_none());
+    });
+}
+
+#[gpui::test]
 async fn test_remote_lsp(cx: &mut TestAppContext, server_cx: &mut TestAppContext) {
     cx.update(ProjectLaunchApprovals::approve_everything_for_tests);
     let fs = FakeFs::new(server_cx.executor());
@@ -8895,6 +8933,8 @@ async fn test_remote_external_agent_sandbox_is_placed_on_the_host(
 ) {
     use project::agent_sandbox::{AgentSandboxHosts, AgentSandboxState};
 
+    cx.executor().allow_parking();
+    server_cx.executor().allow_parking();
     let home = tempfile::tempdir().expect("a home for the test");
     let project_dir = tempfile::tempdir().expect("a project for the test");
     std::fs::write(project_dir.path().join("main.rs"), "fn main() {}\n").expect("a file");
@@ -8944,7 +8984,7 @@ async fn test_remote_external_agent_sandbox_is_placed_on_the_host(
     };
 
     let command = get_command(cx).await.unwrap();
-    let sandbox = command.sandbox.expect("the host placed the agent");
+    let sandbox = command.command.sandbox.expect("the host placed the agent");
     let AgentSandboxState::Resolved { config_dir, hosts } = &sandbox.state else {
         panic!("expected the agent to be placed, got {:?}", sandbox.state);
     };
@@ -8981,7 +9021,10 @@ async fn test_remote_external_agent_sandbox_is_placed_on_the_host(
     std::os::unix::fs::symlink(project_dir.path(), &projects).expect("a link in its place");
 
     let command = get_command(cx).await.unwrap();
-    let sandbox = command.sandbox.expect("the host reported why it could not");
+    let sandbox = command
+        .command
+        .sandbox
+        .expect("the host reported why it could not");
     assert!(
         matches!(sandbox.state, AgentSandboxState::Unavailable { .. }),
         "expected a reason, got {:?}",

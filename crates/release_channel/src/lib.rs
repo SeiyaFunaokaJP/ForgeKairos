@@ -225,6 +225,7 @@ impl ReleaseChannel {
     /// Returns the application ID that's used by Wayland as application ID
     /// and WM_CLASS on X11.
     /// This also has to match the bundle identifier for Zed on macOS.
+    /// Windows identifies the app by `branding`'s `app_user_model_ids` instead.
     pub fn app_id(&self) -> &'static str {
         self.branded(&branding::CURRENT.app_ids)
     }
