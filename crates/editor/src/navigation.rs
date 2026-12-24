@@ -1803,12 +1803,13 @@ impl Editor {
                         let marked_tab_kind;
                         let tab_kind: &str =
                             if matches!(kind, Some(GotoDefinitionKind::Symbol) | None)
-                                && crate::symbol_index_definitions::are_name_matches(
+                                && crate::symbol_index_definitions::name_match_reason(
                                     locations.iter().flat_map(|(buffer, ranges)| {
                                         ranges.iter().map(move |range| (buffer, range))
                                     }),
                                     cx,
                                 )
+                                .is_some()
                             {
                                 marked_tab_kind = i18n::t!("{tab_kind} (name match)");
                                 &marked_tab_kind
@@ -1917,21 +1918,19 @@ impl Editor {
                 }
             } else {
                 // A jump to the symbol index's only name match says so.
-                let name_match_workspace =
-                    if matches!(kind, Some(GotoDefinitionKind::Symbol) | None)
-                        && cx.update(|_, cx| {
-                            crate::symbol_index_definitions::are_name_matches(
-                                locations.iter().flat_map(|(buffer, ranges)| {
-                                    ranges.iter().map(move |range| (buffer, range))
-                                }),
-                                cx,
-                            )
-                        })?
-                    {
-                        workspace.clone()
-                    } else {
-                        None
-                    };
+                let name_match_reason = if matches!(kind, Some(GotoDefinitionKind::Symbol) | None) {
+                    cx.update(|_, cx| {
+                        crate::symbol_index_definitions::name_match_reason(
+                            locations.iter().flat_map(|(buffer, ranges)| {
+                                ranges.iter().map(move |range| (buffer, range))
+                            }),
+                            cx,
+                        )
+                    })?
+                } else {
+                    None
+                };
+                let name_match_workspace = workspace.clone();
                 let Some((target_buffer, target_ranges)) = locations.into_iter().next() else {
                     return Ok(Navigated::No);
                 };
@@ -2083,10 +2082,13 @@ impl Editor {
                     Navigated::Yes
                 })?;
                 if navigated == Navigated::Yes
+                    && let Some(reason) = name_match_reason
                     && let Some(workspace) = name_match_workspace
                 {
                     cx.update(|_, cx| {
-                        crate::symbol_index_definitions::note_name_match_jump(&workspace, cx)
+                        crate::symbol_index_definitions::note_name_match_jump(
+                            &workspace, reason, cx,
+                        )
                     })?;
                 }
                 Ok(navigated)

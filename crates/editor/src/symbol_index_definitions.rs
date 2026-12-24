@@ -2,6 +2,9 @@
 //! name-based symbol index when the language server has no answer (none
 //! running, an empty answer, or no answer in time), which is common in large
 //! C projects without a complete `compile_commands.json`.
+//!
+//! ADR-F109: such a language server often does answer, but only with the
+//! prototype in the header. The index then supplies the definition.
 
 use std::{ops::Range, time::Duration};
 
@@ -9,8 +12,14 @@ use anyhow::Result;
 use collections::HashSet;
 use futures::FutureExt as _;
 use gpui::{App, AsyncApp, Context, Entity, EntityId, Global, Task, WeakEntity};
-use language::{Bias, Buffer, BufferSnapshot, CharKind, OffsetRangeExt as _, Point, ToOffset as _};
-use project::{Location, LocationLink, Project, ProjectPath, project_settings::ProjectSettings};
+use language::{
+    Bias, Buffer, BufferSnapshot, CharKind, OffsetRangeExt as _, Point, ToOffset as _, ToPoint as _,
+};
+use project::{
+    Location, LocationLink, Project, ProjectPath,
+    project_settings::ProjectSettings,
+    symbol_index_store::{DefinitionKind, IndexedDefinition, SourceLanguage},
+};
 use settings::Settings as _;
 use util::ResultExt as _;
 use workspace::{Toast, Workspace, notifications::NotificationId};
@@ -19,10 +28,24 @@ use workspace::{Toast, Workspace, notifications::NotificationId};
 /// searched for.
 const MAX_CANDIDATES: usize = 64;
 
+/// How far past a name to look for the end of its declaration.
+const MAX_DECLARATION_LENGTH: usize = 4096;
+
+/// Why the index was asked instead of using the language server's answer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum NameMatchReason {
+    #[default]
+    NoAnswer,
+    OnlyDeclarations,
+}
+
 /// The targets of the most recent answer that came from the index, so that
 /// the list they are shown in can say they are name matches.
 #[derive(Default)]
-struct NameMatchTargets(HashSet<(EntityId, Range<Point>)>);
+struct NameMatchTargets {
+    targets: HashSet<(EntityId, Range<Point>)>,
+    reason: NameMatchReason,
+}
 
 impl Global for NameMatchTargets {}
 
@@ -136,8 +159,8 @@ fn is_in_comment_or_string(snapshot: &BufferSnapshot, range: Range<usize>) -> bo
 }
 
 /// `Project::definitions`, completed from the symbol index in C and C++ when
-/// the language server gives nothing. A language server's answer is used as it
-/// is.
+/// the language server gives nothing, or only declarations of something whose
+/// definition the index knows. Any other language server's answer is used as it is.
 pub(crate) fn definitions_with_index_fallback(
     project: &mut Project,
     buffer: &Entity<Buffer>,
@@ -176,6 +199,19 @@ pub(crate) fn definitions_with_index_fallback(
                 let points_back = query.is_called
                     && cx.update(|cx| links.iter().all(|link| points_at(link, &query.origin, cx)));
                 if !points_back {
+                    let definitions =
+                        definitions_of_declarations(&project, &query, &links, timeout, cx).await;
+                    let from_index = open_definitions(
+                        &project,
+                        &query.origin,
+                        definitions,
+                        NameMatchReason::OnlyDeclarations,
+                        cx,
+                    )
+                    .await;
+                    if !from_index.is_empty() {
+                        return Ok(Some(from_index));
+                    }
                     forget_name_matches(cx);
                     return Ok(Some(links));
                 }
@@ -232,19 +268,8 @@ async fn links_from_index(
     timeout: Duration,
     cx: &mut AsyncApp,
 ) -> Vec<LocationLink> {
-    let Ok(definitions) = project.update(cx, |project, cx| {
-        project.symbol_index_store().update(cx, |store, cx| {
-            store.definitions(&query.name, query.near.clone(), cx)
-        })
-    }) else {
-        return Vec::new();
-    };
-    // A remote index that never answers must not hold the jump up for long.
-    let timer = cx.background_executor().timer(timeout);
-    let mut definitions = futures::select_biased! {
-        definitions = definitions.fuse() => definitions.log_err().unwrap_or_default(),
-        _ = timer.fuse() => Vec::new(),
-    };
+    let mut definitions =
+        index_definitions(project, &query.name, query.near.clone(), timeout, cx).await;
     // Like a language server, go to the function's body rather than also
     // listing its prototype in a header; declarations only stand in for a
     // definition the index does not have.
@@ -254,6 +279,45 @@ async fn links_from_index(
     {
         definitions.retain(|definition| !definition.is_declaration);
     }
+    open_definitions(
+        project,
+        &query.origin,
+        definitions,
+        NameMatchReason::NoAnswer,
+        cx,
+    )
+    .await
+}
+
+async fn index_definitions(
+    project: &WeakEntity<Project>,
+    name: &str,
+    near: Option<ProjectPath>,
+    timeout: Duration,
+    cx: &mut AsyncApp,
+) -> Vec<IndexedDefinition> {
+    let Ok(definitions) = project.update(cx, |project, cx| {
+        project
+            .symbol_index_store()
+            .update(cx, |store, cx| store.definitions(name, near, cx))
+    }) else {
+        return Vec::new();
+    };
+    // A remote index that never answers must not hold the jump up for long.
+    let timer = cx.background_executor().timer(timeout);
+    futures::select_biased! {
+        definitions = definitions.fuse() => definitions.log_err().unwrap_or_default(),
+        _ = timer.fuse() => Vec::new(),
+    }
+}
+
+async fn open_definitions(
+    project: &WeakEntity<Project>,
+    origin: &Location,
+    definitions: Vec<IndexedDefinition>,
+    reason: NameMatchReason,
+    cx: &mut AsyncApp,
+) -> Vec<LocationLink> {
     let mut links = Vec::new();
     let mut targets = HashSet::default();
     for definition in definitions.into_iter().take(MAX_CANDIDATES) {
@@ -275,54 +339,457 @@ async fn links_from_index(
         });
         targets.insert((buffer.entity_id(), point_range));
         links.push(LocationLink {
-            origin: Some(query.origin.clone()),
+            origin: Some(origin.clone()),
             target: Location { buffer, range },
         });
     }
     // A single target left behind cannot label a later list, which has more
     // than one location; a language server's answer forgets it.
-    cx.update(|cx| cx.set_global(NameMatchTargets(targets)));
+    cx.update(|cx| cx.set_global(NameMatchTargets { targets, reason }));
     links
+}
+
+/// What the text around a name says it could be a declaration of. Only the index can tell a
+/// prototype or an `extern` variable from, say, a local variable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DeclarationShape {
+    /// `struct name;` or `struct name *`, which the index does not hold.
+    Tag(&'static [DefinitionKind]),
+    /// `name(...);`
+    Function,
+    /// `name;`
+    Other,
+}
+
+struct DeclarationTarget {
+    location: Location,
+    path: ProjectPath,
+    name_range: Range<Point>,
+    shape: DeclarationShape,
+}
+
+/// The definitions the index knows of what `links` only declare. Empty when the language
+/// server's answer is to be kept.
+async fn definitions_of_declarations(
+    project: &WeakEntity<Project>,
+    query: &IndexQuery,
+    links: &[LocationLink],
+    timeout: Duration,
+    cx: &mut AsyncApp,
+) -> Vec<IndexedDefinition> {
+    // Decided from the text first, so that a language server's proper answer
+    // does not wait for the index, which can be on a remote host.
+    let targets = project.update(cx, |project, cx| {
+        let origin = query.origin.buffer.read(cx).snapshot();
+        // From a definition, language servers go back to the declaration.
+        if is_name_of_definition(&origin, query.origin.range.to_offset(&origin)) {
+            return None;
+        }
+        links
+            .iter()
+            .map(|link| declaration_target(project, link, &query.name, cx))
+            .collect::<Option<Vec<_>>>()
+    });
+    let Ok(Some(targets)) = targets else {
+        return Vec::new();
+    };
+    let Some(first) = targets.first() else {
+        return Vec::new();
+    };
+
+    let mut found = index_definitions(project, &query.name, query.near.clone(), timeout, cx).await;
+    let origin_range = query.origin.buffer.read_with(cx, |buffer, _| {
+        query.origin.range.start.to_point(buffer)..query.origin.range.end.to_point(buffer)
+    });
+    let at_a_definition = found.iter().any(|definition| {
+        !definition.is_declaration
+            && Some(&definition.path) == query.near.as_ref()
+            && overlaps(&definition.name_range, &origin_range)
+    });
+    if at_a_definition {
+        return Vec::new();
+    }
+
+    let mut declaration = None;
+    for target in &targets {
+        if matches!(target.shape, DeclarationShape::Tag(_)) {
+            continue;
+        }
+        let in_target_file = || {
+            found
+                .iter()
+                .filter(|definition| definition.path == target.path)
+        };
+        let indexed = match in_target_file()
+            .find(|definition| overlaps(&definition.name_range, &target.name_range))
+        {
+            Some(definition) if !definition.is_declaration => return Vec::new(),
+            Some(definition) => Some(definition),
+            // The index reads the file on disk, so unsaved edits move the prototype.
+            None if target.shape == DeclarationShape::Function => {
+                in_target_file().find(|definition| definition.is_declaration)
+            }
+            None => None,
+        };
+        let known = match indexed {
+            Some(definition) => Declaration {
+                path: definition.path.clone(),
+                is_function: definition.kind != DefinitionKind::Variable,
+                is_static: definition.is_static,
+            },
+            // The index reads a `.h` file as C unless it has a namespace or a template, and
+            // so misses the members of its classes.
+            None if target.shape == DeclarationShape::Function
+                && enclosing_scope_name(&target.location, timeout, cx)
+                    .await
+                    .is_some() =>
+            {
+                Declaration {
+                    path: target.path.clone(),
+                    is_function: true,
+                    is_static: false,
+                }
+            }
+            None => return Vec::new(),
+        };
+        declaration.get_or_insert(known);
+    }
+
+    if let DeclarationShape::Tag(kinds) = first.shape {
+        found.retain(|definition| !definition.is_declaration && kinds.contains(&definition.kind));
+    } else if let Some(declaration) = declaration {
+        found.retain(|definition| declaration.is_defined_by(definition));
+        if found
+            .iter()
+            .any(|definition| definition.language == SourceLanguage::Cpp)
+        {
+            // The same member name is common in unrelated classes.
+            if let Some(scope) = enclosing_scope_name(&first.location, timeout, cx).await {
+                let name = format!("{scope}::{}", query.name);
+                found = index_definitions(project, &name, query.near.clone(), timeout, cx).await;
+                found.retain(|definition| declaration.is_defined_by(definition));
+            } else {
+                found.retain(|definition| definition.kind != DefinitionKind::Method);
+            }
+        }
+    }
+    narrow_by_path(found, &targets)
+}
+
+struct Declaration {
+    path: ProjectPath,
+    is_function: bool,
+    is_static: bool,
+}
+
+impl Declaration {
+    fn is_defined_by(&self, definition: &IndexedDefinition) -> bool {
+        let same_kind = match definition.kind {
+            DefinitionKind::Function | DefinitionKind::Method => self.is_function,
+            DefinitionKind::Variable => !self.is_function,
+            _ => false,
+        };
+        // A definition may leave out the `static` of its declaration, but then both are in
+        // one file.
+        let same_linkage = definition.is_static == self.is_static
+            || (self.is_static && definition.path == self.path);
+        !definition.is_declaration && same_kind && same_linkage
+    }
+}
+
+fn overlaps(left: &Range<Point>, right: &Range<Point>) -> bool {
+    left.start < right.end && right.start < left.end
+}
+
+fn declaration_target(
+    project: &Project,
+    link: &LocationLink,
+    name: &str,
+    cx: &App,
+) -> Option<DeclarationTarget> {
+    let buffer = link.target.buffer.read(cx);
+    let file = buffer.file()?;
+    let path = ProjectPath {
+        worktree_id: file.worktree_id(cx),
+        path: file.path().clone(),
+    };
+    // A library's header: the project's namesakes are other things.
+    if !project
+        .worktree_for_id(path.worktree_id, cx)?
+        .read(cx)
+        .is_visible()
+    {
+        return None;
+    }
+    let snapshot = buffer.snapshot();
+    let (range, _) = snapshot.surrounding_word(link.target.range.start, None);
+    if snapshot.text_for_range(range.clone()).collect::<String>() != name {
+        return None;
+    }
+    Some(DeclarationTarget {
+        location: link.target.clone(),
+        path,
+        shape: declaration_shape(&snapshot, range.clone())?,
+        name_range: range.to_point(&snapshot),
+    })
+}
+
+/// `None` when the text shows a body, an initializer, a parameter or an enumerator.
+fn declaration_shape(snapshot: &BufferSnapshot, name: Range<usize>) -> Option<DeclarationShape> {
+    let keyword = snapshot
+        .reversed_chars_at(name.start)
+        .skip_while(|character| character.is_whitespace())
+        .take_while(|character| character.is_alphanumeric() || *character == '_')
+        .take("struct".len() + 1)
+        .collect::<Vec<_>>();
+    let tag_kinds: Option<&'static [DefinitionKind]> =
+        match keyword.into_iter().rev().collect::<String>().as_str() {
+            "struct" => Some(&[DefinitionKind::Struct, DefinitionKind::Class]),
+            // `enum class name;` as well.
+            "class" => Some(&[
+                DefinitionKind::Struct,
+                DefinitionKind::Class,
+                DefinitionKind::Enum,
+            ]),
+            "union" => Some(&[DefinitionKind::Union]),
+            "enum" => Some(&[DefinitionKind::Enum]),
+            _ => None,
+        };
+
+    let mut characters = snapshot
+        .chars_at(name.end)
+        .take(MAX_DECLARATION_LENGTH)
+        .peekable();
+    let mut depth = 0usize;
+    let mut first = None;
+    while let Some(character) = characters.next() {
+        if character.is_whitespace() {
+            continue;
+        }
+        if character == '/' {
+            match characters.peek() {
+                Some('/') => {
+                    characters.find(|character| *character == '\n');
+                    continue;
+                }
+                Some('*') => {
+                    characters.next();
+                    let mut previous = ' ';
+                    characters.find(|character| {
+                        let ends = previous == '*' && *character == '/';
+                        previous = *character;
+                        ends
+                    });
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        let first = *first.get_or_insert(character);
+        if let Some(kinds) = tag_kinds {
+            // Not `>` or `=`, and `,` only in C's way: `template <class name>` declares a
+            // parameter.
+            let is_declaration = match first {
+                ';' | '*' | '&' => true,
+                ',' | ')' => !kinds.contains(&DefinitionKind::Enum) || kinds.len() == 1,
+                _ => false,
+            };
+            return is_declaration.then_some(DeclarationShape::Tag(kinds));
+        }
+        match character {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = depth.checked_sub(1)?,
+            '{' | '}' | '=' if depth == 0 => return None,
+            ';' if depth == 0 => {
+                return Some(if first == '(' {
+                    DeclarationShape::Function
+                } else {
+                    DeclarationShape::Other
+                });
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Whether `range` is the name in a definition, as opposed to a use or a declaration of it.
+fn is_name_of_definition(snapshot: &BufferSnapshot, range: Range<usize>) -> bool {
+    snapshot
+        .syntax_layers_for_range(range.clone(), false)
+        .any(|layer| {
+            let Some(mut node) = layer
+                .node()
+                .descendant_for_byte_range(range.start, range.end)
+            else {
+                return false;
+            };
+            let mut is_function = false;
+            while let Some(parent) = node.parent() {
+                let is_field = |field: &str| {
+                    parent
+                        .child_by_field_name(field)
+                        .is_some_and(|child| child.id() == node.id())
+                };
+                match parent.kind() {
+                    "function_definition" | "init_declarator" => return is_field("declarator"),
+                    "declaration" => {
+                        let mut cursor = parent.walk();
+                        let is_extern = parent.children(&mut cursor).any(|child| {
+                            child.kind() == "storage_class_specifier"
+                                && snapshot
+                                    .text_for_range(child.byte_range())
+                                    .collect::<String>()
+                                    == "extern"
+                        });
+                        return !is_field("type") && !is_function && !is_extern;
+                    }
+                    "struct_specifier" | "union_specifier" | "enum_specifier"
+                    | "class_specifier" => {
+                        return is_field("name") && parent.child_by_field_name("body").is_some();
+                    }
+                    "function_declarator" if is_field("declarator") => is_function = true,
+                    "array_declarator" if is_field("declarator") => {}
+                    "qualified_identifier" if is_field("name") => {}
+                    "pointer_declarator"
+                    | "reference_declarator"
+                    | "parenthesized_declarator"
+                    | "attributed_declarator" => {}
+                    _ => return false,
+                }
+                node = parent;
+            }
+            false
+        })
+}
+
+/// The innermost named class or namespace around `location`, which the index qualifies names
+/// with.
+async fn enclosing_scope_name(
+    location: &Location,
+    timeout: Duration,
+    cx: &mut AsyncApp,
+) -> Option<String> {
+    let parsed = location
+        .buffer
+        .read_with(cx, |buffer, _| buffer.parsing_idle());
+    let timer = cx.background_executor().timer(timeout);
+    futures::select_biased! {
+        _ = parsed.fuse() => {}
+        _ = timer.fuse() => {}
+    }
+    location.buffer.read_with(cx, |buffer, _| {
+        let snapshot = buffer.snapshot();
+        let range = location.range.to_offset(&snapshot);
+        snapshot
+            .syntax_layers_for_range(range.clone(), false)
+            .find_map(|layer| {
+                let mut node = layer
+                    .node()
+                    .descendant_for_byte_range(range.start, range.end)?;
+                while let Some(parent) = node.parent() {
+                    node = parent;
+                    if node.kind() == "function_definition" {
+                        // `name(...);` in a body is a variable.
+                        return None;
+                    }
+                    if !matches!(
+                        node.kind(),
+                        "class_specifier" | "struct_specifier" | "namespace_definition"
+                    ) {
+                        continue;
+                    }
+                    let Some(mut name) = node.child_by_field_name("name") else {
+                        continue;
+                    };
+                    if name.kind() == "template_type" {
+                        name = name.child_by_field_name("name")?;
+                    }
+                    let name = snapshot
+                        .text_for_range(name.byte_range())
+                        .collect::<String>();
+                    return name.rsplit("::").next().map(|name| name.trim().to_string());
+                }
+                None
+            })
+    })
+}
+
+/// Of several definitions, prefers `foo.c` next to the declaring `foo.h`, then those that are
+/// either next to it or named like it. The folder and the file name can disagree
+/// (`include/foo.h` with `src/foo.c` and `include/other.c`), and neither wins alone.
+fn narrow_by_path(
+    definitions: Vec<IndexedDefinition>,
+    declarations: &[DeclarationTarget],
+) -> Vec<IndexedDefinition> {
+    let is_near = |definition: &IndexedDefinition| {
+        let path = &definition.path;
+        declarations
+            .iter()
+            .map(|declaration| {
+                let same_folder = path.worktree_id == declaration.path.worktree_id
+                    && path.path.parent() == declaration.path.path.parent();
+                let same_name = path.path.file_stem() == declaration.path.path.file_stem();
+                usize::from(same_folder) + usize::from(same_name)
+            })
+            .max()
+            .unwrap_or(0)
+    };
+    let nearest = definitions.iter().map(is_near).max().unwrap_or(0);
+    definitions
+        .into_iter()
+        .filter(|definition| is_near(definition) == nearest)
+        .collect()
 }
 
 struct NameMatchJump;
 
 /// Says that a jump went to the index's only name match: unlike a list, a jump
 /// has no title to tell a guess from a language server's answer.
-pub(crate) fn note_name_match_jump(workspace: &Entity<Workspace>, cx: &mut App) {
+pub(crate) fn note_name_match_jump(
+    workspace: &Entity<Workspace>,
+    reason: NameMatchReason,
+    cx: &mut App,
+) {
+    let message = match reason {
+        NameMatchReason::NoAnswer => {
+            i18n::t!("Jumped by name match (no result from the language server)")
+        }
+        NameMatchReason::OnlyDeclarations => {
+            i18n::t!("Jumped by name match (the language server only found the declaration)")
+        }
+    };
     workspace.update(cx, |workspace, cx| {
         workspace.show_toast(
-            Toast::new(
-                NotificationId::unique::<NameMatchJump>(),
-                i18n::t!("Jumped by name match (no result from the language server)"),
-            )
-            .autohide(),
+            Toast::new(NotificationId::unique::<NameMatchJump>(), message).autohide(),
             cx,
         );
     });
 }
 
 /// Whether every one of `locations` is a target of the index's most recent
-/// answer, so that their list (or jump) is labelled as name matches. The
-/// answer is used up by what it labels.
-pub(crate) fn are_name_matches<'a>(
+/// answer, so that their list (or jump) is labelled as name matches, and why the
+/// index was asked. The answer is used up by what it labels.
+pub(crate) fn name_match_reason<'a>(
     locations: impl IntoIterator<Item = (&'a Entity<Buffer>, &'a Range<Point>)>,
     cx: &mut App,
-) -> bool {
-    let Some(targets) = cx.try_global::<NameMatchTargets>() else {
-        return false;
-    };
+) -> Option<NameMatchReason> {
+    let matches = cx.try_global::<NameMatchTargets>()?;
+    let reason = matches.reason;
     let mut any = false;
     for (buffer, range) in locations {
         any = true;
-        if !targets.0.contains(&(buffer.entity_id(), range.clone())) {
-            return false;
+        if !matches
+            .targets
+            .contains(&(buffer.entity_id(), range.clone()))
+        {
+            return None;
         }
     }
     if any {
         cx.set_global(NameMatchTargets::default());
     }
-    any
+    any.then_some(reason)
 }
 
 #[cfg(test)]
@@ -330,13 +797,13 @@ mod tests {
     use std::time::Duration;
 
     use futures::StreamExt as _;
-    use gpui::TestAppContext;
+    use gpui::{Modifiers, TestAppContext};
     use language::{Language, LanguageConfig, LanguageMatcher};
     use project::symbol_index_store::build_index_for_tests;
     use workspace::notifications::NotificationId;
 
     use crate::{
-        Editor, GoToDefinition, Navigated, editor_tests::init_test,
+        Editor, GoToDeclaration, GoToDefinition, Navigated, editor_tests::init_test,
         test::editor_lsp_test_context::EditorLspTestContext,
     };
 
@@ -890,5 +1357,576 @@ mod tests {
         let editors =
             cx.update_workspace(|workspace, _, cx| workspace.items_of_type::<Editor>(cx).count());
         assert_eq!(editors, 1);
+    }
+
+    /// The language server answers both "go to definition" and "go to declaration" with
+    /// `answers`: the path, some text in that file, and the name inside that text.
+    struct DeclarationTest {
+        cx: EditorLspTestContext,
+        _index: tempfile::TempDir,
+    }
+
+    impl DeclarationTest {
+        /// `state` is the text of `dir/file.c` with the cursor.
+        async fn new(
+            state: &str,
+            others: &[(&str, &str)],
+            answers: &[(&str, &str, &str)],
+            cx: &mut TestAppContext,
+        ) -> Self {
+            init_test(cx, |_| {});
+            let cx = EditorLspTestContext::new(
+                c_language_with_grammar(),
+                lsp::ServerCapabilities {
+                    definition_provider: Some(lsp::OneOf::Left(true)),
+                    declaration_provider: Some(lsp::DeclarationCapability::Simple(true)),
+                    ..lsp::ServerCapabilities::default()
+                },
+                cx,
+            )
+            .await;
+            Self::with_context(cx, "dir/file.c", state, others, answers).await
+        }
+
+        async fn with_context(
+            mut cx: EditorLspTestContext,
+            edited: &str,
+            state: &str,
+            others: &[(&str, &str)],
+            answers: &[(&str, &str, &str)],
+        ) -> Self {
+            cx.set_state(state);
+            let text = state.replace('ˇ', "");
+            let fs =
+                cx.update_workspace(|workspace, _, cx| workspace.project().read(cx).fs().clone());
+            for (path, _) in others {
+                let path = EditorLspTestContext::root_path().join(path);
+                fs.create_dir(path.parent().expect("a parent folder"))
+                    .await
+                    .expect("creating the folder");
+            }
+            let index = install_index(&mut cx, (edited, &text), others).await;
+            cx.executor().run_until_parked();
+            let locations = answers
+                .iter()
+                .map(|(path, needle, name)| {
+                    let content = others
+                        .iter()
+                        .find(|(other, _)| other == path)
+                        .map_or(text.as_str(), |(_, content)| content);
+                    let start = content.find(needle).expect("the needle is in the file")
+                        + needle.find(name).expect("the name is in the needle");
+                    let row = content[..start].matches('\n').count();
+                    let column = start - content[..start].rfind('\n').map_or(0, |index| index + 1);
+                    lsp::Location {
+                        uri: lsp::Uri::from_file_path(EditorLspTestContext::root_path().join(path))
+                            .expect("an absolute path"),
+                        range: lsp::Range::new(
+                            lsp::Position::new(row as u32, column as u32),
+                            lsp::Position::new(row as u32, (column + name.len()) as u32),
+                        ),
+                    }
+                })
+                .collect::<Vec<_>>();
+            cx.lsp
+                .set_request_handler::<lsp::request::GotoDefinition, _, _>({
+                    let locations = locations.clone();
+                    move |_, _| {
+                        let locations = locations.clone();
+                        async move { Ok(Some(lsp::GotoDefinitionResponse::Array(locations))) }
+                    }
+                });
+            cx.lsp
+                .set_request_handler::<lsp::request::GotoDeclaration, _, _>(move |_, _| {
+                    let locations = locations.clone();
+                    async move { Ok(Some(lsp::GotoDefinitionResponse::Array(locations))) }
+                });
+            Self { cx, _index: index }
+        }
+
+        /// The path gone to and the row in it.
+        async fn go(&mut self) -> (String, u32) {
+            go_to_definition(&mut self.cx).await;
+            self.cx.executor().run_until_parked();
+            self.place()
+        }
+
+        fn place(&mut self) -> (String, u32) {
+            let editor = active_editor(&mut self.cx);
+            let row = self.cx.update_workspace(|_, _, cx| {
+                editor.update(cx, |editor, cx| {
+                    let snapshot = editor.display_snapshot(cx);
+                    editor
+                        .selections
+                        .newest::<language::Point>(&snapshot)
+                        .start
+                        .row
+                })
+            });
+            (active_path(&mut self.cx), row)
+        }
+
+        fn list_title_and_text(&mut self) -> (String, String) {
+            let editor = active_editor(&mut self.cx);
+            self.cx.update_workspace(|_, _, cx| {
+                let buffer = editor.read(cx).buffer().read(cx);
+                (buffer.title(cx).to_string(), buffer.snapshot(cx).text())
+            })
+        }
+    }
+
+    const CALL: &str = "#include \"foo.h\"\nint main(void) { return ˇfoo(); }\n";
+    const HEADER: &str = "#pragma once\nint foo(void);\n";
+    const HEADER_ANSWER: &[(&str, &str, &str)] = &[("dir/foo.h", "foo(void);", "foo")];
+
+    #[gpui::test]
+    async fn test_a_prototype_from_the_language_server_leads_to_the_body(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            CALL,
+            &[
+                ("dir/foo.h", HEADER),
+                ("dir/impl.c", "\n\nint foo(void) { return 1; }\n"),
+            ],
+            HEADER_ANSWER,
+            cx,
+        )
+        .await;
+
+        assert_eq!(test.go().await, ("dir/impl.c".to_string(), 2));
+        assert_eq!(active_selection_text(&mut test.cx), "foo");
+        assert!(has_name_match_notice(&mut test.cx));
+    }
+
+    #[gpui::test]
+    async fn test_ctrl_click_goes_to_the_body_too(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            CALL,
+            &[
+                ("dir/foo.h", HEADER),
+                ("dir/impl.c", "int foo(void) { return 1; }\n"),
+            ],
+            HEADER_ANSWER,
+            cx,
+        )
+        .await;
+        let modifiers = test.cx.update(|_, cx| Modifiers::secondary_key(cx));
+        let point = test
+            .cx
+            .pixel_position("#include \"foo.h\"\nint main(void) { return fˇoo(); }\n");
+        test.cx.simulate_mouse_move(point, None, modifiers);
+        test.cx.executor().run_until_parked();
+        test.cx.assert_editor_text_highlights(
+            crate::display_map::HighlightKey::HoveredLinkState,
+            "#include \"foo.h\"\nint main(void) { return «fooˇ»(); }\n",
+        );
+        test.cx.simulate_click(point, modifiers);
+        test.cx.executor().run_until_parked();
+
+        assert_eq!(test.place(), ("dir/impl.c".to_string(), 0));
+        assert!(has_name_match_notice(&mut test.cx));
+    }
+
+    #[gpui::test]
+    async fn test_go_to_declaration_stays_in_the_header(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            CALL,
+            &[
+                ("dir/foo.h", HEADER),
+                ("dir/foo.c", "int foo(void) { return 1; }\n"),
+            ],
+            HEADER_ANSWER,
+            cx,
+        )
+        .await;
+        test.cx
+            .update_editor(|editor, window, cx| {
+                editor.go_to_declaration(&GoToDeclaration::default(), window, cx)
+            })
+            .await
+            .expect("go to declaration");
+        test.cx.executor().run_until_parked();
+
+        assert_eq!(test.place(), ("dir/foo.h".to_string(), 1));
+        assert!(!has_name_match_notice(&mut test.cx));
+    }
+
+    #[gpui::test]
+    async fn test_a_definition_from_the_language_server_is_kept(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            CALL,
+            &[
+                ("dir/foo.h", HEADER),
+                ("dir/foo.c", "int foo(void) { return 1; }\n"),
+                ("dir/right.c", "\nint foo(void) { return 2; }\n"),
+            ],
+            &[("dir/right.c", "foo(void)", "foo")],
+            cx,
+        )
+        .await;
+        assert_eq!(test.go().await, ("dir/right.c".to_string(), 1));
+        assert!(!has_name_match_notice(&mut test.cx));
+    }
+
+    #[gpui::test]
+    async fn test_a_definition_that_reads_like_a_prototype_is_kept(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            CALL,
+            &[
+                ("dir/foo.h", HEADER),
+                ("dir/foo.c", "int foo(void) { return 1; }\n"),
+                ("dir/old.c", "\n\nint foo(a) int a; { return 3; }\n"),
+            ],
+            &[("dir/old.c", "foo(a)", "foo")],
+            cx,
+        )
+        .await;
+        assert_eq!(test.go().await, ("dir/old.c".to_string(), 2));
+        assert!(!has_name_match_notice(&mut test.cx));
+    }
+
+    #[gpui::test]
+    async fn test_a_declaration_and_a_definition_together_are_kept(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            CALL,
+            &[
+                ("dir/foo.h", HEADER),
+                ("dir/foo.c", "int foo(void) { return 1; }\n"),
+                ("dir/right.c", "int foo(void) { return 2; }\n"),
+            ],
+            &[
+                ("dir/foo.h", "foo(void);", "foo"),
+                ("dir/right.c", "foo(void)", "foo"),
+            ],
+            cx,
+        )
+        .await;
+        go_to_definition(&mut test.cx).await;
+        let (title, text) = test.list_title_and_text();
+        assert_eq!(title, "Definitions for foo");
+        assert!(text.contains("return 2") && !text.contains("return 1"));
+    }
+
+    #[gpui::test]
+    async fn test_several_definitions_of_a_declaration_are_listed(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            CALL,
+            &[
+                ("dir/foo.h", HEADER),
+                ("one/board.c", "int foo(void) { return 1; }\n"),
+                ("two/board.c", "int foo(void) { return 2; }\n"),
+                ("two/local.c", "static int foo(void) { return 3; }\n"),
+            ],
+            HEADER_ANSWER,
+            cx,
+        )
+        .await;
+        go_to_definition(&mut test.cx).await;
+        let (title, text) = test.list_title_and_text();
+        assert_eq!(title, "Definitions (name match) for foo");
+        assert!(text.contains("return 1") && text.contains("return 2"));
+        assert!(!text.contains("return 3"), "another file's static function");
+        assert!(!text.contains("pragma"), "the header is not listed");
+    }
+
+    #[gpui::test]
+    async fn test_the_source_file_of_the_header_is_preferred(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            CALL,
+            &[
+                ("dir/foo.h", HEADER),
+                ("dir/foo.c", "int foo(void) { return 1; }\n"),
+                ("dir/mock.c", "int foo(void) { return 2; }\n"),
+                ("tests/foo.c", "int foo(void) { return 3; }\n"),
+            ],
+            HEADER_ANSWER,
+            cx,
+        )
+        .await;
+        assert_eq!(test.go().await, ("dir/foo.c".to_string(), 0));
+    }
+
+    #[gpui::test]
+    async fn test_a_header_in_another_folder_finds_its_source_file(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            CALL,
+            &[
+                ("include/foo.h", HEADER),
+                ("src/foo.c", "int foo(void) { return 1; }\n"),
+                ("tests/mock.c", "int foo(void) { return 2; }\n"),
+            ],
+            &[("include/foo.h", "foo(void);", "foo")],
+            cx,
+        )
+        .await;
+        assert_eq!(test.go().await, ("src/foo.c".to_string(), 0));
+    }
+
+    #[gpui::test]
+    async fn test_folder_and_file_name_disagreeing_are_listed(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            CALL,
+            &[
+                ("include/foo.h", HEADER),
+                ("src/foo.c", "int foo(void) { return 1; }\n"),
+                ("include/other.c", "int foo(void) { return 2; }\n"),
+            ],
+            &[("include/foo.h", "foo(void);", "foo")],
+            cx,
+        )
+        .await;
+        go_to_definition(&mut test.cx).await;
+        let (_, text) = test.list_title_and_text();
+        assert!(text.contains("return 1") && text.contains("return 2"));
+    }
+
+    #[gpui::test]
+    async fn test_only_a_static_namesake_keeps_the_declaration(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            "#include \"foo.h\"\n#ifdef OTHER\nstatic int foo(void) { return 1; }\n#endif\nint main(void) { return ˇfoo(); }\n",
+            &[("dir/foo.h", HEADER)],
+            HEADER_ANSWER,
+            cx,
+        )
+        .await;
+        assert_eq!(test.go().await, ("dir/foo.h".to_string(), 1));
+        assert!(!has_name_match_notice(&mut test.cx));
+    }
+
+    #[gpui::test]
+    async fn test_from_a_definition_to_its_declaration(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            "#include \"foo.h\"\nint ˇfoo(void) { return 0; }\n",
+            &[
+                ("dir/foo.h", HEADER),
+                ("dir/other.c", "int foo(void) { return 1; }\n"),
+            ],
+            HEADER_ANSWER,
+            cx,
+        )
+        .await;
+        assert_eq!(test.go().await, ("dir/foo.h".to_string(), 1));
+    }
+
+    #[gpui::test]
+    async fn test_from_a_definition_only_the_index_recognizes(cx: &mut TestAppContext) {
+        // Without a syntax tree, as when a macro keeps the grammar from seeing the definition.
+        let context = c_context(cx).await;
+        let mut test = DeclarationTest::with_context(
+            context,
+            "dir/file.c",
+            "#include \"foo.h\"\nint ˇfoo(void) { return 0; }\n",
+            &[
+                ("dir/foo.h", HEADER),
+                ("dir/other.c", "int foo(void) { return 1; }\n"),
+            ],
+            HEADER_ANSWER,
+        )
+        .await;
+        assert_eq!(test.go().await, ("dir/foo.h".to_string(), 1));
+    }
+
+    #[gpui::test]
+    async fn test_from_an_unsaved_definition_to_its_declaration(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            "#include \"foo.h\"\nint ˇfoo(void) { return 0; }\n",
+            &[("dir/foo.h", HEADER)],
+            HEADER_ANSWER,
+            cx,
+        )
+        .await;
+        // The index still has the definition two rows further up.
+        test.cx
+            .set_state("#include \"foo.h\"\n\n\nint ˇfoo(void) { return 0; }\n");
+        test.cx.executor().run_until_parked();
+        assert_eq!(test.go().await, ("dir/foo.h".to_string(), 1));
+    }
+
+    #[gpui::test]
+    async fn test_from_a_prototype_to_the_definition(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            "int ˇfoo(void);\nint main(void) { return foo(); }\n",
+            &[("dir/other.c", "int foo(void) { return 1; }\n")],
+            &[("dir/file.c", "foo(void);", "foo")],
+            cx,
+        )
+        .await;
+        assert_eq!(test.go().await, ("dir/other.c".to_string(), 0));
+    }
+
+    #[gpui::test]
+    async fn test_an_extern_variable_leads_to_its_definition(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            "#include \"foo.h\"\nint main(void) { return ˇcounter; }\n",
+            &[
+                ("dir/foo.h", "extern int counter;\n"),
+                ("dir/impl.c", "\nint counter = 3;\n"),
+                ("dir/bar.c", "int counter(void) { return 1; }\n"),
+            ],
+            &[("dir/foo.h", "counter;", "counter")],
+            cx,
+        )
+        .await;
+        assert_eq!(test.go().await, ("dir/impl.c".to_string(), 1));
+    }
+
+    #[gpui::test]
+    async fn test_a_forward_declared_struct_leads_to_its_members(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            "#include \"foo.h\"\nint use(struct ˇnode *node);\n",
+            &[
+                ("dir/foo.h", "struct node;\n"),
+                ("dir/impl.c", "\nstruct node { int value; };\n"),
+                ("dir/bar.c", "int node(void) { return 1; }\n"),
+            ],
+            &[("dir/foo.h", "node;", "node")],
+            cx,
+        )
+        .await;
+        assert_eq!(test.go().await, ("dir/impl.c".to_string(), 1));
+    }
+
+    #[gpui::test]
+    async fn test_local_names_are_not_taken_for_declarations(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            "int foo(void);\nint main(int bar) { int foo; return ˇfoo; }\n",
+            &[(
+                "dir/other.c",
+                "int foo(void) { return 1; }\nint bar(void) { return 1; }\n",
+            )],
+            &[("dir/file.c", "foo; return", "foo")],
+            cx,
+        )
+        .await;
+        assert_eq!(test.go().await, ("dir/file.c".to_string(), 1));
+        assert!(!has_name_match_notice(&mut test.cx));
+    }
+
+    #[gpui::test]
+    async fn test_a_prototype_moved_by_unsaved_edits_is_recognized(cx: &mut TestAppContext) {
+        let mut test = DeclarationTest::new(
+            "ˇint foo(void);\nint main(void) { return foo(); }\n",
+            &[("dir/foo.c", "int foo(void) { return 1; }\n")],
+            &[],
+            cx,
+        )
+        .await;
+        test.cx
+            .set_state("\n\n\nint foo(void);\nint main(void) { return ˇfoo(); }\n");
+        test.cx
+            .lsp
+            .set_request_handler::<lsp::request::GotoDefinition, _, _>(|params, _| async move {
+                Ok(Some(lsp::GotoDefinitionResponse::Scalar(lsp::Location {
+                    uri: params.text_document_position_params.text_document.uri,
+                    range: lsp::Range::new(lsp::Position::new(3, 4), lsp::Position::new(3, 7)),
+                })))
+            });
+        test.cx.executor().run_until_parked();
+        assert_eq!(test.go().await, ("dir/foo.c".to_string(), 0));
+    }
+
+    fn cpp_language() -> Language {
+        Language::new(
+            LanguageConfig {
+                name: "C++".into(),
+                matcher: LanguageMatcher {
+                    path_suffixes: vec!["cpp".into(), "h".into()],
+                    ..LanguageMatcher::default()
+                }
+                .into(),
+                ..LanguageConfig::default()
+            },
+            Some(tree_sitter_cpp::LANGUAGE.into()),
+        )
+    }
+
+    #[gpui::test]
+    async fn test_a_member_function_leads_to_its_own_class(cx: &mut TestAppContext) {
+        // Without a namespace or a template, the index reads the header as C.
+        const BOX: &str = "class Box {\npublic:\n  void set(int value);\n};\n";
+        const NAMESPACED_BOX: &str =
+            "namespace n { class Box {\npublic:\n  void set(int value);\n}; }\n";
+        const FREE: &str = "\n\nvoid set(int value);\n";
+        for (others, expected) in [
+            (
+                [
+                    ("dir/box.h", BOX),
+                    ("src/a.cpp", "\nvoid Box::set(int value) {}\n"),
+                    ("src/b.cpp", "void Lid::set(int value) {}\n"),
+                ],
+                ("src/a.cpp".to_string(), 1),
+            ),
+            (
+                [
+                    ("dir/box.h", NAMESPACED_BOX),
+                    ("src/a.cpp", "\nvoid n::Box::set(int value) {}\n"),
+                    ("src/b.cpp", "void Lid::set(int value) {}\n"),
+                ],
+                ("src/a.cpp".to_string(), 1),
+            ),
+            (
+                [
+                    ("dir/box.h", FREE),
+                    ("src/a.cpp", "\nvoid set(int value) {}\n"),
+                    ("src/b.cpp", "void Lid::set(int value) {}\n"),
+                ],
+                ("src/a.cpp".to_string(), 1),
+            ),
+            (
+                [
+                    ("dir/box.h", BOX),
+                    ("src/a.cpp", "int unrelated;\n"),
+                    ("src/b.cpp", "void Lid::set(int value) {}\n"),
+                ],
+                ("dir/box.h".to_string(), 2),
+            ),
+        ] {
+            let context = c_context_for(cpp_language(), cx).await;
+            let mut test = DeclarationTest::with_context(
+                context,
+                "dir/file.cpp",
+                "#include \"box.h\"\nvoid use(Box &box) { box.ˇset(1); }\n",
+                &others,
+                &[("dir/box.h", "set(int value);", "set")],
+            )
+            .await;
+            assert_eq!(test.go().await, expected);
+        }
+    }
+
+    #[gpui::test]
+    async fn test_declaration_shapes(cx: &mut TestAppContext) {
+        use super::{DeclarationShape, declaration_shape};
+        use gpui::AppContext as _;
+
+        // The name is the last `foo` before `|`.
+        for (text, expected) in [
+            ("int foo|(void);", Some("function")),
+            (
+                "int foo|(int a, /* ) { */ int b // 1) {\n) __attribute__((x));",
+                Some("function"),
+            ),
+            ("extern int foo|;", Some("other")),
+            ("struct foo|;", Some("tag")),
+            ("void f(struct foo| *a);", Some("tag")),
+            ("mystruct foo|;", Some("other")),
+            ("struct foo| {", None),
+            ("struct foo| : base {", None),
+            ("template <class foo|> void f();", None),
+            ("template <class foo|, int n> void f();", None),
+            ("int foo|(void) {", None),
+            ("int foo| = 1;", None),
+            ("int f(int foo|) { return 1; }", None),
+            ("enum { foo| };", None),
+        ] {
+            let end = text.find('|').expect("a marker");
+            let buffer = cx.new(|cx| language::Buffer::local(text.replace('|', ""), cx));
+            let snapshot = buffer.read_with(cx, |buffer, _| buffer.snapshot());
+            let shape = declaration_shape(&snapshot, end - 3..end).map(|shape| match shape {
+                DeclarationShape::Tag(_) => "tag",
+                DeclarationShape::Function => "function",
+                DeclarationShape::Other => "other",
+            });
+            assert_eq!(shape, expected, "{text}");
+        }
     }
 }
