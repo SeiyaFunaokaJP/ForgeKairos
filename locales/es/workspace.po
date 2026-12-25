@@ -14,6 +14,9 @@ msgstr "'{path}' no existe"
 msgid "A language server"
 msgstr "Un servidor de lenguaje"
 
+msgid "A newer version of Zed changed the database."
+msgstr "Una versión más reciente de ForgeKairos modificó la base de datos."
+
 msgid "Are you sure you want to restart?"
 msgstr "¿Está seguro de que desea reiniciar?"
 
@@ -34,6 +37,9 @@ msgstr "No se pueden soltar archivos en un proyecto remoto"
 
 msgid "Cannot drop local files on a remote SSH/Docker project"
 msgstr "No se pueden soltar archivos locales en un proyecto remoto SSH/Docker"
+
+msgid "Check for Updates"
+msgstr "Buscar actualizaciones"
 
 msgid "Click to Close"
 msgstr "Haga clic para cerrar"
@@ -520,6 +526,9 @@ msgstr "Sin título"
 
 msgid "Untrusted projects are opened in Restricted Mode to protect your system."
 msgstr "Los proyectos que no son de confianza se abren en modo restringido para proteger el sistema."
+
+msgid "Update Zed to restore your workspace; until then, nothing is saved."
+msgstr "Actualice ForgeKairos para restaurar su área de trabajo. Hasta entonces, no se guarda el estado del área de trabajo ni de la aplicación."
 
 msgid "Welcome"
 msgstr "Bienvenida"

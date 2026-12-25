@@ -1251,6 +1251,9 @@ msgstr "將子代理設為全螢幕"
 msgid "Manage AI Connections…"
 msgstr "管理 AI 連線…"
 
+msgid "Manage Subscription"
+msgstr "管理訂閱"
+
 msgid "Message"
 msgstr "訊息"
 
@@ -2706,6 +2709,9 @@ msgstr "Zed Pro 試用已到期"
 
 msgid "Your change is applied when the agent finishes its turn: its session is opened again with the new servers."
 msgstr "變更會在代理完成目前的回覆時生效：會以新的伺服器重新開啟其工作階段。"
+
+msgid "Your organization is on a Delta plan. Create a new organization to subscribe to Zed."
+msgstr "您的組織目前使用 Delta 方案。若要訂閱 Zed，請建立新的組織。"
 
 msgid "Your usual settings and sign-in are used as they are."
 msgstr "會直接使用您平常的設定與登入狀態。"

@@ -404,6 +404,9 @@ msgstr "Pro トライアルでは、開始から 14 日間、GPT Luna の $5 分
 msgid "Your Student subscription includes hosted AI access to GPT Luna."
 msgstr "Student のサブスクリプションでは、ホストされた GPT Luna を使えます。"
 
+msgid "Your organization is on a Delta plan. Create a new organization to subscribe to Zed."
+msgstr "お使いの組織は Delta プランを契約しています。Zed のサブスクリプションを購入するには、新しい組織を作成してください。"
+
 msgid "Zed keeps the earlier account list, which may be out of date. {error}"
 msgstr "ForgeKairos は以前に取得した一覧を使い続けます。古くなっている可能性があります。{error}"
 

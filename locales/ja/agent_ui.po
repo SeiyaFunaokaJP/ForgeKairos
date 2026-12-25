@@ -1248,6 +1248,9 @@ msgstr "サブエージェントを全画面表示"
 msgid "Manage AI Connections…"
 msgstr "AI の接続を管理…"
 
+msgid "Manage Subscription"
+msgstr "サブスクリプションを管理"
+
 msgid "Message"
 msgstr "メッセージ"
 
@@ -2703,6 +2706,9 @@ msgstr "Zed Pro トライアルの期限が切れました"
 
 msgid "Your change is applied when the agent finishes its turn: its session is opened again with the new servers."
 msgstr "変更はエージェントが応答を終えたときに反映され、新しいサーバーでセッションを開き直します。"
+
+msgid "Your organization is on a Delta plan. Create a new organization to subscribe to Zed."
+msgstr "お使いの組織は Delta プランを契約しています。Zed のサブスクリプションを購入するには、新しい組織を作成してください。"
 
 msgid "Your usual settings and sign-in are used as they are."
 msgstr "設定とログインは普段のものをそのまま使います。"

@@ -211,11 +211,6 @@ msgctxt "action documentation"
 msgid "agent::OpenGlobalAGENTS.mdRules"
 msgstr "Öffnet die globale Regeldatei AGENTS.md des Benutzers."
 
-#. Opens the agent onboarding modal.
-msgctxt "action documentation"
-msgid "agent::OpenOnboardingModal"
-msgstr "Öffnet den Einführungsdialog für den Agenten."
-
 #. Opens the permission granularity dropdown for the current tool call.
 msgctxt "action documentation"
 msgid "agent::OpenPermissionDropdown"
@@ -2234,11 +2229,6 @@ msgstr "Öffnet den Git-Commit für die Blame-Anzeige an der Cursorposition."
 msgctxt "action documentation"
 msgid "editor::OpenPermalinkToLine"
 msgstr "Öffnet einen Permalink zur aktuellen Zeile oder Auswahl."
-
-#. Opens the proposed changes editor.
-msgctxt "action documentation"
-msgid "editor::OpenProposedChangesEditor"
-msgstr "Öffnet den Editor für vorgeschlagene Änderungen."
 
 #. Opens the file whose name is selected in the editor.
 msgctxt "action documentation"

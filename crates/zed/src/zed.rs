@@ -6045,44 +6045,45 @@ mod tests {
 
     /// The actions the emacs keymap resolves for `keystroke` in `context`.
     fn emacs_bindings_for(keystroke: &str, context: &str, cx: &mut TestAppContext) -> Vec<String> {
-        emacs_bindings_for_stack(keystroke, &[context], cx)
+        base_keymap_bindings_for(
+            "keymaps/default-linux.json",
+            "keymaps/linux/emacs.json",
+            keystroke,
+            context,
+            cx,
+        )
     }
 
-    /// The actions the emacs keymap resolves for `keystroke`, with `contexts` as the stack of
-    /// elements from the outermost inwards.
-    fn emacs_bindings_for_stack(
+    /// The actions `base_keymap`, layered over `default_keymap`, resolves for `keystroke` in
+    /// `context_stack`, which lists contexts outermost first, separated by ` > `.
+    fn base_keymap_bindings_for(
+        default_keymap: &str,
+        base_keymap: &str,
         keystroke: &str,
-        contexts: &[&str],
+        context_stack: &str,
         cx: &mut TestAppContext,
     ) -> Vec<String> {
         cx.update(|cx| {
-            let mut bindings = settings::KeymapFile::load_asset_allow_partial_failure(
-                "keymaps/default-linux.json",
-                cx,
-            )
-            .unwrap();
+            let mut bindings =
+                settings::KeymapFile::load_asset_allow_partial_failure(default_keymap, cx).unwrap();
             for binding in &mut bindings {
                 binding.set_meta(settings::KeybindSource::Default.meta());
             }
-            let mut emacs_bindings = settings::KeymapFile::load_asset_allow_partial_failure(
-                "keymaps/linux/emacs.json",
-                cx,
-            )
-            .unwrap();
-            for binding in &mut emacs_bindings {
+            let mut base_bindings =
+                settings::KeymapFile::load_asset_allow_partial_failure(base_keymap, cx).unwrap();
+            for binding in &mut base_bindings {
                 binding.set_meta(settings::KeybindSource::Base.meta());
             }
-            bindings.extend(emacs_bindings);
+            bindings.extend(base_bindings);
 
-            let context_stack = contexts
-                .iter()
+            let contexts = context_stack
+                .split(" > ")
                 .map(|context| gpui::KeyContext::parse(context).unwrap())
                 .collect::<Vec<_>>();
-
             gpui::Keymap::new(bindings)
                 .bindings_for_input(
                     &[gpui::Keystroke::parse_with_os(keystroke, cx.platform_info().os).unwrap()],
-                    &context_stack,
+                    &contexts,
                 )
                 .0
                 .iter()
@@ -6155,17 +6156,17 @@ mod tests {
         init_keymap_test(cx);
 
         assert_eq!(
-            emacs_bindings_for_stack("alt-y", &["Workspace", "Editor"], cx).first(),
+            emacs_bindings_for("alt-y", "Workspace > Editor", cx).first(),
             Some(&"editor::KillRingYankPop".to_string())
         );
 
-        let agent_diff = ["Workspace", "Editor editor_agent_diff"];
+        let agent_diff = "Workspace > Editor editor_agent_diff";
         assert_eq!(
-            emacs_bindings_for_stack("alt-y", &agent_diff, cx).first(),
+            emacs_bindings_for("alt-y", agent_diff, cx).first(),
             Some(&"editor::KillRingYankPop".to_string())
         );
         assert_eq!(
-            emacs_bindings_for_stack("ctrl-alt-y", &agent_diff, cx).first(),
+            emacs_bindings_for("ctrl-alt-y", agent_diff, cx).first(),
             Some(&"agent::Keep".to_string())
         );
     }
@@ -6241,6 +6242,40 @@ mod tests {
             Some(&"editor::SelectNext".to_string()),
             "outside the grid the key still selects the next match"
         );
+    }
+
+    /// The jetbrains keymap's `"shift-escape": null` has no context, so it matches at the focused
+    /// element and hides any binding that only matches an ancestor, such as the panel around a
+    /// focused child.
+    #[gpui::test]
+    fn test_jetbrains_shift_escape_closes_active_dock(cx: &mut TestAppContext) {
+        init_keymap_test(cx);
+
+        for (default_keymap, jetbrains_keymap) in [
+            ("keymaps/default-linux.json", "keymaps/linux/jetbrains.json"),
+            ("keymaps/default-macos.json", "keymaps/macos/jetbrains.json"),
+        ] {
+            for context_stack in [
+                "Workspace > Dock > ProjectPanel",
+                "Workspace > Dock > GitPanel",
+                "Workspace > Dock > GitPanel CommitEditor > Editor",
+                "Workspace > Dock > DebugPanel > DebugSessionItem > Pane > DebugConsole > Editor",
+                "Workspace > Dock > DebugPanel > DebugSessionItem > Pane > VariableList",
+            ] {
+                let bindings = base_keymap_bindings_for(
+                    default_keymap,
+                    jetbrains_keymap,
+                    "shift-escape",
+                    context_stack,
+                    cx,
+                );
+                assert_eq!(
+                    bindings,
+                    ["workspace::CloseActiveDock"],
+                    "{jetbrains_keymap} in {context_stack}"
+                );
+            }
+        }
     }
 
     /// The first action the shipped `keymaps`, loaded in order, resolve for `keystroke` in an

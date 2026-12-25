@@ -1255,6 +1255,9 @@ msgstr "Unteragent im Vollbild anzeigen"
 msgid "Manage AI Connections…"
 msgstr "KI-Verbindungen verwalten…"
 
+msgid "Manage Subscription"
+msgstr "Abonnement verwalten"
+
 msgid "Message"
 msgstr "Nachricht"
 
@@ -2711,6 +2714,9 @@ msgstr "Ihre Zed-Pro-Testversion ist abgelaufen"
 
 msgid "Your change is applied when the agent finishes its turn: its session is opened again with the new servers."
 msgstr "Ihre Änderung wird angewendet, sobald der Agent seine Antwort beendet: Seine Sitzung wird mit den neuen Servern erneut geöffnet."
+
+msgid "Your organization is on a Delta plan. Create a new organization to subscribe to Zed."
+msgstr "Ihre Organisation nutzt einen Delta-Tarif. Erstellen Sie eine neue Organisation, um Zed zu abonnieren."
 
 msgid "Your usual settings and sign-in are used as they are."
 msgstr "Ihre üblichen Einstellungen und Ihre Anmeldung werden unverändert verwendet."

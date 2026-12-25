@@ -8,5 +8,8 @@ msgstr ""
 msgid "Disabled"
 msgstr "無効"
 
+msgid "Preview"
+msgstr "プレビュー"
+
 msgid "Select a settings profile..."
 msgstr "設定プロファイルを選択..."

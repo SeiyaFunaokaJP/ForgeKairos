@@ -1100,6 +1100,9 @@ msgstr "載入提交歷程失敗"
 msgid "Failed to load commits"
 msgstr "載入提交失敗"
 
+msgid "Failed to open the repository"
+msgstr "無法開啟儲存庫"
+
 msgid "Failed to pop stash"
 msgstr "取出貯藏失敗"
 
@@ -2168,6 +2171,9 @@ msgstr "查看較舊提交當時的狀態（簽出）"
 msgid "Select Base Branch"
 msgstr "選取基底分支"
 
+msgid "Select Diff Base"
+msgstr "選取差異基準"
+
 msgid "Select Next Match"
 msgstr "選取下一個符合項目"
 
@@ -3067,6 +3073,12 @@ msgstr "例如：src/ 或 *.rs"
 
 msgid "e.g. v1.2"
 msgstr "例如：v1.2"
+
+msgid "failed to stage file"
+msgstr "無法暫存檔案"
+
+msgid "failed to unstage file"
+msgstr "無法取消暫存檔案"
 
 msgid "file:src/"
 msgstr "file:src/"

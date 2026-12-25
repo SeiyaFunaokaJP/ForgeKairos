@@ -1118,6 +1118,9 @@ msgstr "No se pudo cargar el historial de commits"
 msgid "Failed to load commits"
 msgstr "No se pudieron cargar los commits"
 
+msgid "Failed to open the repository"
+msgstr "No se pudo abrir el repositorio"
+
 msgid "Failed to pop stash"
 msgstr "No se pudo extraer el stash"
 
@@ -2198,6 +2201,9 @@ msgstr "Ver un commit anterior tal como era (checkout)"
 msgid "Select Base Branch"
 msgstr "Seleccionar rama base"
 
+msgid "Select Diff Base"
+msgstr "Seleccionar base de diferencias"
+
 msgid "Select Next Match"
 msgstr "Seleccionar la coincidencia siguiente"
 
@@ -3109,6 +3115,12 @@ msgstr "p. ej. src/ o *.rs"
 
 msgid "e.g. v1.2"
 msgstr "p. ej. v1.2"
+
+msgid "failed to stage file"
+msgstr "No se pudo preparar el archivo"
+
+msgid "failed to unstage file"
+msgstr "No se pudo quitar el archivo de preparados"
 
 msgid "file:src/"
 msgstr "file:src/"

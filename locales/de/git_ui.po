@@ -1118,6 +1118,9 @@ msgstr "Commit-Verlauf konnte nicht geladen werden"
 msgid "Failed to load commits"
 msgstr "Commits konnten nicht geladen werden"
 
+msgid "Failed to open the repository"
+msgstr "Repository konnte nicht geöffnet werden"
+
 msgid "Failed to pop stash"
 msgstr "Stash konnte nicht gepoppt werden"
 
@@ -2198,6 +2201,9 @@ msgstr "Einen älteren Commit so ansehen, wie er war (checkout)"
 msgid "Select Base Branch"
 msgstr "Basis-Branch auswählen"
 
+msgid "Select Diff Base"
+msgstr "Diff-Basis auswählen"
+
 msgid "Select Next Match"
 msgstr "Nächsten Treffer auswählen"
 
@@ -3109,6 +3115,12 @@ msgstr "z. B. src/ oder *.rs"
 
 msgid "e.g. v1.2"
 msgstr "z. B. v1.2"
+
+msgid "failed to stage file"
+msgstr "Datei konnte nicht gestagt werden"
+
+msgid "failed to unstage file"
+msgstr "Staging der Datei konnte nicht aufgehoben werden"
 
 msgid "file:src/"
 msgstr "file:src/"

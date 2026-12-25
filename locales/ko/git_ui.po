@@ -1100,6 +1100,9 @@ msgstr "커밋 기록을 로드하지 못했습니다"
 msgid "Failed to load commits"
 msgstr "커밋을 로드하지 못했습니다"
 
+msgid "Failed to open the repository"
+msgstr "저장소를 열지 못했습니다"
+
 msgid "Failed to pop stash"
 msgstr "스태시를 꺼내지 못했습니다"
 
@@ -2168,6 +2171,9 @@ msgstr "이전 커밋의 상태 보기 (체크아웃)"
 msgid "Select Base Branch"
 msgstr "기준 브랜치 선택"
 
+msgid "Select Diff Base"
+msgstr "Diff 기준 선택"
+
 msgid "Select Next Match"
 msgstr "다음 일치 항목 선택"
 
@@ -3067,6 +3073,12 @@ msgstr "예: src/ 또는 *.rs"
 
 msgid "e.g. v1.2"
 msgstr "예: v1.2"
+
+msgid "failed to stage file"
+msgstr "파일을 스테이징하지 못했습니다"
+
+msgid "failed to unstage file"
+msgstr "파일의 스테이징을 해제하지 못했습니다"
 
 msgid "file:src/"
 msgstr "file:src/"

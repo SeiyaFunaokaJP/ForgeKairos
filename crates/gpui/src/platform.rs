@@ -49,8 +49,8 @@ use crate::{
 use anyhow::bail;
 use anyhow::{Context as _, Result};
 use async_task::Runnable;
-use collections::FxHashMap;
 use futures::channel::oneshot;
+use gpui_util::collections::FxHashMap;
 #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
 use image::RgbaImage;
 use image::codecs::{gif::GifDecoder, webp::WebPDecoder};
@@ -1940,6 +1940,10 @@ pub trait PlatformAtlas {
     ) -> Result<Option<AtlasTile>>;
     fn remove(&self, key: &AtlasKey);
 
+    fn remove_where(&self, predicate: &mut dyn FnMut(&AtlasKey) -> bool);
+
+    fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize;
+
     #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
     fn contains(&self, _key: &AtlasKey) -> bool {
         false
@@ -1951,11 +1955,14 @@ pub trait AtlasBackend {
     fn insert(
         &mut self,
         kind: AtlasTextureKind,
+        is_image: bool,
         size: Size<DevicePixels>,
         bytes: &[u8],
     ) -> Result<AtlasTile>;
 
     fn remove(&mut self, tile: AtlasTile);
+
+    fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize;
 }
 
 #[doc(hidden)]
@@ -2001,9 +2008,10 @@ impl<Backend: AtlasBackend> AtlasState<Backend> {
                 let Some((size, bytes)) = build()? else {
                     return Ok(None);
                 };
-                let tile = self
-                    .backend
-                    .insert(entry.key().texture_kind(), size, &bytes)?;
+                let is_image = matches!(entry.key(), AtlasKey::Image(_));
+                let tile =
+                    self.backend
+                        .insert(entry.key().texture_kind(), is_image, size, &bytes)?;
                 entry.insert(tile);
                 Ok(Some(tile))
             }
@@ -2014,6 +2022,22 @@ impl<Backend: AtlasBackend> AtlasState<Backend> {
         if let Some(tile) = self.tiles_by_key.remove(key) {
             self.backend.remove(tile);
         }
+    }
+
+    pub fn remove_where(&mut self, mut predicate: impl FnMut(&AtlasKey) -> bool) {
+        let backend = &mut self.backend;
+        self.tiles_by_key.retain(|key, tile| {
+            if predicate(key) {
+                backend.remove(*tile);
+                false
+            } else {
+                true
+            }
+        });
+    }
+
+    pub fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize {
+        self.backend.texture_bytes(texture_id)
     }
 }
 
@@ -2027,24 +2051,34 @@ pub struct HeadlessAtlas(parking_lot::Mutex<AtlasState<HeadlessAtlasBackend>>);
 #[derive(Default)]
 pub struct HeadlessAtlasBackend {
     next_id: u32,
+    texture_bytes: FxHashMap<AtlasTextureId, usize>,
 }
 
 impl AtlasBackend for HeadlessAtlasBackend {
     fn insert(
         &mut self,
         kind: AtlasTextureKind,
+        _is_image: bool,
         size: Size<DevicePixels>,
         _bytes: &[u8],
     ) -> Result<AtlasTile> {
         self.next_id += 1;
-        let texture_id = self.next_id;
+        let texture_id = AtlasTextureId {
+            index: self.next_id,
+            kind,
+        };
         self.next_id += 1;
         let tile_id = self.next_id;
+        let bytes_per_pixel = match kind {
+            AtlasTextureKind::Monochrome => 1,
+            AtlasTextureKind::Polychrome | AtlasTextureKind::Subpixel => 4,
+        };
+        let bytes = (size.width.0.max(0) as usize)
+            .saturating_mul(size.height.0.max(0) as usize)
+            .saturating_mul(bytes_per_pixel);
+        self.texture_bytes.insert(texture_id, bytes);
         Ok(AtlasTile {
-            texture_id: AtlasTextureId {
-                index: texture_id,
-                kind,
-            },
+            texture_id,
             tile_id: TileId(tile_id),
             padding: 0,
             bounds: Bounds {
@@ -2054,7 +2088,13 @@ impl AtlasBackend for HeadlessAtlasBackend {
         })
     }
 
-    fn remove(&mut self, _tile: AtlasTile) {}
+    fn remove(&mut self, tile: AtlasTile) {
+        self.texture_bytes.remove(&tile.texture_id);
+    }
+
+    fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize {
+        self.texture_bytes.get(&texture_id).copied().unwrap_or(0)
+    }
 }
 
 impl PlatformAtlas for HeadlessAtlas {
@@ -2068,6 +2108,14 @@ impl PlatformAtlas for HeadlessAtlas {
 
     fn remove(&self, key: &AtlasKey) {
         self.0.lock().remove(key);
+    }
+
+    fn remove_where(&self, predicate: &mut dyn FnMut(&AtlasKey) -> bool) {
+        self.0.lock().remove_where(predicate);
+    }
+
+    fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize {
+        self.0.lock().texture_bytes(texture_id)
     }
 
     #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
@@ -3909,6 +3957,7 @@ mod atlas_tests {
         fn insert(
             &mut self,
             kind: AtlasTextureKind,
+            _is_image: bool,
             size: Size<DevicePixels>,
             _bytes: &[u8],
         ) -> Result<AtlasTile> {
@@ -3929,6 +3978,10 @@ mod atlas_tests {
 
         fn remove(&mut self, tile: AtlasTile) {
             self.removed_tiles.push(tile);
+        }
+
+        fn texture_bytes(&self, _texture_id: AtlasTextureId) -> usize {
+            0
         }
     }
 
@@ -4005,6 +4058,36 @@ mod atlas_tests {
         assert_eq!(state.backend.removed_tiles, vec![tile]);
         Ok(())
     }
+
+    #[test]
+    fn remove_where_evicts_matching_entries() -> Result<()> {
+        let mut state = AtlasState::new(RecordingAtlasBackend::default());
+        let key_one = image_key(1);
+        let key_two = image_key(2);
+        let key_three = image_key(3);
+        let tile_one = state
+            .get_or_insert_with(key_one.clone(), &mut build_tile)?
+            .context("builder should produce a tile")?;
+        state
+            .get_or_insert_with(key_two.clone(), &mut build_tile)?
+            .context("builder should produce a tile")?;
+        let tile_three = state
+            .get_or_insert_with(key_three.clone(), &mut build_tile)?
+            .context("builder should produce a tile")?;
+
+        state.remove_where(|key| match key {
+            AtlasKey::Image(params) => params.image_id.0 % 2 == 1,
+            _ => false,
+        });
+
+        assert!(!state.contains(&key_one));
+        assert!(state.contains(&key_two));
+        assert!(!state.contains(&key_three));
+        assert_eq!(state.backend.removed_tiles.len(), 2);
+        assert!(state.backend.removed_tiles.contains(&tile_one));
+        assert!(state.backend.removed_tiles.contains(&tile_three));
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -4055,7 +4138,7 @@ mod frame_signal_tests {
 #[cfg(all(test, any(target_os = "linux", target_os = "freebsd")))]
 mod tests {
     use super::*;
-    use std::collections::HashSet;
+    use gpui_util::collections::FxHashSet;
 
     #[test]
     fn test_refresh_interval_from_hz() {
@@ -4190,7 +4273,7 @@ mod tests {
             .flatten()
             .map(WindowButton::id)
             .collect();
-        let unique_button_ids = button_ids.iter().copied().collect::<HashSet<_>>();
+        let unique_button_ids = button_ids.iter().copied().collect::<FxHashSet<_>>();
         assert_eq!(unique_button_ids.len(), button_ids.len());
         assert_eq!(layout.format(), "close:maximize,minimize");
     }

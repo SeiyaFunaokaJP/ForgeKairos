@@ -59,6 +59,9 @@ msgstr "利用できる内容は次のとおりです。"
 msgid "Included for 14 days from when your trial started:"
 msgstr "トライアル開始から 14 日間、次の内容を利用できます。"
 
+msgid "Manage Subscription"
+msgstr "サブスクリプションを管理"
+
 msgid "Network"
 msgstr "ネットワーク"
 
@@ -130,6 +133,9 @@ msgstr "Zed Pro トライアルへようこそ"
 
 msgid "Your data"
 msgstr "情報の扱い"
+
+msgid "Your organization is on a Delta plan. Create a new organization to subscribe to Zed."
+msgstr "お使いの組織は Delta プランを契約しています。Zed のサブスクリプションを購入するには、新しい組織を作成してください。"
 
 msgid "Zed AI (External Service)"
 msgstr "Zed AI (外部サービス)"

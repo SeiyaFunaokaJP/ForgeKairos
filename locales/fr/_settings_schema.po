@@ -4043,10 +4043,6 @@ msgid "Where to show LSP results that can contain multiple locations."
 msgstr "Indique où afficher les résultats LSP pouvant contenir plusieurs emplacements."
 
 msgctxt "settings schema"
-msgid "Where to show a popup notification when the agent is waiting for user input.\n\nDefault: \"primary_screen\""
-msgstr "Où afficher une notification contextuelle lorsque l'agent attend une saisie de l'utilisateur.\n\nValeur par défaut : \"primary_screen\""
-
-msgctxt "settings schema"
 msgid "Where to show the minimap in the editor.\n\nDefault: [`DisplayIn::ActiveEditor`]"
 msgstr "Où afficher la minicarte dans l'éditeur.\n\nValeur par défaut : [`DisplayIn::ActiveEditor`]"
 
@@ -4853,6 +4849,10 @@ msgstr "Indique s'il faut afficher le bouton de fin de ligne active dans la barr
 msgctxt "settings schema"
 msgid "Whether to show an indicator while multi-stroke input is pending.\nIf the input has a timeout, a countdown is shown and hovering the indicator pauses it.\nIts binding preview popover is disabled when the which-key popup is enabled.\n\nDefault: true"
 msgstr "Indique s'il faut afficher un indicateur pendant qu'une saisie à plusieurs frappes est en attente.\nSi la saisie a un délai d'expiration, un compte à rebours s'affiche et le survol de l'indicateur le met en pause.\nSa fenêtre contextuelle d'aperçu des combinaisons de touches est désactivée lorsque la fenêtre which-key est activée.\n\nValeur par défaut : true"
+
+msgctxt "settings schema"
+msgid "Whether to show an operating system notification when the agent is waiting for user input.\n\nDefault: \"always\""
+msgstr "Indique s'il faut afficher une notification du système d'exploitation lorsque l'agent attend une saisie de l'utilisateur.\n\nValeur par défaut : \"always\""
 
 msgctxt "settings schema"
 msgid "Whether to show author name as part of the commit information.\n\nDefault: true"

@@ -209,11 +209,6 @@ msgctxt "action"
 msgid "agent::OpenGlobalAGENTS.mdRules"
 msgstr "에이전트: 전역 AGENTS.md 규칙 열기"
 
-#. agent: open onboarding modal
-msgctxt "action"
-msgid "agent::OpenOnboardingModal"
-msgstr "에이전트: 온보딩 열기"
-
 #. agent: open permission dropdown
 msgctxt "action"
 msgid "agent::OpenPermissionDropdown"
@@ -2328,11 +2323,6 @@ msgstr "Git: 이 줄의 Blame 커밋 열기"
 msgctxt "action"
 msgid "editor::OpenPermalinkToLine"
 msgstr "이 줄의 고유 링크 열기"
-
-#. editor: open proposed changes editor
-msgctxt "action"
-msgid "editor::OpenProposedChangesEditor"
-msgstr "제안된 변경 사항 편집기 열기"
 
 #. editor: open selected filename
 msgctxt "action"

@@ -77,6 +77,7 @@ message	service	-	Withdrawing consent does not stop Zed while it is the selected
 message	service	-	Zed's edit predictions not included in the Free plan.
 message	service	-	Zed's cloud edit predictions (Zeta). The code you are editing and the code around it are sent to cloud.zed.dev.
 message	service	-	OpenAI Compatible API, Ollama, GitHub Copilot, Codestral, and Mercury become selectable once their credentials or endpoint URL are set up in their sections below. Zed becomes selectable once you give consent in the \"Zed\" section below.
+message	service	-	Your organization is on a Delta plan. Create a new organization to subscribe to Zed.
 message	service	-	Enable Fast Mode for Zed?
 message	service	-	Fast mode routes requests through the upstream provider's fast mode or priority tier. The upstream provider's premium per-token pricing applies and is passed through to your Zed billing.
 message	service	settings schema	Allow Zed to collect training data from open-source projects.

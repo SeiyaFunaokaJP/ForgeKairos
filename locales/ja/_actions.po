@@ -209,11 +209,6 @@ msgctxt "action"
 msgid "agent::OpenGlobalAGENTS.mdRules"
 msgstr "エージェント: グローバルの AGENTS.md ルールを開く"
 
-#. agent: open onboarding modal
-msgctxt "action"
-msgid "agent::OpenOnboardingModal"
-msgstr "エージェント: 初期設定を開く"
-
 #. agent: open permission dropdown
 msgctxt "action"
 msgid "agent::OpenPermissionDropdown"
@@ -2328,11 +2323,6 @@ msgstr "Git: この行のコミットを開く"
 msgctxt "action"
 msgid "editor::OpenPermalinkToLine"
 msgstr "この行への永続リンクを開く"
-
-#. editor: open proposed changes editor
-msgctxt "action"
-msgid "editor::OpenProposedChangesEditor"
-msgstr "提案された変更を開く"
 
 #. editor: open selected filename
 msgctxt "action"

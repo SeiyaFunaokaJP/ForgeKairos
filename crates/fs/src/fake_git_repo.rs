@@ -15,9 +15,9 @@ use git::{
     repository::{
         AskPassDelegate, Branch, CommitData, CommitDataReader, CommitDetails, CommitOptions,
         CreateWorktreeTarget, FetchOptions, FileHistoryChangedFileSets, GRAPH_CHUNK_SIZE,
-        GitCommandOutput, GitRepository, InitialGraphCommitData, LogOrder, LogSource, PushOptions,
-        RefEdit, Remote, RepoPath, ResetMode, SearchCommitArgs, StatusUntrackedFiles, Worktree,
-        commit_hash_search_query, original_repo_path_from_common_dir,
+        GitAccess, GitCommandOutput, GitRepository, InitialGraphCommitData, LogOrder, LogSource,
+        PushOptions, RefEdit, Remote, RepoPath, ResetMode, SearchCommitArgs, StatusUntrackedFiles,
+        Worktree, commit_hash_search_query, original_repo_path_from_common_dir,
     },
     stash::GitStash,
     status::{
@@ -81,6 +81,7 @@ pub struct FakeGitRepositoryState {
     pub commit_search_hold: Option<Arc<()>>,
     pub simulated_status_error: Option<String>,
     pub simulated_open_error: Option<String>,
+    pub access: GitAccess,
     /// Revisions that fail any `load_revisions` call that includes them.
     pub simulated_unreadable_revisions: HashSet<String>,
     /// The revisions passed to each `load_revisions` call.
@@ -129,6 +130,7 @@ impl FakeGitRepositoryState {
             commit_search_hold: None,
             simulated_status_error: None,
             simulated_open_error: None,
+            access: GitAccess::Yes,
             simulated_unreadable_revisions: HashSet::default(),
             load_revisions_calls: Vec::new(),
             branches_requiring_force_delete: Default::default(),
@@ -799,6 +801,10 @@ impl GitRepository for FakeGitRepository {
 
     fn stash_entries(&self) -> BoxFuture<'static, Result<git::stash::GitStash>> {
         self.with_state_async(false, |state| Ok(state.stash_entries.clone()))
+    }
+
+    fn check_access(&self) -> BoxFuture<'_, Result<GitAccess>> {
+        self.with_state_async(false, |state| Ok(state.access))
     }
 
     fn branches(&self) -> BoxFuture<'_, Result<git::repository::BranchesScanResult>> {

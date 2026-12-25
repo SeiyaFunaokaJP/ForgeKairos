@@ -8,6 +8,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
+msgid "Compare"
+msgstr "Comparer"
+
 msgid "Install Icon Themes"
 msgstr "Installer des thèmes d'icônes"
 

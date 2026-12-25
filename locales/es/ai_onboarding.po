@@ -62,6 +62,9 @@ msgstr "Esto es lo que obtiene:"
 msgid "Included for 14 days from when your trial started:"
 msgstr "Incluido durante 14 días desde el inicio de su prueba:"
 
+msgid "Manage Subscription"
+msgstr "Gestionar suscripción"
+
 msgid "Network"
 msgstr "Red"
 
@@ -133,6 +136,9 @@ msgstr "Bienvenido a la prueba de Zed Pro"
 
 msgid "Your data"
 msgstr "Sus datos"
+
+msgid "Your organization is on a Delta plan. Create a new organization to subscribe to Zed."
+msgstr "Su organización tiene un plan Delta. Para suscribirse a Zed, cree una organización nueva."
 
 msgid "Zed AI (External Service)"
 msgstr "Zed AI (servicio externo)"

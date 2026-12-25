@@ -1118,6 +1118,9 @@ msgstr "Falha ao carregar o histórico de commits"
 msgid "Failed to load commits"
 msgstr "Falha ao carregar commits"
 
+msgid "Failed to open the repository"
+msgstr "Falha ao abrir o repositório"
+
 msgid "Failed to pop stash"
 msgstr "Falha ao fazer pop do stash"
 
@@ -2198,6 +2201,9 @@ msgstr "Ver um commit antigo como ele era (checkout)"
 msgid "Select Base Branch"
 msgstr "Selecionar branch base"
 
+msgid "Select Diff Base"
+msgstr "Selecionar base do diff"
+
 msgid "Select Next Match"
 msgstr "Selecionar próxima correspondência"
 
@@ -3109,6 +3115,12 @@ msgstr "ex.: src/ ou *.rs"
 
 msgid "e.g. v1.2"
 msgstr "ex.: v1.2"
+
+msgid "failed to stage file"
+msgstr "falha ao preparar o arquivo"
+
+msgid "failed to unstage file"
+msgstr "falha ao cancelar a preparação do arquivo"
 
 msgid "file:src/"
 msgstr "file:src/"

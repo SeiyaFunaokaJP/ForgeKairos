@@ -14,6 +14,9 @@ msgstr "// ForgeKairos egress allowlist\n//\n// Outbound traffic that AI initiat
 msgid "A command server: Zed starts the executable and talks to it over standard input and output."
 msgstr "A command server: ForgeKairos starts the executable and talks to it over standard input and output."
 
+msgid "A newer version of Zed changed the database."
+msgstr "A newer version of ForgeKairos changed the database."
+
 msgid "A path the agent asked to see read-only, as something it needs to run, is neither the agent's install folder (`external_agents`) nor Node.js (`node`) in Zed's data folder (or it overlaps credentials), so the command wasn't run."
 msgstr "A path the agent asked to see read-only, as something it needs to run, is neither the agent's install folder (`external_agents`) nor Node.js (`node`) in ForgeKairos's data folder (or it overlaps credentials), so the command wasn't run."
 
@@ -315,6 +318,9 @@ msgstr "Ty (Python language server) support is built-in to ForgeKairos!"
 
 msgid "Typescript support is built-in to Zed!"
 msgstr "Typescript support is built-in to ForgeKairos!"
+
+msgid "Update Zed to restore your workspace; until then, nothing is saved."
+msgstr "Update ForgeKairos to restore your workspace; until then, nothing is saved."
 
 msgid "Upgrade {} to work with Zed"
 msgstr "Upgrade {} to work with ForgeKairos"

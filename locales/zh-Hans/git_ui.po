@@ -1100,6 +1100,9 @@ msgstr "加载提交历史记录失败"
 msgid "Failed to load commits"
 msgstr "加载提交失败"
 
+msgid "Failed to open the repository"
+msgstr "打开仓库失败"
+
 msgid "Failed to pop stash"
 msgstr "弹出储藏失败"
 
@@ -2168,6 +2171,9 @@ msgstr "查看较早提交时的状态（签出）"
 msgid "Select Base Branch"
 msgstr "选择基准分支"
 
+msgid "Select Diff Base"
+msgstr "选择差异基准"
+
 msgid "Select Next Match"
 msgstr "选择下一个匹配项"
 
@@ -3067,6 +3073,12 @@ msgstr "例如 src/ 或 *.rs"
 
 msgid "e.g. v1.2"
 msgstr "例如 v1.2"
+
+msgid "failed to stage file"
+msgstr "暂存文件失败"
+
+msgid "failed to unstage file"
+msgstr "取消暂存文件失败"
 
 msgid "file:src/"
 msgstr "file:src/"
