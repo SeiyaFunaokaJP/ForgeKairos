@@ -11,7 +11,8 @@ use gpui::{Entity, TestAppContext, UpdateGlobal as _};
 use project::{
     Project, ProjectPath, SymbolIndexStore, SymbolIndexUnavailable, WorktreeId,
     symbol_index_store::{
-        CalleeTarget, IndexedDefinition, SearchMode, SymbolIndexStatus, build_index_for_tests,
+        CalleeTarget, IN_USE_CHECK_INTERVAL, IndexedDefinition, SearchMode, SymbolIndexStatus,
+        build_index_for_tests,
     },
 };
 use serde_json::json;
@@ -684,6 +685,10 @@ async fn test_symbol_index_leaves_out_what_folder_settings_and_links_hide(cx: &m
         |found| !found.is_empty(),
     )
     .await;
+    // The status is told apart from the answers, a moment later.
+    wait_until(cx, "the status counts the new file", |cx| {
+        indexed_files(&project, worktree_id, cx) > 1
+    });
     assert_eq!(
         indexed_files(&project, worktree_id, cx),
         2,
@@ -849,6 +854,146 @@ async fn test_symbol_index_in_use_elsewhere_falls_back(cx: &mut TestAppContext) 
         .expect("rebuild");
     wait_for_ready(&project, worktree_id, cx);
     assert_eq!(definitions(&project, "foo", None, cx).await.len(), 2);
+}
+
+/// Holds the index of `new_project`'s worktree as another window would, and
+/// waits until the project has noticed.
+async fn project_with_an_index_in_use(
+    index_root: &Path,
+    cx: &mut TestAppContext,
+) -> (
+    Entity<Project>,
+    Arc<FakeFs>,
+    WorktreeId,
+    symbol_index::SymbolIndex,
+) {
+    let (project, fs, worktree_id) = new_project(project_files(), cx).await;
+    let directory = SymbolIndexStore::index_directory(index_root, &PathBuf::from(path!("/root")));
+    let held = symbol_index::SymbolIndex::open(&directory, symbol_index::IndexConfig::default())
+        .expect("another window opens the index first");
+    set_index_root(&project, index_root, cx);
+    wait_until(cx, "the index is reported in use", |cx| {
+        is_in_use(&project, worktree_id, cx)
+    });
+    (project, fs, worktree_id, held)
+}
+
+fn is_in_use(project: &Entity<Project>, worktree_id: WorktreeId, cx: &mut TestAppContext) -> bool {
+    status(project, worktree_id, cx)
+        == SymbolIndexStatus::Unavailable {
+            reason: SymbolIndexUnavailable::InUseByAnotherWindow,
+        }
+}
+
+#[gpui::test]
+async fn test_symbol_index_is_taken_over_once_released(cx: &mut TestAppContext) {
+    init_test(cx);
+    let index_root = tempfile::tempdir().expect("a temporary directory");
+    let (project, _fs, worktree_id, held) =
+        project_with_an_index_in_use(index_root.path(), cx).await;
+
+    let store = store(&project, cx);
+    let changes = std::rc::Rc::new(std::cell::Cell::new(0));
+    cx.update(|cx| {
+        let changes = changes.clone();
+        cx.subscribe(&store, move |_, _, _| changes.set(changes.get() + 1))
+            .detach();
+    });
+    for _ in 0..3 {
+        cx.executor().advance_clock(IN_USE_CHECK_INTERVAL);
+        cx.run_until_parked();
+    }
+    assert!(is_in_use(&project, worktree_id, cx));
+    assert_eq!(changes.get(), 0, "looking again does not show");
+
+    drop(held);
+    cx.run_until_parked();
+    assert!(is_in_use(&project, worktree_id, cx));
+    cx.executor().advance_clock(IN_USE_CHECK_INTERVAL);
+    cx.run_until_parked();
+    wait_for_ready(&project, worktree_id, cx);
+    assert!(changes.get() > 0, "the panel hears of it");
+    assert_eq!(definitions(&project, "foo", None, cx).await.len(), 2);
+}
+
+#[gpui::test]
+async fn test_symbol_index_in_use_is_looked_at_when_a_file_changes(cx: &mut TestAppContext) {
+    init_test(cx);
+    let index_root = tempfile::tempdir().expect("a temporary directory");
+    let (project, fs, worktree_id, held) =
+        project_with_an_index_in_use(index_root.path(), cx).await;
+    drop(held);
+    fs.insert_file(
+        path!("/root/added_meanwhile.c"),
+        b"int added_meanwhile(void) { return 0; }\n".to_vec(),
+    )
+    .await;
+    cx.run_until_parked();
+    // Well before the next regular look.
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(!is_in_use(&project, worktree_id, cx));
+    wait_for_ready(&project, worktree_id, cx);
+    assert_eq!(
+        definitions(&project, "added_meanwhile", None, cx)
+            .await
+            .len(),
+        1
+    );
+}
+
+#[gpui::test]
+async fn test_symbol_index_in_use_is_left_alone_once_it_is_not_wanted(cx: &mut TestAppContext) {
+    init_test(cx);
+    let index_root = tempfile::tempdir().expect("a temporary directory");
+    let directory =
+        SymbolIndexStore::index_directory(index_root.path(), &PathBuf::from(path!("/root")));
+    let assert_left_alone = |cx: &mut TestAppContext| {
+        for _ in 0..3 {
+            cx.executor().advance_clock(IN_USE_CHECK_INTERVAL);
+            cx.run_until_parked();
+        }
+        // Opening would leave files next to the lock.
+        assert_eq!(
+            std::fs::read_dir(&directory)
+                .expect("the emptied index directory")
+                .count(),
+            0
+        );
+    };
+    let empty_directory = || {
+        std::fs::remove_dir_all(&directory).expect("removing the released index");
+        std::fs::create_dir(&directory).expect("an empty directory");
+    };
+
+    let (project, _fs, worktree_id, held) =
+        project_with_an_index_in_use(index_root.path(), cx).await;
+    let store = store(&project, cx);
+    assert!(store.read_with(cx, |store, _| {
+        store.checks_for_release_for_tests(worktree_id)
+    }));
+    project.update(cx, |project, cx| project.remove_worktree(worktree_id, cx));
+    cx.run_until_parked();
+    assert!(!store.read_with(cx, |store, _| {
+        store.checks_for_release_for_tests(worktree_id)
+    }));
+    drop(held);
+    empty_directory();
+    assert_left_alone(cx);
+
+    let (project, _fs, worktree_id, held) =
+        project_with_an_index_in_use(index_root.path(), cx).await;
+    let store = self::store(&project, cx);
+    update_symbol_index_settings(cx, |settings| {
+        settings.enabled = Some(SymbolIndexEnabled::Off)
+    });
+    cx.run_until_parked();
+    assert!(!store.read_with(cx, |store, _| {
+        store.checks_for_release_for_tests(worktree_id)
+    }));
+    drop(held);
+    empty_directory();
+    assert_left_alone(cx);
 }
 
 #[gpui::test]

@@ -5,7 +5,7 @@ use crate::{
     SelectMode, SelectionEffects, SelectionExt, ToDisplayPoint, ToggleCodeActions,
     actions::{
         FoldAllHeadings, Format, FormatSelections, InsertDetails, InsertMermaidDiagram,
-        MermaidDiagramKind, UnfoldAllHeadings,
+        MermaidDiagramKind, SwitchSourceHeader, UnfoldAllHeadings,
     },
     selections_collection::SelectionsCollection,
 };
@@ -250,6 +250,8 @@ pub fn deploy_context_menu(
         // shown greyed out rather than hidden in a buffer that cannot take one.
         let can_edit_mermaid = editor.can_edit_mermaid_diagram(cx);
 
+        let is_c_family = crate::clangd_ext::has_c_family_buffer(editor, cx);
+
         let is_svg = editor
             .buffer()
             .read(cx)
@@ -313,6 +315,12 @@ pub fn deploy_context_menu(
                     i18n::t!("Show Callees in Call Graph"),
                     Box::new(zed_actions::call_graph_panel::ShowCallees),
                 )
+                .when(is_c_family, |builder| {
+                    builder.action(
+                        i18n::t!("Switch Header/Source"),
+                        Box::new(SwitchSourceHeader),
+                    )
+                })
                 .separator()
                 .action(i18n::t!("Rename Symbol"), Box::new(Rename))
                 .action(i18n::t!("Format Buffer"), Box::new(Format))

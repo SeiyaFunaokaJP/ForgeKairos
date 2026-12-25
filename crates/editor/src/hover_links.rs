@@ -272,6 +272,14 @@ impl Editor {
         else {
             return;
         };
+        // ADR-F109: the hover opened only the first of the symbol index's matches.
+        let remaining_name_matches = self
+            .project
+            .as_ref()
+            .filter(|_| !refresh && self.lsp_data_enabled())
+            .and_then(|project| {
+                crate::symbol_index_definitions::remaining_name_matches(project, &links, cx)
+            });
         links.retain(|link| match link {
             HoverLink::Text(link) => exclude_link_to_position(&buffer, &anchor, link, cx),
             // A file link resolving to the buffer we are already in is not a navigation:
@@ -296,7 +304,8 @@ impl Editor {
                     .as_ref()?
                     .definitions(&buffer, anchor, kind, cx)
             })
-            .flatten();
+            .flatten()
+            .or(remaining_name_matches);
         if let Some(definitions) = definitions {
             let workspace = self.workspace().map(|workspace| workspace.downgrade());
             cx.spawn_in(window, async move |editor, cx| {
@@ -613,7 +622,7 @@ pub fn show_link_definition(
                     // carries both a document link and a definition).
                     if let Some(provider) = provider {
                         let task = cx.update(|_, cx| {
-                            provider.definitions(&buffer, anchor, preferred_kind, cx)
+                            provider.definitions_to_underline(&buffer, anchor, preferred_kind, cx)
                         })?;
                         if let Some(task) = task
                             && let Some(definition_result) = task.await.ok().flatten()

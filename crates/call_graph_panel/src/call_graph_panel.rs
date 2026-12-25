@@ -13,7 +13,10 @@ use std::{
 use anyhow::Context as _;
 use collections::HashMap;
 use db::kvp::KeyValueStore;
-use editor::{Editor, EditorEvent, SelectionEffects, scroll::Autoscroll};
+use editor::{
+    Editor, EditorEvent,
+    symbol_jump::{JumpKind, jump_to_position},
+};
 use futures::FutureExt as _;
 use gpui::{
     Action, App, AsyncWindowContext, ClickEvent, ClipboardItem, Context, Entity, EventEmitter,
@@ -169,6 +172,9 @@ enum PanelState {
 struct PendingRoot {
     buffer: WeakEntity<Buffer>,
     position: Anchor,
+    /// Finished work after which it was asked again and no function was found, like a row's.
+    empty_retries: u8,
+    retry_not_before: Option<Instant>,
 }
 
 /// Buffers opened again to ask a language server, kept open for a while.
@@ -263,6 +269,11 @@ fn index_summary(statuses: &[SymbolIndexStatus]) -> Option<IndexSummary> {
     } else {
         Some(IndexSummary::Disabled)
     }
+}
+
+/// How long an answer that was empty `empty_retries` times waits to be asked for again.
+fn retry_interval(empty_retries: u8) -> Duration {
+    INDEXING_RETRY_INTERVAL * 2u32.pow(u32::from(empty_retries).min(MAX_RETRY_DOUBLINGS))
 }
 
 /// `12345` as `12,345`.
@@ -631,9 +642,15 @@ impl CallGraphPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.state == PanelState::NoSymbol {
+            // It waits for as long as the function asked about before had to.
+            self.indexing_retry_task = None;
+        }
         self.pending_root = Some(PendingRoot {
             buffer: buffer.downgrade(),
             position,
+            empty_retries: 0,
+            retry_not_before: None,
         });
         if explicit {
             self.state = PanelState::LoadingRoot;
@@ -801,6 +818,14 @@ impl CallGraphPanel {
         ) {
             self.retry_pending_root(false, window, cx);
         }
+        // Unlike a language server's finished work, this happens once.
+        if self.state == PanelState::NoSymbol
+            && let Some(pending) = &mut self.pending_root
+        {
+            pending.empty_retries = 0;
+            pending.retry_not_before = None;
+            self.indexing_retry_task = None;
+        }
         self.owe_retry(|node| node.index_partial);
         self.schedule_indexing_retry(INDEXING_RETRY_INTERVAL, window, cx);
     }
@@ -828,13 +853,27 @@ impl CallGraphPanel {
     /// A source that was still indexing may have answered with nothing or
     /// with part of the answer; ask again once it reports that work ended.
     fn retry_after_indexing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now: Instant = cx.background_executor().now();
         if self.state == PanelState::NoSymbol {
+            let Some(pending) = &self.pending_root else {
+                return;
+            };
+            if let Some(not_before) = pending.retry_not_before
+                && not_before > now
+            {
+                self.schedule_indexing_retry(not_before.saturating_duration_since(now), window, cx);
+                return;
+            }
+            let empty_retries = pending.empty_retries.saturating_add(1);
             // Quietly, so that the message does not flicker to "looking" and back
             // every time the server reports progress.
             self.retry_pending_root(false, window, cx);
+            if let Some(pending) = &mut self.pending_root {
+                pending.empty_retries = empty_retries;
+                pending.retry_not_before = Some(now + retry_interval(empty_retries));
+            }
             return;
         }
-        let now: Instant = cx.background_executor().now();
         let mut next_due: Option<Instant> = None;
         let mut due = Vec::new();
         for id in self.tree.node_ids() {
@@ -855,8 +894,7 @@ impl CallGraphPanel {
             }
             node.retry_owed = false;
             node.empty_retries = node.empty_retries.saturating_add(1);
-            let doublings = u32::from(node.empty_retries).min(MAX_RETRY_DOUBLINGS);
-            node.retry_not_before = Some(now + INDEXING_RETRY_INTERVAL * 2u32.pow(doublings));
+            node.retry_not_before = Some(now + retry_interval(node.empty_retries));
             due.push(id);
         }
         for id in due {
@@ -1375,24 +1413,12 @@ impl CallGraphPanel {
                         .range
                         .start
                         .to_point(&location.buffer.read(cx).snapshot());
-                    let editor = workspace.open_project_item::<Editor>(
-                        None,
-                        location.buffer,
-                        true,
-                        focus,
-                        true,
-                        true,
-                        window,
-                        cx,
-                    );
-                    editor.update(cx, |editor, cx| {
-                        editor.change_selections(
-                            SelectionEffects::scroll(Autoscroll::center()),
-                            window,
-                            cx,
-                            |selections| selections.select_ranges([position..position]),
-                        );
-                    });
+                    let kind = if focus {
+                        JumpKind::Open
+                    } else {
+                        JumpKind::Preview
+                    };
+                    jump_to_position(workspace, location.buffer, position, kind, window, cx);
                 })
                 .ok();
         }));

@@ -119,8 +119,8 @@ msgstr "검토하고 재개할 때까지 언어 서버는 제한 모드 또는 �
 msgid "Last Keystroke"
 msgstr "마지막 키 입력"
 
-msgid "Light mode saves the most memory by not indexing the whole project; references and renames then only cover the open files."
-msgstr "경량 모드는 전체 프로젝트를 색인하지 않아 메모리를 가장 많이 절약합니다. 대신 참조 찾기와 이름 변경은 열린 파일만 대상으로 합니다."
+msgid "Light mode uses the least memory because clangd doesn't index the whole project. References, renames and the call hierarchy then cover only open files."
+msgstr "경량 모드는 clangd가 전체 프로젝트를 색인하지 않아 메모리를 가장 적게 사용합니다. 대신 참조 찾기, 이름 변경, 호출 계층은 열린 파일만 대상으로 합니다."
 
 msgid "Log"
 msgstr "로그"
@@ -325,6 +325,9 @@ msgstr "clangd가 {file_name}에 대한 compile_commands.json 또는 compile_fla
 
 msgid "clangd is using {used} of memory, over its limit of {limit}. It was restarted less than 10 minutes ago, so it is left running."
 msgstr "clangd가 메모리를 {used} 사용하여 제한 {limit}을(를) 초과했습니다. 다시 시작한 지 10분이 지나지 않았으므로 계속 실행합니다."
+
+msgid "clangd is using {used} of the machine's {total} of memory."
+msgstr "clangd가 컴퓨터 메모리 {total} 중 {used}를 사용하고 있습니다."
 
 msgid "clangd was using {used} of memory, over its limit of {limit}, and was restarted."
 msgstr "clangd가 메모리를 {used} 사용하여 제한 {limit}을(를) 초과했으므로 다시 시작했습니다."

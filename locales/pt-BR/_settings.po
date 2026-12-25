@@ -3065,8 +3065,8 @@ msgid "How many lines to expand the multibuffer excerpts by default."
 msgstr "Define quantas linhas expandir os trechos de multibuffer por padrão."
 
 msgctxt "settings"
-msgid "How many threads clangd builds and indexes files with (`-j`). Fewer threads use less memory at once but index more slowly. 0 leaves clangd's own default. Ignored when `lsp.clangd.binary.arguments` already has `-j`. Changing it restarts clangd. This setting only takes effect in your user settings."
-msgstr "Quantas threads o clangd usa para compilar e indexar arquivos (`-j`). Menos threads usam menos memória ao mesmo tempo, mas indexam mais devagar. 0 mantém o padrão do próprio clangd. Ignorado quando `lsp.clangd.binary.arguments` já tem `-j`. Alterá-lo reinicia o clangd. Esta configuração só tem efeito nas suas configurações de usuário."
+msgid "How many threads clangd uses to build and index files (`-j`). Fewer threads use less memory at once but index more slowly. 0 uses half of the CPU's threads, but at least 4. Ignored when `lsp.clangd.binary.arguments` already has `-j`. Changing it restarts clangd. This setting only takes effect in your user settings."
+msgstr "Quantas threads o clangd usa para compilar e indexar arquivos (`-j`). Menos threads usam menos memória ao mesmo tempo, mas indexam mais devagar. Com 0, é usada metade das threads da CPU, com um mínimo de 4. Ignorado quando `lsp.clangd.binary.arguments` já tem `-j`. Alterá-lo reinicia o clangd. Esta configuração só tem efeito nas suas configurações de usuário."
 
 msgctxt "settings"
 msgid "How much `git status` reports about untracked files. All reports every file inside untracked folders, which makes the project panel's colors exact but is the slowest on huge repositories. Normal reports only the folders, and No leaves untracked files out entirely. Over remote SSH the same value is used on the server."

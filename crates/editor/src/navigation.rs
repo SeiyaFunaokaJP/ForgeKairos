@@ -1,4 +1,8 @@
 use super::*;
+use crate::symbol_index_definitions::{
+    FoundReferences, NameMatchReason, references_with_index_fallback,
+};
+use project::lsp_store::result_buffers::LocationsAnswer;
 
 impl Editor {
     pub fn move_left(&mut self, _: &MoveLeft, window: &mut Window, cx: &mut Context<Self>) {
@@ -1407,9 +1411,7 @@ impl Editor {
         let (buffer, head) = multi_buffer.text_anchor_for_position(head, cx)?;
         let workspace = self.workspace()?;
         let project = workspace.read(cx).project().clone();
-        let references = project.update(cx, |project, cx| {
-            project.references_reporting_omissions(&buffer, head, cx)
-        });
+        let references = references_with_index_fallback(&project, &buffer, head, cx);
         Some(cx.spawn_in(window, async move |editor, cx| {
             let _cleanup = cx.on_drop(&editor, move |editor, cx| {
                 let multi_buffer_snapshot = editor.buffer.read(cx).snapshot(cx);
@@ -1421,8 +1423,10 @@ impl Editor {
                 }
             });
 
-            let Some(project::lsp_store::result_buffers::LocationsAnswer { locations, omitted }) =
-                references.await?
+            let Some(FoundReferences {
+                answer: LocationsAnswer { locations, omitted },
+                is_name_match,
+            }) = references.await?
             else {
                 return anyhow::Ok(Navigated::No);
             };
@@ -1467,6 +1471,13 @@ impl Editor {
                 };
 
                 return editor.update_in(cx, |editor, window, cx| {
+                    if is_name_match {
+                        crate::symbol_index_definitions::note_name_match_jump(
+                            &workspace,
+                            NameMatchReason::NoAnswer,
+                            cx,
+                        );
+                    }
                     let range = target_range.to_point(target_buffer.read(cx));
                     let range = editor.range_for_match(&range);
                     let range = range.start..range.start;
@@ -1524,6 +1535,8 @@ impl Editor {
                     .join(", ");
                 let title = if target.is_empty() {
                     i18n::t!("References").to_owned()
+                } else if is_name_match {
+                    i18n::t!("References to {target} (name match)")
                 } else {
                     i18n::t!("References to {target}")
                 };
@@ -1797,24 +1810,28 @@ impl Editor {
                     Some(GotoDefinitionKind::Declaration) => i18n::t!("Declarations"),
                     Some(GotoDefinitionKind::Type) => i18n::t!("Types"),
                 };
+                // ADR-F68: name matches from the symbol index say so.
+                let name_match = if kind != Some(GotoDefinitionKind::Type) {
+                    cx.update(|_, cx| {
+                        crate::symbol_index_definitions::take_name_match(
+                            locations.iter().flat_map(|(buffer, ranges)| {
+                                ranges.iter().map(move |range| (buffer, range))
+                            }),
+                            cx,
+                        )
+                    })?
+                } else {
+                    None
+                };
                 let title = editor
                     .update_in(cx, |_, _, cx| {
-                        // ADR-F68: name matches from the symbol index say so.
                         let marked_tab_kind;
-                        let tab_kind: &str =
-                            if matches!(kind, Some(GotoDefinitionKind::Symbol) | None)
-                                && crate::symbol_index_definitions::are_name_matches(
-                                    locations.iter().flat_map(|(buffer, ranges)| {
-                                        ranges.iter().map(move |range| (buffer, range))
-                                    }),
-                                    cx,
-                                )
-                            {
-                                marked_tab_kind = i18n::t!("{tab_kind} (name match)");
-                                &marked_tab_kind
-                            } else {
-                                &tab_kind
-                            };
+                        let tab_kind: &str = if name_match.is_some() {
+                            marked_tab_kind = i18n::t!("{tab_kind} (name match)");
+                            &marked_tab_kind
+                        } else {
+                            &tab_kind
+                        };
                         let target = locations
                             .iter()
                             .flat_map(|(k, v)| iter::repeat(k.clone()).zip(v))
@@ -1863,6 +1880,9 @@ impl Editor {
                             let mut nav_history = target_pane
                                 .update(cx, |pane, _| pane.nav_history_for_item(&target_editor));
                             target_editor.update(cx, |editor, cx| {
+                                if let Some(name_match) = name_match {
+                                    editor.select_name_match(name_match.nearest, window, cx);
+                                }
                                 let nav_data = editor
                                     .navigation_data(editor.selections.newest_anchor().head(), cx);
                                 let target =
@@ -1917,21 +1937,19 @@ impl Editor {
                 }
             } else {
                 // A jump to the symbol index's only name match says so.
-                let name_match_workspace =
-                    if matches!(kind, Some(GotoDefinitionKind::Symbol) | None)
-                        && cx.update(|_, cx| {
-                            crate::symbol_index_definitions::are_name_matches(
-                                locations.iter().flat_map(|(buffer, ranges)| {
-                                    ranges.iter().map(move |range| (buffer, range))
-                                }),
-                                cx,
-                            )
-                        })?
-                    {
-                        workspace.clone()
-                    } else {
-                        None
-                    };
+                let name_match = if kind != Some(GotoDefinitionKind::Type) {
+                    cx.update(|_, cx| {
+                        crate::symbol_index_definitions::take_name_match(
+                            locations.iter().flat_map(|(buffer, ranges)| {
+                                ranges.iter().map(move |range| (buffer, range))
+                            }),
+                            cx,
+                        )
+                    })?
+                } else {
+                    None
+                };
+                let name_match_workspace = workspace.clone();
                 let Some((target_buffer, target_ranges)) = locations.into_iter().next() else {
                     return Ok(Navigated::No);
                 };
@@ -2083,15 +2101,53 @@ impl Editor {
                     Navigated::Yes
                 })?;
                 if navigated == Navigated::Yes
+                    && let Some(name_match) = name_match
                     && let Some(workspace) = name_match_workspace
                 {
                     cx.update(|_, cx| {
-                        crate::symbol_index_definitions::note_name_match_jump(&workspace, cx)
+                        crate::symbol_index_definitions::note_name_match_jump(
+                            &workspace,
+                            name_match.reason,
+                            cx,
+                        )
                     })?;
                 }
                 Ok(navigated)
             }
         })
+    }
+
+    /// Moves the cursor of a list of the symbol index's matches from the first in path order to
+    /// the one closest to where the jump started.
+    fn select_name_match(
+        &mut self,
+        (buffer_id, range): (EntityId, Range<Point>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let multibuffer = self.buffer.read(cx);
+        let Some(buffer) = multibuffer
+            .all_buffers()
+            .into_iter()
+            .find(|buffer| buffer.entity_id() == buffer_id)
+        else {
+            return;
+        };
+        let Some((start, end)) = multibuffer
+            .buffer_point_to_anchor(&buffer, range.start, cx)
+            .zip(multibuffer.buffer_point_to_anchor(&buffer, range.end, cx))
+        else {
+            return;
+        };
+        self.change_selections(
+            SelectionEffects::scroll(Autoscroll::center()).unfold(),
+            window,
+            cx,
+            |selections| {
+                selections.clear_disjoint();
+                selections.select_anchor_ranges([start..end]);
+            },
+        );
     }
 
     pub(super) fn go_to_next_reference(

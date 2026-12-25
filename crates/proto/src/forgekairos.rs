@@ -82,6 +82,7 @@ crate::entity_messages!(
     CancelSearchCommits,
     GetClangdMemoryUsage,
     ClangdMemoryLimitExceeded,
+    ClangdMemoryHigh,
     GetSymbolIndexStatus,
     UpdateSymbolIndexStatus,
     SymbolIndexDefinitions,

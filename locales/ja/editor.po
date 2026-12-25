@@ -254,8 +254,11 @@ msgstr "編集箇所へ移動"
 msgid "Jump to {file_name}"
 msgstr "{file_name} へ移動"
 
-msgid "Jumped by name match (no result from the language server)"
-msgstr "名前一致でジャンプしました (言語サーバーからは結果がありませんでした)"
+msgid "Jumped to a name match (no result from the language server)"
+msgstr "名前が一致する場所にジャンプしました (言語サーバーからは結果がありませんでした)"
+
+msgid "Jumped to a name match (the language server hasn't responded yet)"
+msgstr "名前が一致する場所にジャンプしました (言語サーバーはまだ応答していません)"
 
 msgid "Keyword"
 msgstr "キーワード"
@@ -298,6 +301,9 @@ msgstr "このファイルの中に定義が見つかりません。このファ
 
 msgid "No executable code is associated with this line."
 msgstr "この行に実行可能なコードがありません。"
+
+msgid "No matching header or source file found"
+msgstr "対応するヘッダーファイルやソースファイルが見つかりません"
 
 msgid "No paragraph has a text size set."
 msgstr "文字サイズの指定された段落がありません。"
@@ -370,6 +376,9 @@ msgstr "参照"
 
 msgid "References to {target}"
 msgstr "{target} の参照"
+
+msgid "References to {target} (name match)"
+msgstr "{target} の参照 (名前一致)"
 
 msgid "Remove Bookmark"
 msgstr "ブックマークを削除"
@@ -460,6 +469,9 @@ msgstr "変更箇所をステージ"
 
 msgid "Struct"
 msgstr "構造体"
+
+msgid "Switch Header/Source"
+msgstr "ヘッダー/ソースを切り替え"
 
 msgid "Text"
 msgstr "テキスト"

@@ -79,6 +79,9 @@ static UNUSED_INDEXES_LOOKED_FOR: AtomicBool = AtomicBool::new(false);
 /// How long after the first store is made unused indexes are looked for.
 const UNUSED_INDEX_REMOVAL_DELAY: Duration = Duration::from_secs(60);
 const IN_USE_RETRY_DELAY: Duration = Duration::from_millis(100);
+/// How often an index another window holds is looked at again. That window says nothing when
+/// it closes, and it may belong to another process.
+pub const IN_USE_CHECK_INTERVAL: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SymbolIndexStatus {
@@ -267,6 +270,8 @@ struct WorktreeIndex {
     _debounce: Option<Task<()>>,
     _job: Option<Task<()>>,
     _save: Option<Task<()>>,
+    /// Runs while another window holds the index.
+    _in_use_check: Option<Task<()>>,
 }
 
 impl Drop for WorktreeIndex {
@@ -275,6 +280,17 @@ impl Drop for WorktreeIndex {
         // releases the directory's lock when it ends.
         self.cancel.store(true, Ordering::SeqCst);
         close_index_in_background(self.index.take());
+    }
+}
+
+impl WorktreeIndex {
+    fn is_in_use_elsewhere(&self) -> bool {
+        matches!(
+            self.status,
+            SymbolIndexStatus::Unavailable {
+                reason: SymbolIndexUnavailable::InUseByAnotherWindow
+            }
+        )
     }
 }
 
@@ -606,14 +622,7 @@ impl SymbolIndexStore {
         let fs = local.fs.clone();
         cx.background_spawn(async move {
             for root in roots {
-                // Resolved the way `WorktreeFileSource::canonicalize` resolves it, which on
-                // Windows differs from `RealFs::canonicalize`.
-                let canonical_root = if fs.is_fake() {
-                    fs.canonicalize(&root).await
-                } else {
-                    std::fs::canonicalize(&root).map_err(anyhow::Error::from)
-                };
-                match canonical_root {
+                match canonical_worktree_root(fs.as_ref(), &root).await {
                     Ok(canonical_root) => {
                         keep.push(Self::index_directory(&index_root, &canonical_root))
                     }
@@ -1247,9 +1256,22 @@ impl SymbolIndexStore {
                 _debounce: None,
                 _job: None,
                 _save: None,
+                _in_use_check: None,
             },
         );
         self.status_changed(worktree_id, cx);
+    }
+
+    /// Whether the store waits for another window to release the index of `worktree_id`.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn checks_for_release_for_tests(&self, worktree_id: WorktreeId) -> bool {
+        match &self.state {
+            StoreState::Local(local) => local
+                .worktrees
+                .get(&worktree_id)
+                .is_some_and(|entry| entry._in_use_check.is_some()),
+            _ => false,
+        }
     }
 
     /// Reports `status` for `worktree_id` (`Indexing` while an index inserted by
@@ -1399,6 +1421,7 @@ impl SymbolIndexStore {
                 _debounce: None,
                 _job: None,
                 _save: None,
+                _in_use_check: None,
             },
         );
         if covered {
@@ -1461,6 +1484,7 @@ impl SymbolIndexStore {
             entry.pending = PendingWork::default();
             entry._debounce = None;
             entry._job = None;
+            entry._in_use_check = None;
             entry.job_running = false;
             self.set_status(worktree_id, SymbolIndexStatus::Disabled, cx);
             return;
@@ -1489,13 +1513,21 @@ impl SymbolIndexStore {
             .as_ref()
             .is_some_and(|applied| applied.enabled != SymbolIndexEnabled::Off)
             && local.index_root.is_some();
-        let in_use = matches!(
-            entry.status,
-            SymbolIndexStatus::Unavailable {
-                reason: SymbolIndexUnavailable::InUseByAnotherWindow
+        if !entry.initial_scan_done || !enabled {
+            return;
+        }
+        if entry.is_in_use_elsewhere() {
+            // Someone works here, so the other window may be gone. What changed needs no
+            // record: opening the index compares every file.
+            if changes
+                .iter()
+                .any(|(path, _, _)| is_indexable_path(path.as_unix_str()))
+            {
+                entry._debounce = Some(cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(CHANGE_DEBOUNCE).await;
+                    Self::open_if_released(&this, worktree_id, cx).await;
+                }));
             }
-        );
-        if !entry.initial_scan_done || !enabled || in_use {
             return;
         }
         let mut relevant = false;
@@ -1526,6 +1558,78 @@ impl SymbolIndexStore {
             this.update(cx, |this, cx| this.start_job(worktree_id, cx))
                 .log_err();
         }));
+    }
+
+    /// Keeps looking at an index another window holds until it is released.
+    fn watch_for_release(&mut self, worktree_id: WorktreeId, cx: &mut Context<Self>) {
+        let StoreState::Local(local) = &mut self.state else {
+            return;
+        };
+        let Some(entry) = local.worktrees.get_mut(&worktree_id) else {
+            return;
+        };
+        entry._in_use_check = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(IN_USE_CHECK_INTERVAL).await;
+                if !Self::open_if_released(&this, worktree_id, cx).await {
+                    break;
+                }
+            }
+        }));
+    }
+
+    /// Opens the index of a worktree if the window that held it has let go, and returns
+    /// whether it is still held. Only the lock is looked at before that: trying to open the
+    /// index would list every file and show it as being built each time.
+    async fn open_if_released(
+        this: &WeakEntity<Self>,
+        worktree_id: WorktreeId,
+        cx: &mut AsyncApp,
+    ) -> bool {
+        let Ok(Some((fs, index_root, root))) = this.read_with(cx, |this, cx| {
+            let StoreState::Local(local) = &this.state else {
+                return None;
+            };
+            let entry = local.worktrees.get(&worktree_id)?;
+            if !entry.is_in_use_elsewhere() {
+                return None;
+            }
+            Some((
+                local.fs.clone(),
+                local.index_root.clone()?,
+                entry.worktree.upgrade()?.read(cx).abs_path(),
+            ))
+        }) else {
+            return false;
+        };
+        let held = cx
+            .background_spawn(async move {
+                match canonical_worktree_root(fs.as_ref(), &root).await {
+                    Ok(root) => index_is_locked(&Self::index_directory(&index_root, &root)),
+                    Err(error) => {
+                        log::debug!(
+                            "symbol_index: resolving {} to look at its index: {error:#}",
+                            root.display()
+                        );
+                        true
+                    }
+                }
+            })
+            .await;
+        if held {
+            return true;
+        }
+        this.update(cx, |this, cx| {
+            if let StoreState::Local(local) = &mut this.state
+                && let Some(entry) = local.worktrees.get_mut(&worktree_id)
+                && entry.is_in_use_elsewhere()
+            {
+                entry.pending.full = true;
+                this.start_job(worktree_id, cx);
+            }
+        })
+        .log_err();
+        false
     }
 
     fn start_job(&mut self, worktree_id: WorktreeId, cx: &mut Context<Self>) {
@@ -1600,6 +1704,7 @@ impl SymbolIndexStore {
         }
         entry.job_running = true;
         entry._save = None;
+        entry._in_use_check = None;
         let is_first_build = entry.index.is_none();
         entry._job = Some(cx.spawn(async move |this, cx| {
             while let Some(message) = receiver.next().await {
@@ -1663,8 +1768,17 @@ impl SymbolIndexStore {
                         reason: SymbolIndexUnavailable::Error(error.into()),
                     }),
                 };
+                let in_use = matches!(
+                    status,
+                    Some(SymbolIndexStatus::Unavailable {
+                        reason: SymbolIndexUnavailable::InUseByAnotherWindow
+                    })
+                );
                 if let Some(status) = status {
                     self.set_status(worktree_id, status, cx);
+                }
+                if in_use {
+                    self.watch_for_release(worktree_id, cx);
                 }
                 self.start_job(worktree_id, cx);
                 self.save_when_idle(worktree_id, cx);
@@ -2233,6 +2347,16 @@ fn run_job(job: Job, sender: &mpsc::UnboundedSender<JobMessage>) -> JobOutcome {
     }
 }
 
+/// The root resolved the way `WorktreeFileSource::canonicalize` resolves it, which on Windows
+/// differs from `RealFs::canonicalize`. It names the index's directory.
+async fn canonical_worktree_root(fs: &dyn Fs, root: &Path) -> Result<PathBuf> {
+    if fs.is_fake() {
+        fs.canonicalize(root).await
+    } else {
+        Ok(std::fs::canonicalize(root)?)
+    }
+}
+
 /// An update this process started before (the index was turned off and on
 /// again, or its worktree reopened) may still hold the directory for as long
 /// as it takes to notice it was cancelled, so "in use" is only believed once
@@ -2442,7 +2566,7 @@ fn position_key(position: Position) -> (u32, u32) {
     (position.row, position.column)
 }
 
-fn is_header_path(path: &str) -> bool {
+pub(crate) fn is_header_path(path: &str) -> bool {
     let Some((_, extension)) = path.rsplit_once('.') else {
         return false;
     };
@@ -2470,14 +2594,87 @@ fn order_definitions(
                 || is_header_path(&definition.path)
         })
         .collect::<Vec<_>>();
-    definitions.sort_by_key(|(worktree_id, definition)| {
+    let near_file = near.map(|near| {
+        (
+            near.worktree_id,
+            symbol_index::NearFile::path_only(near.path.as_unix_str()),
+        )
+    });
+    definitions.sort_by_cached_key(|(worktree_id, definition)| {
         (
             definition.is_declaration,
-            !is_near_file(*worktree_id, definition),
-            near.is_some_and(|near| near.worktree_id != *worktree_id),
+            near_file.as_ref().map(|(near_worktree_id, near_file)| {
+                Distance::new(near_file, near_worktree_id == worktree_id, &definition.path)
+            }),
         )
     });
     definitions
+}
+
+/// How far a definition is from the file a request is made from; the closest sorts first.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Distance {
+    in_other_worktree: bool,
+    proximity: symbol_index::Proximity,
+    shared_folders: std::cmp::Reverse<usize>,
+    folders_below_shared: usize,
+}
+
+impl Distance {
+    fn new(near: &symbol_index::NearFile, in_same_worktree: bool, path: &str) -> Self {
+        if !in_same_worktree {
+            return Self {
+                in_other_worktree: true,
+                proximity: symbol_index::Proximity::Other,
+                shared_folders: std::cmp::Reverse(0),
+                folders_below_shared: 0,
+            };
+        }
+        let folders = |path: &str| path.matches('/').count();
+        let shared = near
+            .path
+            .split('/')
+            .take(folders(&near.path))
+            .zip(path.split('/').take(folders(path)))
+            .take_while(|(near, candidate)| near == candidate)
+            .count();
+        Self {
+            in_other_worktree: false,
+            proximity: near.proximity(path),
+            shared_folders: std::cmp::Reverse(shared),
+            folders_below_shared: folders(path).saturating_sub(shared),
+        }
+    }
+}
+
+/// Puts the definitions closest to `near` first, and declarations last. `contents` is the text
+/// of `near`: a header it includes is closer than the folders tell. A remote host orders its
+/// answer without the contents, and one from before this does not go by folders.
+pub fn sort_definitions_by_distance(
+    definitions: &mut [IndexedDefinition],
+    near: &ProjectPath,
+    contents: &str,
+) {
+    sort_by_distance(definitions, near, contents, |definition| &definition.path);
+    definitions.sort_by_key(|definition| definition.is_declaration);
+}
+
+/// Puts what is in the files closest to `near`, whose text is `contents`, first.
+pub(crate) fn sort_by_distance<T>(
+    items: &mut [T],
+    near: &ProjectPath,
+    contents: &str,
+    path_of: impl Fn(&T) -> &ProjectPath,
+) {
+    let near_file = symbol_index::NearFile::new(near.path.as_unix_str(), contents.as_bytes());
+    items.sort_by_cached_key(|item| {
+        let path = path_of(item);
+        Distance::new(
+            &near_file,
+            near.worktree_id == path.worktree_id,
+            path.path.as_unix_str(),
+        )
+    });
 }
 
 fn stats_from_index(stats: &symbol_index::IndexStats) -> SymbolIndexStats {
@@ -2922,6 +3119,65 @@ mod tests {
         cancel.store(true, Ordering::SeqCst);
         assert_eq!(open_failing(1), Err(failure()));
         assert_eq!(attempts.get(), 1);
+    }
+
+    #[test]
+    fn test_definitions_are_ordered_by_distance() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let definition = "int foo(void) { return 1; }\n";
+        let index = build_index_for_tests(
+            directory.path(),
+            &[
+                ("arch/arm/kernel/foo.c", definition),
+                ("arch/arm/mm/sub/foo.c", definition),
+                ("arch/arm/mm/z.c", definition),
+                ("arch/x86/mm/foo.c", definition),
+                ("arch/x86/mm/fault.c", "int foo(void);\n"),
+                ("arch/arm/mm/fault.c", "int foo(void);\n"),
+                ("foo.c", definition),
+            ],
+        )
+        .expect("building the index");
+        let (here, elsewhere) = (WorktreeId::from_usize(1), WorktreeId::from_usize(2));
+        let found = [elsewhere, here]
+            .into_iter()
+            .flat_map(|worktree_id| {
+                index
+                    .definitions("foo")
+                    .into_iter()
+                    .map(move |definition| (worktree_id, definition))
+            })
+            .collect::<Vec<_>>();
+        let near = ProjectPath {
+            worktree_id: here,
+            path: util::rel_path::rel_path("arch/arm/mm/fault.c").into_arc(),
+        };
+        let ordered = order_definitions(found, Some(&near));
+        let paths = ordered
+            .iter()
+            .filter(|(worktree_id, _)| *worktree_id == here)
+            .map(|(_, definition)| definition.path.as_ref())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            paths,
+            [
+                "arch/arm/mm/z.c",
+                "arch/arm/mm/sub/foo.c",
+                "arch/arm/kernel/foo.c",
+                "arch/x86/mm/foo.c",
+                "foo.c",
+                "arch/arm/mm/fault.c",
+                "arch/x86/mm/fault.c",
+            ],
+            "declarations last"
+        );
+        assert!(
+            ordered
+                .iter()
+                .take(5)
+                .all(|(worktree_id, _)| *worktree_id == here),
+            "another worktree's definitions come after"
+        );
     }
 
     #[test]

@@ -43,7 +43,7 @@ ForgeKairos が Zed に足した設定と、既定値を変えた Zed の設定�
 | `symbol_index.language_server_timeout_ms` | `1500` | 「定義へ移動」が言語サーバーを待つ時間。過ぎると名前一致も出す。 |
 | `symbol_index.hover_type_contents` | `true` | ホバーに型の中身 (構造体のメンバー、列挙の定数、マクロの定義) を出す。 |
 | `clangd.index_mode` | `"full"` | `full`: clangd がプロジェクト全体を裏で索引する。`light`: 開いたファイルだけ。 |
-| `clangd.max_workers` | `0` | clangd のスレッド数 (`-j`)。`0` は clangd の既定。 |
+| `clangd.max_workers` | `0` | clangd のスレッド数 (`-j`)。`0` なら CPU のスレッド数の半分 (最低 4)。 |
 | `clangd.memory_limit_mb` | `0` | clangd のメモリがこの MB を超えたら再起動する (30 秒ごとに確認、10 分に 1 回まで)。`0` は再起動しない。 |
 | `call_graph_panel.button` | `true` | ステータスバーに呼び出しグラフのボタンを出す。 |
 | `call_graph_panel.dock` | `"right"` | 呼び出しグラフのパネルのドック (`left`、`right`)。 |

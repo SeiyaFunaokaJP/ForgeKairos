@@ -38,11 +38,11 @@ use ui::{CommonAnimationExt as _, TextSize, Tooltip, prelude::*};
 use util::{ResultExt as _, paths::PathStyle, rel_path::RelPath};
 
 use crate::{
-    Anchor, DisplayPoint, Editor, HighlightKey, SelectionEffects,
+    Anchor, DisplayPoint, Editor, HighlightKey,
     hover_popover::{
         HOVER_POPOVER_GAP, HoverState, InfoPopover, hover_markdown_style, parse_blocks,
     },
-    scroll::Autoscroll,
+    symbol_jump::{JumpKind, jump_to_position},
 };
 
 /// A section that answers within this of the language server is shown with it rather than
@@ -2279,17 +2279,7 @@ fn open_location(
         .spawn(cx, async move |cx| {
             let buffer = open.await?;
             workspace.update_in(cx, |workspace, window, cx| {
-                let position = buffer.read(cx).clip_point(position, Bias::Left);
-                let editor = workspace
-                    .open_project_item::<Editor>(None, buffer, true, true, true, true, window, cx);
-                editor.update(cx, |editor, cx| {
-                    editor.change_selections(
-                        SelectionEffects::scroll(Autoscroll::center()),
-                        window,
-                        cx,
-                        |selections| selections.select_ranges([position..position]),
-                    );
-                });
+                jump_to_position(workspace, buffer, position, JumpKind::Open, window, cx);
             })?;
             anyhow::Ok(())
         })
@@ -3096,7 +3086,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        EditorSettings, Hover,
+        EditorSettings, Hover, SelectionEffects,
         editor_tests::init_test,
         hover_popover::{hide_hover, hover, hover_at},
         test::editor_lsp_test_context::EditorLspTestContext,
@@ -4556,6 +4546,86 @@ int use(void) { Outer value; return value.flags; }
                 "{row}"
             );
         }
+    }
+
+    #[gpui::test]
+    async fn test_going_back_from_a_jump_returns_to_where_it_started(cx: &mut TestAppContext) {
+        let (mut cx, _index) = setup(false, cx).await;
+        let path = |cx: &mut EditorLspTestContext, name: &str| {
+            let name = name.to_string();
+            cx.update_workspace(|workspace, _, cx| ProjectPath {
+                worktree_id: workspace
+                    .worktrees(cx)
+                    .next()
+                    .expect("a worktree")
+                    .read(cx)
+                    .id(),
+                path: util::rel_path::rel_path(&name).into_arc(),
+            })
+        };
+        let header = path(&mut cx, "dir/big.h");
+        let source = path(&mut cx, "dir/file.c");
+        // The header is open already, with its cursor far from where the jump goes.
+        for (path, row) in [(&header, 30), (&source, 5)] {
+            cx.update_workspace(|workspace, window, cx| {
+                workspace.open_path(path.clone(), None, true, window, cx)
+            })
+            .await
+            .expect("the file opens");
+            cx.update_workspace(|workspace, window, cx| {
+                let editor = workspace
+                    .active_item_as::<Editor>(cx)
+                    .expect("an active editor");
+                editor.update(cx, |editor, cx| {
+                    editor.change_selections(
+                        SelectionEffects::no_scroll().nav_history(false),
+                        window,
+                        cx,
+                        |selections| {
+                            selections.select_ranges([Point::new(row, 0)..Point::new(row, 0)])
+                        },
+                    )
+                });
+            });
+        }
+        cx.run_until_parked();
+
+        let editor = cx.editor(|_, _, cx| cx.entity().downgrade());
+        let project = cx.update_workspace(|workspace, _, _| workspace.project().downgrade());
+        cx.update(|window, cx| {
+            open_location(
+                &editor,
+                &project,
+                (header.clone(), Point::new(2, 4)),
+                window,
+                cx,
+            )
+        });
+        cx.run_until_parked();
+        let place = |cx: &mut EditorLspTestContext| {
+            cx.update_workspace(|workspace, _, cx| {
+                let editor = workspace
+                    .active_item_as::<Editor>(cx)
+                    .expect("an active editor");
+                let path = workspace
+                    .active_item(cx)
+                    .and_then(|item| item.project_path(cx))
+                    .expect("a path");
+                let editor = editor.read(cx);
+                let snapshot = editor.buffer().read(cx).snapshot(cx);
+                let head = editor.selections.newest_anchor().head().to_point(&snapshot);
+                (path, head.row)
+            })
+        };
+        assert_eq!(place(&mut cx), (header, 2));
+
+        cx.update_workspace(|workspace, window, cx| {
+            workspace.go_back(workspace.active_pane().downgrade(), window, cx)
+        })
+        .await
+        .expect("going back");
+        cx.run_until_parked();
+        assert_eq!(place(&mut cx), (source, 5));
     }
 
     #[gpui::test]

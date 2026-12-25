@@ -257,8 +257,11 @@ msgstr "Ir a la edición"
 msgid "Jump to {file_name}"
 msgstr "Ir a {file_name}"
 
-msgid "Jumped by name match (no result from the language server)"
-msgstr "Se saltó por coincidencia de nombre (sin resultados del servidor de lenguaje)"
+msgid "Jumped to a name match (no result from the language server)"
+msgstr "Se saltó a una coincidencia por nombre (sin resultados del servidor de lenguaje)"
+
+msgid "Jumped to a name match (the language server hasn't responded yet)"
+msgstr "Se saltó a una coincidencia por nombre (el servidor de lenguaje aún no ha respondido)"
 
 msgid "Keyword"
 msgstr "Palabra clave"
@@ -301,6 +304,9 @@ msgstr "No se encontró ninguna definición en este archivo. Abra la carpeta que
 
 msgid "No executable code is associated with this line."
 msgstr "No hay código ejecutable asociado a esta línea."
+
+msgid "No matching header or source file found"
+msgstr "No se encontró ningún archivo de encabezado o de código fuente correspondiente"
 
 msgid "No paragraph has a text size set."
 msgstr "Ningún párrafo tiene un tamaño de texto establecido."
@@ -373,6 +379,9 @@ msgstr "Referencias"
 
 msgid "References to {target}"
 msgstr "Referencias a {target}"
+
+msgid "References to {target} (name match)"
+msgstr "Referencias a {target} (coincidencia por nombre)"
 
 msgid "Remove Bookmark"
 msgstr "Quitar marcador"
@@ -463,6 +472,9 @@ msgstr "Preparar fragmento"
 
 msgid "Struct"
 msgstr "Estructura"
+
+msgid "Switch Header/Source"
+msgstr "Alternar entre encabezado y código fuente"
 
 msgid "Text"
 msgstr "Texto"

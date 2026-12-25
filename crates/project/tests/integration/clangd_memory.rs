@@ -12,6 +12,7 @@ use project::{
         clangd_memory::{
             ClangdMemoryBreakdown, ClangdMemoryEvent, ClangdMemoryEvents, ClangdMemoryReport,
             MEMORY_CHECK_INTERVAL, MEMORY_REPORT_TIMEOUT, MIN_RESTART_INTERVAL, MemoryUsage,
+            default_workers,
         },
     },
 };
@@ -138,11 +139,17 @@ fn arguments(server: &FakeLanguageServer) -> Vec<String> {
         .collect()
 }
 
+fn default_workers_argument() -> String {
+    format!("-j={}", default_workers())
+}
+
 #[gpui::test]
-async fn test_clangd_starts_with_upstream_arguments_by_default(cx: &mut TestAppContext) {
+async fn test_clangd_starts_with_the_default_worker_count(cx: &mut TestAppContext) {
     init_test(cx);
     let OpenedC { server, .. } = open_c_file(cx).await;
-    assert_eq!(arguments(&server), Vec::<String>::new());
+    let processors = std::thread::available_parallelism().map_or(1, |count| count.get());
+    let workers = (processors / 2).max(4).min(processors).min(256);
+    assert_eq!(arguments(&server), [format!("-j={workers}")]);
 }
 
 #[gpui::test]
@@ -158,6 +165,45 @@ async fn test_clangd_light_mode_and_workers_reach_the_command_line(cx: &mut Test
     );
     let OpenedC { server, .. } = open_c_file(cx).await;
     assert_eq!(arguments(&server), ["--background-index=false", "-j=2"]);
+}
+
+#[gpui::test]
+async fn test_a_script_that_starts_clangd_gets_no_default_worker_count(cx: &mut TestAppContext) {
+    init_test(cx);
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let script = directory.path().join("clangd");
+    std::fs::write(&script, "#!/bin/sh\nexec clangd-14 -j=4 \"$@\"\n").expect("writing the script");
+    cx.update(|cx| {
+        SettingsStore::update_global(cx, |store, cx| {
+            store.update_user_settings(cx, |content| {
+                content.project.lsp.0.insert(
+                    "clangd".into(),
+                    serde_json::from_value(json!({
+                        "binary": { "path": script, "arguments": ["--log=error"] }
+                    }))
+                    .expect("valid language server settings"),
+                );
+            });
+        });
+    });
+    let mut opened = open_c_file(cx).await;
+    assert_eq!(arguments(&opened.server), ["--log=error"]);
+
+    set_clangd_settings(
+        ClangdSettingsContent {
+            max_workers: Some(3),
+            ..Default::default()
+        },
+        cx,
+    );
+    cx.run_until_parked();
+    let server = opened
+        .servers
+        .next()
+        .now_or_never()
+        .flatten()
+        .expect("clangd restarts");
+    assert_eq!(arguments(&server), ["--log=error", "-j=3"]);
 }
 
 #[gpui::test]
@@ -234,7 +280,13 @@ async fn test_clangd_restarts_when_its_command_line_settings_change(cx: &mut Tes
         .flatten()
         .expect("clangd restarts in light mode");
     assert_ne!(second.server.server_id(), first.server.server_id());
-    assert_eq!(arguments(&second), ["--background-index=false"]);
+    assert_eq!(
+        arguments(&second),
+        [
+            "--background-index=false".to_string(),
+            default_workers_argument()
+        ]
+    );
     cx.run_until_parked();
     assert!(
         servers.next().now_or_never().is_none(),
@@ -265,6 +317,7 @@ fn restarted_flags(events: &Rc<RefCell<Vec<ClangdMemoryEvent>>>) -> Vec<(Languag
                 restarted,
                 ..
             } => (*server_id, *restarted),
+            ClangdMemoryEvent::HighMemory { .. } => panic!("not about a limit: {event:?}"),
         })
         .collect()
 }
@@ -640,7 +693,10 @@ async fn test_clangd_limits_come_from_the_user_settings_only(cx: &mut TestAppCon
     .await;
     assert_eq!(
         arguments(&first),
-        ["--background-index=false"],
+        [
+            "--background-index=false".to_string(),
+            default_workers_argument()
+        ],
         "the project's index mode applies, its worker count does not"
     );
     let lsp_store = lsp_store(&project, cx);
@@ -683,5 +739,279 @@ async fn test_clangd_limits_come_from_the_user_settings_only(cx: &mut TestAppCon
             restarted: true,
         }),
         "the user's memory limit applies"
+    );
+}
+
+/// Makes every clangd of the store hold `resident` of a machine with 8 GB, and
+/// counts how often it is measured.
+fn measure_on_a_machine_with_8_gb(
+    lsp_store: &Entity<LspStore>,
+    resident: Arc<parking_lot::Mutex<u64>>,
+    cx: &mut TestAppContext,
+) -> Arc<std::sync::atomic::AtomicUsize> {
+    let measured = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    lsp_store.update(cx, |lsp_store, _| {
+        let measured = measured.clone();
+        lsp_store.set_machine_memory_for_tests(8192 * MEGABYTE);
+        lsp_store.set_clangd_resident_memory_for_tests(Arc::new(move |_| {
+            measured.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Some(*resident.lock())
+        }));
+    });
+    measured
+}
+
+fn pass_checks(count: u32, cx: &mut TestAppContext) {
+    for _ in 0..count {
+        cx.executor().advance_clock(MEMORY_CHECK_INTERVAL);
+        cx.run_until_parked();
+    }
+}
+
+#[gpui::test]
+async fn test_clangd_without_a_limit_is_pointed_out_once(cx: &mut TestAppContext) {
+    init_test(cx);
+    let OpenedC {
+        project,
+        mut servers,
+        server: first,
+        _handle,
+        buffer,
+        ..
+    } = open_c_file(cx).await;
+    let lsp_store = lsp_store(&project, cx);
+    let resident = Arc::new(parking_lot::Mutex::new(2048 * MEGABYTE));
+    let measured = measure_on_a_machine_with_8_gb(&lsp_store, resident.clone(), cx);
+    let events = record_events(cx);
+
+    pass_checks(2, cx);
+    assert!(
+        events.borrow().is_empty(),
+        "a quarter is not over a quarter"
+    );
+    assert_eq!(measured.load(std::sync::atomic::Ordering::SeqCst), 2);
+
+    *resident.lock() = 2049 * MEGABYTE;
+    pass_checks(1, cx);
+    let expected = |server: &FakeLanguageServer| ClangdMemoryEvent::HighMemory {
+        lsp_store: lsp_store.entity_id(),
+        server_id: server.server.server_id(),
+        resident_bytes: 2049 * MEGABYTE,
+        machine_bytes: 8192 * MEGABYTE,
+    };
+    assert_eq!(*events.borrow(), [expected(&first)]);
+    assert!(
+        servers.next().now_or_never().is_none(),
+        "clangd is left running"
+    );
+
+    pass_checks(30, cx);
+    assert_eq!(events.borrow().len(), 1, "once in the life of a server");
+    assert_eq!(
+        measured.load(std::sync::atomic::Ordering::SeqCst),
+        3,
+        "nothing is left to say, so nothing is measured"
+    );
+
+    let restart = |cx: &mut TestAppContext| {
+        lsp_store.update(cx, |lsp_store, cx| {
+            lsp_store.restart_language_servers_for_buffers(
+                vec![buffer.clone()],
+                Default::default(),
+                cx,
+            );
+        });
+        cx.run_until_parked();
+    };
+    restart(cx);
+    let second = servers.next().await.expect("clangd restarts");
+    pass_checks(1, cx);
+    assert_eq!(
+        *events.borrow(),
+        [expected(&first), expected(&second)],
+        "a restarted clangd is pointed out again"
+    );
+    restart(cx);
+    let third = servers.next().await.expect("clangd restarts again");
+    pass_checks(1, cx);
+    assert_eq!(events.borrow().len(), 2, "but not right after the last");
+    cx.executor().advance_clock(MIN_RESTART_INTERVAL);
+    cx.run_until_parked();
+    assert_eq!(
+        *events.borrow(),
+        [expected(&first), expected(&second), expected(&third)]
+    );
+}
+
+#[gpui::test]
+async fn test_clangd_with_a_limit_is_not_pointed_out(cx: &mut TestAppContext) {
+    init_test(cx);
+    set_clangd_settings(
+        ClangdSettingsContent {
+            memory_limit_mb: Some(6000),
+            ..Default::default()
+        },
+        cx,
+    );
+    let OpenedC {
+        project,
+        mut servers,
+        server,
+        _handle,
+        ..
+    } = open_c_file(cx).await;
+    let lsp_store = lsp_store(&project, cx);
+    let resident = Arc::new(parking_lot::Mutex::new(5000 * MEGABYTE));
+    measure_on_a_machine_with_8_gb(&lsp_store, resident.clone(), cx);
+    let events = record_events(cx);
+    pass_checks(3, cx);
+    assert!(
+        events.borrow().is_empty(),
+        "the user chose how much is too much"
+    );
+
+    *resident.lock() = 6001 * MEGABYTE;
+    pass_checks(1, cx);
+    assert_eq!(
+        restarted_flags(&events),
+        [(server.server.server_id(), true)]
+    );
+    assert!(servers.next().now_or_never().flatten().is_some());
+}
+
+#[gpui::test]
+async fn test_clangd_memory_is_not_measured_without_need(cx: &mut TestAppContext) {
+    init_test(cx);
+    let is_watched = |lsp_store: &Entity<LspStore>, cx: &mut TestAppContext| {
+        lsp_store.read_with(cx, |lsp_store, _| {
+            lsp_store.clangd_memory_is_watched_for_tests()
+        })
+    };
+
+    let fs = FakeFs::new(cx.executor());
+    fs.insert_tree(path!("/root"), json!({ "a.txt": "" })).await;
+    let without_c = Project::test(fs, [path!("/root").as_ref()], cx).await;
+    let without_c = lsp_store(&without_c, cx);
+    assert!(!is_watched(&without_c, cx), "no clangd was started");
+
+    let OpenedC {
+        project,
+        mut servers,
+        _handle,
+        ..
+    } = open_c_file(cx).await;
+    let lsp_store = lsp_store(&project, cx);
+    let resident = Arc::new(parking_lot::Mutex::new(MEGABYTE));
+    let measured = measure_on_a_machine_with_8_gb(&lsp_store, resident.clone(), cx);
+    pass_checks(1, cx);
+    assert!(is_watched(&lsp_store, cx));
+    assert_eq!(measured.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+    // Light mode is what would be suggested.
+    *resident.lock() = 8000 * MEGABYTE;
+    set_clangd_settings(
+        ClangdSettingsContent {
+            index_mode: Some(ClangdIndexMode::Light),
+            ..Default::default()
+        },
+        cx,
+    );
+    cx.run_until_parked();
+    assert!(servers.next().now_or_never().flatten().is_some());
+    pass_checks(1, cx);
+    assert!(!is_watched(&lsp_store, cx));
+    assert_eq!(measured.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+    set_clangd_settings(ClangdSettingsContent::default(), cx);
+    cx.run_until_parked();
+    assert!(servers.next().now_or_never().flatten().is_some());
+    assert!(is_watched(&lsp_store, cx));
+    lsp_store.update(cx, |lsp_store, cx| lsp_store.stop_all_language_servers(cx));
+    cx.run_until_parked();
+    pass_checks(1, cx);
+    assert!(!is_watched(&lsp_store, cx), "clangd was stopped");
+    assert_eq!(measured.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[gpui::test]
+async fn test_clangd_memory_is_not_measured_after_its_worktree_or_project_is_closed(
+    cx: &mut TestAppContext,
+) {
+    init_test(cx);
+    let measured_count = |measured: &std::sync::atomic::AtomicUsize| {
+        measured.load(std::sync::atomic::Ordering::SeqCst)
+    };
+
+    let opened = open_c_file(cx).await;
+    let store = lsp_store(&opened.project, cx);
+    let resident = Arc::new(parking_lot::Mutex::new(MEGABYTE));
+    let measured = measure_on_a_machine_with_8_gb(&store, resident.clone(), cx);
+    pass_checks(1, cx);
+    assert_eq!(measured_count(&measured), 1);
+    opened.project.update(cx, |project, cx| {
+        let worktree_id = project
+            .worktrees(cx)
+            .next()
+            .expect("the worktree")
+            .read(cx)
+            .id();
+        project.remove_worktree(worktree_id, cx);
+    });
+    cx.run_until_parked();
+    pass_checks(2, cx);
+    assert_eq!(measured_count(&measured), 1, "the worktree was removed");
+    assert!(!store.read_with(cx, |store, _| store.clangd_memory_is_watched_for_tests()));
+
+    let opened = open_c_file(cx).await;
+    let store = lsp_store(&opened.project, cx);
+    let measured = measure_on_a_machine_with_8_gb(&store, resident, cx);
+    pass_checks(1, cx);
+    assert_eq!(measured_count(&measured), 1);
+    let store = {
+        let weak = store.downgrade();
+        drop(store);
+        weak
+    };
+    drop(opened);
+    cx.update(|_| {});
+    cx.run_until_parked();
+    assert!(
+        store.upgrade().is_none(),
+        "the check does not keep a closed project's store"
+    );
+    pass_checks(2, cx);
+    assert_eq!(measured_count(&measured), 1, "the project was closed");
+}
+
+#[gpui::test]
+async fn test_clangd_whose_user_chose_the_index_is_not_pointed_out(cx: &mut TestAppContext) {
+    init_test(cx);
+    cx.update(|cx| {
+        SettingsStore::update_global(cx, |store, cx| {
+            store.update_user_settings(cx, |content| {
+                content.project.lsp.0.insert(
+                    "clangd".into(),
+                    serde_json::from_value(json!({
+                        "binary": {
+                            "path": path!("/usr/bin/clangd"),
+                            "arguments": ["--background-index"]
+                        }
+                    }))
+                    .expect("valid language server settings"),
+                );
+            });
+        });
+    });
+    let OpenedC {
+        project, _handle, ..
+    } = open_c_file(cx).await;
+    let lsp_store = lsp_store(&project, cx);
+    let resident = Arc::new(parking_lot::Mutex::new(8000 * MEGABYTE));
+    measure_on_a_machine_with_8_gb(&lsp_store, resident, cx);
+    let events = record_events(cx);
+    pass_checks(2, cx);
+    assert!(
+        events.borrow().is_empty(),
+        "light mode would not change its arguments"
     );
 }

@@ -28,6 +28,7 @@ mod emmet_ext;
 mod fold;
 mod folding_ranges;
 mod git;
+mod header_source_switch;
 mod highlight_matching_bracket;
 pub mod hover_links;
 pub mod hover_popover;
@@ -49,6 +50,7 @@ pub mod semantic_tokens;
 mod split;
 pub mod split_editor_view;
 mod symbol_index_definitions;
+pub mod symbol_jump;
 mod type_contents_hover;
 
 mod bookmarks;
@@ -12225,6 +12227,18 @@ pub trait SemanticsProvider {
         cx: &mut App,
     ) -> Option<Task<Result<Option<Vec<LocationLink>>>>>;
 
+    /// Like [`Self::definitions`], for showing that a name can be clicked: may give only the
+    /// first of the locations.
+    fn definitions_to_underline(
+        &self,
+        buffer: &Entity<Buffer>,
+        position: text::Anchor,
+        kind: GotoDefinitionKind,
+        cx: &mut App,
+    ) -> Option<Task<Result<Option<Vec<LocationLink>>>>> {
+        self.definitions(buffer, position, kind, cx)
+    }
+
     fn range_for_rename(
         &self,
         buffer: &Entity<Buffer>,
@@ -12288,12 +12302,54 @@ impl SemanticsProvider for WeakEntity<Project> {
             // ADR-F68: C and C++ fall back on the symbol index.
             GotoDefinitionKind::Symbol => {
                 symbol_index_definitions::definitions_with_index_fallback(
-                    project, buffer, position, cx,
+                    project,
+                    buffer,
+                    position,
+                    symbol_index_definitions::DefinitionsUse::Jump,
+                    cx,
                 )
             }
-            GotoDefinitionKind::Declaration => project.declarations(buffer, position, cx),
+            GotoDefinitionKind::Declaration => {
+                symbol_index_definitions::locations_with_index_fallback(
+                    project,
+                    buffer,
+                    position,
+                    symbol_index_definitions::IndexedKind::Declaration,
+                    cx,
+                )
+            }
             GotoDefinitionKind::Type => project.type_definitions(buffer, position, cx),
-            GotoDefinitionKind::Implementation => project.implementations(buffer, position, cx),
+            GotoDefinitionKind::Implementation => {
+                symbol_index_definitions::locations_with_index_fallback(
+                    project,
+                    buffer,
+                    position,
+                    symbol_index_definitions::IndexedKind::Implementation,
+                    cx,
+                )
+            }
+        })
+        .ok()
+    }
+
+    fn definitions_to_underline(
+        &self,
+        buffer: &Entity<Buffer>,
+        position: text::Anchor,
+        kind: GotoDefinitionKind,
+        cx: &mut App,
+    ) -> Option<Task<Result<Option<Vec<LocationLink>>>>> {
+        if kind != GotoDefinitionKind::Symbol {
+            return self.definitions(buffer, position, kind, cx);
+        }
+        self.update(cx, |project, cx| {
+            symbol_index_definitions::definitions_with_index_fallback(
+                project,
+                buffer,
+                position,
+                symbol_index_definitions::DefinitionsUse::Underline,
+                cx,
+            )
         })
         .ok()
     }

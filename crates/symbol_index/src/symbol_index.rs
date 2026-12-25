@@ -49,6 +49,9 @@ pub use crate::page_cache::read_file_for_index;
 pub use crate::type_layout::*;
 pub use crate::type_resolve::*;
 
+/// Up to this many files are parsed by the thread that asked for the update: a saved file is
+/// parsed in less time than a set of workers takes to start.
+const MAX_FILES_WITHOUT_WORKERS: usize = 4;
 /// Modification times closer than this to the moment a file was read cannot prove that the
 /// file did not change again within the same timestamp tick, so such files are re-hashed.
 const RACY_WINDOW_NANOS: u64 = 2_000_000_000;
@@ -474,7 +477,6 @@ pub struct SymbolIndex {
     config: IndexConfig,
     snapshot: RwLock<Arc<Snapshot>>,
     writer: Mutex<WriterState>,
-    thread_pool: OnceLock<rayon::ThreadPool>,
     reset_reason: Option<String>,
     // Held for the lifetime of the index so that two processes never write the same directory.
     _lock_file: File,
@@ -597,7 +599,6 @@ impl SymbolIndex {
             config,
             snapshot: RwLock::new(Arc::new(snapshot)),
             writer: Mutex::new(WriterState::new(manifest)),
-            thread_pool: OnceLock::new(),
             reset_reason,
             _lock_file: lock_file,
         })
@@ -616,20 +617,24 @@ impl SymbolIndex {
         self.snapshot.read().clone()
     }
 
-    fn thread_pool(&self) -> Result<&rayon::ThreadPool> {
-        if let Some(pool) = self.thread_pool.get() {
-            return Ok(pool);
-        }
+    /// Workers for parsing `file_count` files, or `None` when the calling thread does it alone.
+    /// They end with the update: a worktree stays open for days after the update that needed
+    /// them.
+    fn update_workers(&self, file_count: usize) -> Result<Option<rayon::ThreadPool>> {
         let threads = self
             .config
             .parallelism
-            .unwrap_or_else(|| std::thread::available_parallelism().map_or(4, |count| count.get()));
-        let pool = rayon::ThreadPoolBuilder::new()
-            .num_threads(threads.max(1))
+            .unwrap_or_else(|| std::thread::available_parallelism().map_or(4, |count| count.get()))
+            .min(file_count);
+        if threads <= 1 || file_count <= MAX_FILES_WITHOUT_WORKERS {
+            return Ok(None);
+        }
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
             .thread_name(|index| format!("symbol-index-{index}"))
             .build()
-            .context("starting the symbol index worker threads")?;
-        Ok(self.thread_pool.get_or_init(|| pool))
+            .context("starting the symbol index worker threads")
+            .map(Some)
     }
 
     /// Brings the index in line with `files`, the complete list of files under the root:
@@ -798,7 +803,7 @@ impl SymbolIndex {
         candidates.sort_by(|left, right| left.entry.path.cmp(&right.entry.path));
         let total = candidates.len();
         let completed = AtomicUsize::new(0);
-        let pool = self.thread_pool()?;
+        let workers = self.update_workers(total)?;
         let mut remaining = candidates.as_slice();
         while !remaining.is_empty() {
             if cancel.load(Ordering::Relaxed) {
@@ -821,21 +826,20 @@ impl SymbolIndex {
             let (batch, rest) = remaining.split_at(batch_length);
             remaining = rest;
 
-            let outcomes: Vec<Outcome> = pool.install(|| {
-                batch
-                    .par_iter()
-                    .map(|candidate| {
-                        let outcome = self.process(candidate, source, cancel);
-                        let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
-                        progress(Progress {
-                            phase: ProgressPhase::Indexing,
-                            completed: done,
-                            total,
-                        });
-                        outcome
-                    })
-                    .collect()
-            });
+            let process = |candidate: &Candidate| {
+                let outcome = self.process(candidate, source, cancel);
+                let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
+                progress(Progress {
+                    phase: ProgressPhase::Indexing,
+                    completed: done,
+                    total,
+                });
+                outcome
+            };
+            let outcomes: Vec<Outcome> = match &workers {
+                Some(workers) => workers.install(|| batch.par_iter().map(process).collect()),
+                None => batch.iter().map(process).collect(),
+            };
             // A batch that finished before the cancellation was noticed is still committed.
             if outcomes
                 .iter()

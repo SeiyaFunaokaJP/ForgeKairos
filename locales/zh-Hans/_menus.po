@@ -521,6 +521,10 @@ msgid "Switch Branch…"
 msgstr "切换分支…"
 
 msgctxt "menu"
+msgid "Switch Header/Source"
+msgstr "切换头文件/源文件"
+
+msgctxt "menu"
 msgid "Terminal Panel"
 msgstr "终端面板"
 

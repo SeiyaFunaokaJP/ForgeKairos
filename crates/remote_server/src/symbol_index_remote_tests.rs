@@ -2,9 +2,12 @@
 
 use std::time::Duration;
 
+use editor::{GotoDefinitionKind, SemanticsProvider as _};
 use fs::FakeFs;
-use futures::FutureExt as _;
+use futures::{FutureExt as _, StreamExt as _};
 use gpui::{AppContext as _, Entity, TestAppContext};
+use language::{FakeLspAdapter, Language, LanguageConfig, LanguageMatcher};
+use lsp::LanguageServerName;
 use project::{
     Project, ProjectPath, SymbolIndexStore, SymbolIndexUnavailable, WorktreeId,
     symbol_index_store::{
@@ -703,4 +706,323 @@ async fn test_remote_symbol_index_status_is_asked_again_after_a_reconnect(
         "{:?}",
         store.read_with(cx, |store, _| store.status(worktree_id))
     );
+}
+
+/// ADR-F109: the language server and the index are both on the host.
+#[gpui::test]
+async fn test_a_remote_prototype_leads_to_the_definition(
+    cx: &mut TestAppContext,
+    server_cx: &mut TestAppContext,
+) {
+    cx.executor().allow_parking();
+    server_cx.executor().allow_parking();
+    let fs = FakeFs::new(server_cx.executor());
+    fs.insert_tree(
+        path!("/code"),
+        json!({ "project1": {
+            "main.c": "int main(void) { return foo(); }\n",
+            "foo.h": "int foo(void);\n",
+            "foo.c": "\nint foo(void) { return 1; }\n",
+        } }),
+    )
+    .await;
+    let (project, headless) = init_test(&fs, cx, server_cx).await;
+    let capabilities = lsp::ServerCapabilities {
+        definition_provider: Some(lsp::OneOf::Left(true)),
+        declaration_provider: Some(lsp::DeclarationCapability::Simple(true)),
+        ..lsp::ServerCapabilities::default()
+    };
+    cx.update_entity(&project, |project, _| {
+        project.languages().register_test_language(LanguageConfig {
+            name: "C".into(),
+            matcher: (LanguageMatcher {
+                path_suffixes: vec!["c".into()],
+                ..LanguageMatcher::default()
+            })
+            .into(),
+            ..LanguageConfig::default()
+        });
+        project.languages().register_fake_lsp_adapter(
+            "C",
+            FakeLspAdapter {
+                name: "clangd",
+                capabilities: capabilities.clone(),
+                ..FakeLspAdapter::default()
+            },
+        );
+    });
+    let mut fake_clangd = server_cx.update(|cx| {
+        headless.read(cx).languages.register_fake_lsp_server(
+            LanguageServerName("clangd".into()),
+            capabilities,
+            None,
+        )
+    });
+    let index_root = tempfile::tempdir().expect("a temporary directory");
+    set_server_index_root(&headless, index_root.path(), server_cx);
+    let worktree_id = add_worktree(&project, cx).await;
+    let store = client_store(&project, cx);
+    wait_until(cx, server_cx, "the client hears the index is ready", |cx| {
+        matches!(
+            store.read_with(cx, |store, _| store.status(worktree_id)),
+            SymbolIndexStatus::Ready { .. }
+        )
+    });
+
+    let (buffer, _handle) = project
+        .update(cx, |project, cx| {
+            project.open_buffer_with_lsp((worktree_id, rel_path("main.c")), cx)
+        })
+        .await
+        .expect("opening main.c");
+    cx.run_until_parked();
+    let clangd = fake_clangd.next().await.expect("clangd starts on the host");
+    let header = lsp::Location {
+        uri: lsp::Uri::from_file_path(path!("/code/project1/foo.h")).expect("an absolute path"),
+        range: lsp::Range::new(lsp::Position::new(0, 4), lsp::Position::new(0, 7)),
+    };
+    clangd.set_request_handler::<lsp::request::GotoDefinition, _, _>({
+        let header = header.clone();
+        move |_, _| {
+            let header = header.clone();
+            async move { Ok(Some(lsp::GotoDefinitionResponse::Scalar(header))) }
+        }
+    });
+    clangd.set_request_handler::<lsp::request::GotoDeclaration, _, _>(move |_, _| {
+        let header = header.clone();
+        async move { Ok(Some(lsp::GotoDefinitionResponse::Scalar(header))) }
+    });
+    cx.run_until_parked();
+
+    let position = buffer.read_with(cx, |buffer, _| buffer.anchor_before(25));
+    for (kind, expected) in [
+        (GotoDefinitionKind::Symbol, ("foo.c", 1)),
+        (GotoDefinitionKind::Declaration, ("foo.h", 0)),
+    ] {
+        let links = cx
+            .update(|cx| project.downgrade().definitions(&buffer, position, kind, cx))
+            .expect("a request")
+            .await
+            .expect("an answer")
+            .expect("links");
+        let places = links
+            .iter()
+            .map(|link| {
+                link.target.buffer.read_with(cx, |buffer, _| {
+                    use language::ToPoint as _;
+                    let file = buffer.file().expect("a file");
+                    (
+                        file.path().as_unix_str().to_string(),
+                        link.target.range.start.to_point(buffer).row,
+                    )
+                })
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(places, vec![(expected.0.to_string(), expected.1)]);
+    }
+}
+
+/// ADR-F109: without a language server, by the syntax around the name and the closest first.
+#[gpui::test]
+async fn test_remote_name_matches_go_by_the_syntax_and_the_distance(
+    cx: &mut TestAppContext,
+    server_cx: &mut TestAppContext,
+) {
+    cx.executor().allow_parking();
+    server_cx.executor().allow_parking();
+    let fs = FakeFs::new(server_cx.executor());
+    let main = "int use(struct file *file) { file->open(); return open(); }\n";
+    fs.insert_tree(
+        path!("/code"),
+        json!({ "project1": {
+            "arch": { "open.c": "int open(void) { return 1; }\n" },
+            "main.c": main,
+            "types.h": "struct file {\n  int (*open)(void);\n};\n",
+            "zone.c": "int open(void) { return 2; }\n",
+        } }),
+    )
+    .await;
+    let (project, headless) = init_test(&fs, cx, server_cx).await;
+    project.read_with(cx, |project, _| {
+        project.languages().add(std::sync::Arc::new(Language::new(
+            LanguageConfig {
+                name: "C".into(),
+                matcher: (LanguageMatcher {
+                    path_suffixes: vec!["c".into()],
+                    ..LanguageMatcher::default()
+                })
+                .into(),
+                ..LanguageConfig::default()
+            },
+            Some(tree_sitter_c::LANGUAGE.into()),
+        )))
+    });
+    let index_root = tempfile::tempdir().expect("a temporary directory");
+    set_server_index_root(&headless, index_root.path(), server_cx);
+    let worktree_id = add_worktree(&project, cx).await;
+    let store = client_store(&project, cx);
+    wait_until(cx, server_cx, "the client hears the index is ready", |cx| {
+        matches!(
+            store.read_with(cx, |store, _| store.status(worktree_id)),
+            SymbolIndexStatus::Ready { .. }
+        )
+    });
+    let buffer = project
+        .update(cx, |project, cx| {
+            project.open_buffer((worktree_id, rel_path("main.c")), cx)
+        })
+        .await
+        .expect("opening main.c");
+    cx.run_until_parked();
+
+    let member = main.find("open").expect("the member");
+    let call = main.rfind("open").expect("the call");
+    for (offset, expected) in [
+        (member, vec![("types.h", 1)]),
+        (call, vec![("zone.c", 0), ("arch/open.c", 0)]),
+    ] {
+        let position = buffer.read_with(cx, |buffer, _| buffer.anchor_after(offset));
+        let links = cx
+            .update(|cx| {
+                project
+                    .downgrade()
+                    .definitions(&buffer, position, GotoDefinitionKind::Symbol, cx)
+            })
+            .expect("a request")
+            .await
+            .expect("an answer")
+            .expect("links");
+        let places = links
+            .iter()
+            .map(|link| {
+                link.target.buffer.read_with(cx, |buffer, _| {
+                    use language::ToPoint as _;
+                    let file = buffer.file().expect("a file");
+                    (
+                        file.path().as_unix_str().to_string(),
+                        link.target.range.start.to_point(buffer).row,
+                    )
+                })
+            })
+            .collect::<Vec<_>>();
+        let expected = expected
+            .into_iter()
+            .map(|(path, row)| (path.to_string(), row))
+            .collect::<Vec<_>>();
+        assert_eq!(places, expected);
+    }
+}
+
+/// ADR-F109: "go to declaration", "go to implementation" and "find all references" without a
+/// language server.
+#[gpui::test]
+async fn test_remote_declarations_implementations_and_references_by_name(
+    cx: &mut TestAppContext,
+    server_cx: &mut TestAppContext,
+) {
+    use project::symbol_index_definitions::{index_query, references_by_name};
+
+    cx.executor().allow_parking();
+    server_cx.executor().allow_parking();
+    let fs = FakeFs::new(server_cx.executor());
+    let main = "int use(struct ops *ops) { ops->open(); return start(); }\n";
+    fs.insert_tree(
+        path!("/code"),
+        json!({ "project1": {
+            "door.c": "static int go(void) { return 3; }\nstruct door door = { .open = go };\n",
+            "main.c": main,
+            "one.c": "\nstatic int go(void) { return 1; }\nstruct ops one = { .open = go };\n",
+            "start.c": "int start(void) { return 1; }\nint (*pointer)(void);\nint again(void) { return start(); }\n",
+            "types.h": "struct ops {\n  int (*open)(void);\n};\nstruct door { int (*open)(void); };\nint start(void);\n",
+        } }),
+    )
+    .await;
+    let (project, headless) = init_test(&fs, cx, server_cx).await;
+    project.read_with(cx, |project, _| {
+        project.languages().add(std::sync::Arc::new(Language::new(
+            LanguageConfig {
+                name: "C".into(),
+                matcher: (LanguageMatcher {
+                    path_suffixes: vec!["c".into()],
+                    ..LanguageMatcher::default()
+                })
+                .into(),
+                ..LanguageConfig::default()
+            },
+            Some(tree_sitter_c::LANGUAGE.into()),
+        )))
+    });
+    let index_root = tempfile::tempdir().expect("a temporary directory");
+    set_server_index_root(&headless, index_root.path(), server_cx);
+    let worktree_id = add_worktree(&project, cx).await;
+    let store = client_store(&project, cx);
+    wait_until(cx, server_cx, "the client hears the index is ready", |cx| {
+        matches!(
+            store.read_with(cx, |store, _| store.status(worktree_id)),
+            SymbolIndexStatus::Ready { .. }
+        )
+    });
+    let buffer = project
+        .update(cx, |project, cx| {
+            project.open_buffer((worktree_id, rel_path("main.c")), cx)
+        })
+        .await
+        .expect("opening main.c");
+    cx.run_until_parked();
+    let place = |location: &project::Location, cx: &mut TestAppContext| {
+        location.buffer.read_with(cx, |buffer, _| {
+            use language::ToPoint as _;
+            let file = buffer.file().expect("a file");
+            (
+                file.path().as_unix_str().to_string(),
+                location.range.start.to_point(buffer).row,
+            )
+        })
+    };
+
+    let member = main.find("open").expect("the member");
+    let call = main.find("start").expect("the call");
+    for (offset, kind, expected) in [
+        (member, GotoDefinitionKind::Implementation, ("one.c", 1)),
+        (member, GotoDefinitionKind::Declaration, ("types.h", 1)),
+        (call, GotoDefinitionKind::Implementation, ("start.c", 0)),
+        (call, GotoDefinitionKind::Declaration, ("types.h", 4)),
+    ] {
+        let position = buffer.read_with(cx, |buffer, _| buffer.anchor_after(offset));
+        let links = cx
+            .update(|cx| project.downgrade().definitions(&buffer, position, kind, cx))
+            .expect("a request")
+            .await
+            .expect("an answer")
+            .expect("links");
+        let places = links
+            .iter()
+            .map(|link| place(&link.target, cx))
+            .collect::<Vec<_>>();
+        assert_eq!(places, vec![(expected.0.to_string(), expected.1)]);
+    }
+
+    let position = buffer.read_with(cx, |buffer, _| buffer.anchor_after(call));
+    let query = cx
+        .update(|cx| index_query(&buffer, position, cx))
+        .expect("a name");
+    let weak_project = project.downgrade();
+    let references = references_by_name(&weak_project, &query, &mut cx.to_async())
+        .await
+        .expect("a function");
+    let mut places = references
+        .locations
+        .iter()
+        .map(|location| place(location, cx))
+        .collect::<Vec<_>>();
+    places.sort();
+    let expected = [
+        ("main.c", 0),
+        ("start.c", 0),
+        ("start.c", 2),
+        ("types.h", 4),
+    ]
+    .map(|(path, row)| (path.to_string(), row));
+    assert_eq!(places, expected);
+    assert_eq!(references.omitted, 0);
 }

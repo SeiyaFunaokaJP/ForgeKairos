@@ -500,6 +500,17 @@ message ClangdMemoryLimitExceeded {
   bool restarted = 5;
 }
 
+// From the host to the client: clangd, which has no `clangd.memory_limit_mb`,
+// holds a large part of the host's memory. It is left running. A message of its
+// own because a client from before it would tell the user of a limit and a
+// restart if it came as `ClangdMemoryLimitExceeded`; this one it drops.
+message ClangdMemoryHigh {
+  uint64 project_id = 1;
+  uint64 language_server_id = 2;
+  uint64 resident_bytes = 3;
+  uint64 machine_bytes = 4;
+}
+
 // ADR-F68: the name-based symbol index of C and C++ files, which the machine
 // that holds the files builds and answers from. Results are name matches, not
 // what a language server resolved. A server from before these messages cannot

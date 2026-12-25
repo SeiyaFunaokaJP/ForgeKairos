@@ -318,6 +318,17 @@ mod tests {
             .join()
             .expect("the thread");
         assert_eq!(inherited, one);
+        // clangd's default worker count is taken from what is left.
+        assert_eq!(
+            std::thread::available_parallelism().map_or(0, |count| count.get()),
+            1
+        );
+        assert_eq!(
+            project::lsp_store::clangd_memory::default_workers(),
+            1,
+            "of {} CPUs",
+            allowed.len()
+        );
 
         let lifted = confine_process_tree(std::process::id(), limited(&allowed, 0));
         assert_eq!(lifted.refused, 0, "{lifted:?}");
