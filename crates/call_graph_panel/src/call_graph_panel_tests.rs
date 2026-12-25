@@ -880,6 +880,15 @@ async fn test_going_back_from_an_opened_call_returns_to_where_it_started(cx: &mu
     assert_eq!(place(&harness, cx), ("src/long.rs".to_string(), 20));
     go_back(&harness, cx).await;
     assert_eq!(place(&harness, cx), ("src/main.rs".to_string(), 1));
+    harness
+        .workspace
+        .update_in(cx, |workspace, window, cx| {
+            workspace.go_forward(workspace.active_pane().downgrade(), window, cx)
+        })
+        .await
+        .expect("going forward");
+    cx.executor().run_until_parked();
+    assert_eq!(place(&harness, cx), ("src/long.rs".to_string(), 20));
 }
 
 #[gpui::test]

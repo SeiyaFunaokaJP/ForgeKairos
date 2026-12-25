@@ -73,7 +73,8 @@ struct NameMatchTargets {
 }
 
 struct UnopenedTargets {
-    origin: Location,
+    /// Weak, as this stays until the next answer.
+    origin: (WeakEntity<Buffer>, Range<text::Anchor>),
     targets: Vec<IndexTarget>,
 }
 
@@ -441,7 +442,7 @@ async fn open_targets(
             targets,
             reason,
             unopened: (!unopened.is_empty()).then(|| UnopenedTargets {
-                origin: origin.clone(),
+                origin: (origin.buffer.downgrade(), origin.range.clone()),
                 targets: unopened,
             }),
         })
@@ -484,13 +485,18 @@ pub(crate) fn remaining_name_matches(
         _ => false,
     })?;
     let unopened = cx.global_mut::<NameMatchTargets>().unopened.take()?;
+    let (origin_buffer, origin_range) = unopened.origin;
+    let origin = Location {
+        buffer: origin_buffer.upgrade()?,
+        range: origin_range,
+    };
     let project = project.downgrade();
     Some(cx.spawn(async move |cx| {
         let mut links = Vec::new();
         let mut targets = Vec::new();
         open_links(
             &project,
-            &unopened.origin,
+            &origin,
             unopened.targets,
             &mut links,
             &mut targets,
@@ -1588,6 +1594,20 @@ mod tests {
     }
 
     #[gpui::test]
+    async fn test_a_local_object_is_not_taken_for_a_prototype(cx: &mut TestAppContext) {
+        let context = c_context_for(cpp_language(), cx).await;
+        let mut test = DeclarationTest::with_context(
+            context,
+            "dir/file.cpp",
+            "int use() {\n  Box foo(1);\n  return ˇfoo.size;\n}\n",
+            &[("dir/other.cpp", "int foo(int value) { return value; }\n")],
+            &[("dir/file.cpp", "Box foo(1);", "foo")],
+        )
+        .await;
+        assert_eq!(test.go().await, ("dir/file.cpp".to_string(), 1));
+    }
+
+    #[gpui::test]
     async fn test_a_prototype_moved_by_unsaved_edits_is_recognized(cx: &mut TestAppContext) {
         let mut test = DeclarationTest::new(
             "ˇint foo(void);\nint main(void) { return foo(); }\n",
@@ -2103,6 +2123,24 @@ mod tests {
                 400,
             ),
             (
+                "a call of another file's macro",
+                call,
+                vec![("dir/foo.c", "#define foo() 1\n")],
+                1500,
+            ),
+            (
+                "a call of a header's macro",
+                call,
+                vec![("dir/foo.h", "#define foo() 1\n")],
+                400,
+            ),
+            (
+                "a call of a parameter in the old style",
+                "\nint main(foo)\n  int (*foo)();\n{ return ˇfoo(); }\n",
+                vec![FOO],
+                400,
+            ),
+            (
                 "a type of a function's name",
                 "\nint use(struct ˇfoo *foo);\n",
                 vec![FOO, ("dir/foo.h", "\n\nstruct foo { int x; };\n")],
@@ -2114,6 +2152,167 @@ mod tests {
             let milliseconds = test.milliseconds_to_jump();
             if milliseconds != Some(expected) {
                 unexpected.push((name, milliseconds));
+            }
+        }
+        assert_eq!(unexpected, []);
+    }
+
+    #[gpui::test]
+    async fn test_what_a_cpp_name_can_mean_unknown_to_the_index_waits(cx: &mut TestAppContext) {
+        const SET: (&str, &str) = ("dir/set.cpp", "\nvoid set(int value) {}\n");
+        const ITEM: (&str, &str) = ("dir/item.cpp", "\nstruct Item { int size; };\n");
+        let mut unexpected = Vec::new();
+        for (name, state, other, expected) in [
+            (
+                "a call in a free function",
+                "\nvoid use() { ˇset(1); }\n",
+                SET,
+                400,
+            ),
+            (
+                "a call in a member function",
+                "\nvoid Box::use() { ˇset(1); }\n",
+                SET,
+                1500,
+            ),
+            (
+                "a call in a member function that returns a reference",
+                "\nint &Box::use() { ˇset(1); return size; }\n",
+                SET,
+                1500,
+            ),
+            (
+                "a call in a class",
+                "\nclass Box : Base { void use() { ˇset(1); } };\n",
+                SET,
+                1500,
+            ),
+            (
+                "a type in a member function",
+                "\nvoid Box::use() { ˇItem item; }\n",
+                ITEM,
+                400,
+            ),
+            (
+                "a type in a template",
+                "\ntemplate <typename T> void use(T value) { ˇItem item; }\n",
+                ITEM,
+                400,
+            ),
+            (
+                "a template's parameter",
+                "\ntemplate <typename Item> void use() { ˇItem item; }\n",
+                ITEM,
+                1500,
+            ),
+            (
+                "a template's parameter with a default",
+                "\ntemplate <class Item = int> struct Box { ˇItem item; };\n",
+                ITEM,
+                1500,
+            ),
+        ] {
+            let context = c_context_for(cpp_language(), cx).await;
+            let mut test =
+                DeclarationTest::with_context(context, "dir/file.cpp", state, &[other], &[]).await;
+            test.answer_after(SLOW, false);
+            let milliseconds = test.milliseconds_to_jump();
+            if milliseconds != Some(expected) {
+                unexpected.push((name, milliseconds));
+            }
+        }
+        assert_eq!(unexpected, []);
+    }
+
+    /// What is common around functions in the Linux kernel and the like.
+    #[gpui::test]
+    async fn test_prototypes_in_macros_and_conditions(cx: &mut TestAppContext) {
+        const STUBBED: &str = "#ifdef CONFIG_FOO\nint foo(void);\n#else\nstatic inline int foo(void) { return 0; }\n#endif\n";
+        const BODY: (&str, &str) = ("dir/bar.c", "\nint foo(void) { return 1; }\n");
+        let exported = "\n\nint before;\nEXPORT_SYMBOL(ˇfoo);\n";
+        let mut unexpected = Vec::new();
+        for (name, state, header, answer, expected) in [
+            (
+                "the prototype beside a stub",
+                CALL,
+                STUBBED,
+                "int foo(void);",
+                ("dir/bar.c", 1),
+            ),
+            (
+                "the stub beside a prototype",
+                CALL,
+                STUBBED,
+                "int foo(void) {",
+                ("dir/foo.h", 3),
+            ),
+            (
+                "a name in a macro's arguments",
+                exported,
+                HEADER,
+                "int foo(void);",
+                ("dir/bar.c", 1),
+            ),
+            (
+                "a declaration by a macro",
+                CALL,
+                "\nDECLARE_HANDLER(foo);\n",
+                "DECLARE_HANDLER(foo);",
+                ("dir/foo.h", 1),
+            ),
+            (
+                "an exported prototype",
+                CALL,
+                "\nAPI_EXPORT int foo(void);\n",
+                "int foo(void)",
+                ("dir/bar.c", 1),
+            ),
+            (
+                "an annotated prototype",
+                CALL,
+                "\nint foo(void) API_DEPRECATED(\"x\");\n",
+                "int foo(void)",
+                ("dir/bar.c", 1),
+            ),
+            (
+                "an exported and annotated prototype",
+                CALL,
+                "\nAPI_EXPORT int foo(void) API_DEPRECATED(\"x\");\n",
+                "int foo(void)",
+                ("dir/bar.c", 1),
+            ),
+            (
+                "a prototype with a calling convention",
+                CALL,
+                "\nextern API_EXPORT int API_CALL foo(void);\n",
+                "API_CALL foo(void)",
+                ("dir/bar.c", 1),
+            ),
+            (
+                "a prototype with checked arguments",
+                CALL,
+                "\nextern __printf(1, 2) __cold int foo(void);\n",
+                "int foo(void)",
+                ("dir/bar.c", 1),
+            ),
+            (
+                "an annotated static prototype",
+                CALL,
+                "\nstatic API_EXPORT int foo(void) API_DEPRECATED(\"x\");\n",
+                "int foo(void)",
+                ("dir/foo.h", 1),
+            ),
+        ] {
+            let mut test = DeclarationTest::new(
+                state,
+                &[("dir/foo.h", header), BODY],
+                &[("dir/foo.h", answer, "foo")],
+                cx,
+            )
+            .await;
+            let place = test.go().await;
+            if place != (expected.0.to_string(), expected.1) {
+                unexpected.push((name, place));
             }
         }
         assert_eq!(unexpected, []);
@@ -2266,6 +2465,10 @@ mod tests {
                 "}\n",
                 "void shadow(int item) {\n",
                 "  for (auto item : |item) {}\n",
+                "  auto add = [item = |item + 1](int value) {\n",
+                "    return |item;\n",
+                "  };\n",
+                "  try {} catch (const Error &item) { |item.show(); }\n",
                 "}\n",
             ),
             &[("dir/other.cpp", "\nint value, values, second, found;\n")],
@@ -2278,6 +2481,9 @@ mod tests {
                 Some(("dir/file.cpp", 8)),
                 Some(("dir/other.cpp", 1)),
                 Some(("dir/file.cpp", 13)),
+                Some(("dir/file.cpp", 13)),
+                Some(("dir/file.cpp", 15)),
+                Some(("dir/file.cpp", 18)),
             ],
             cx,
         )

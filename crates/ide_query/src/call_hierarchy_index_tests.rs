@@ -2122,3 +2122,60 @@ async fn test_definitions_are_completed_from_the_index(cx: &mut TestAppContext) 
         (DefinitionsSource::LanguageServer, Vec::new(), Vec::new())
     );
 }
+
+/// The store leaves out private and excluded files itself, but does not look at whether a folder
+/// is the project's own. [`crate::definitions_for_agent`] does.
+#[gpui::test]
+async fn test_definitions_outside_the_project_are_left_out(cx: &mut TestAppContext) {
+    use crate::{DefinitionsSource, definitions_for_agent};
+    use project::symbol_index_definitions::definitions_completed_by_index;
+
+    const CALLER_C: &str = "int top(void) { return library_call(); }\n";
+    const LIBRARY_C: &str = "int library_call(void) { return 1; }\n";
+    init_test(cx);
+    let fs = FakeFs::new(cx.executor());
+    fs.insert_tree(path!("/root"), json!({ "caller.c": CALLER_C }))
+        .await;
+    fs.insert_tree(path!("/library"), json!({ "library.c": LIBRARY_C }))
+        .await;
+    let project = Project::test(fs, [path!("/root").as_ref()], cx).await;
+    project.read_with(cx, |project, _| project.languages().add(c_language()));
+    let (library, _) = project
+        .update(cx, |project, cx| {
+            project.find_or_create_worktree(path!("/library"), false, cx)
+        })
+        .await
+        .expect("the folder opens");
+    cx.executor().run_until_parked();
+    let index_directory = tempfile::tempdir().expect("a temporary directory");
+    let index = build_index_for_tests(index_directory.path(), &[("library.c", LIBRARY_C)])
+        .expect("building the index");
+    let library_id = library.read_with(cx, |library, _| library.id());
+    project.update(cx, |project, cx| {
+        project.symbol_index_store().update(cx, |store, cx| {
+            store.insert_index_for_tests(library_id, index, cx)
+        })
+    });
+    let buffer = project
+        .update(cx, |project, cx| {
+            project.open_local_buffer(path!("/root/caller.c"), cx)
+        })
+        .await
+        .expect("the file opens");
+    cx.executor().run_until_parked();
+    let position = buffer.read_with(cx, |buffer, _| {
+        buffer.anchor_before(CALLER_C.find("library_call").expect("the call"))
+    });
+
+    let unfiltered = cx
+        .update(|cx| definitions_completed_by_index(&project, &buffer, position, cx))
+        .await
+        .expect("an answer");
+    assert_eq!(unfiltered.source, DefinitionsSource::NameMatch);
+    assert_eq!(unfiltered.links.len(), 1, "the store gives it");
+    let answer = cx
+        .update(|cx| definitions_for_agent(&project, &buffer, position, cx))
+        .await
+        .expect("an answer");
+    assert!(answer.links.is_empty());
+}

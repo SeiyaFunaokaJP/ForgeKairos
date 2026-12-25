@@ -690,7 +690,11 @@ impl LocalLspStore {
             async move |cx| {
                 let mut binary = binary.await?;
                 if let Some(options) = clangd_launch_options {
-                    clangd_memory::apply_launch_options(&mut binary, options);
+                    let path = binary.path.clone();
+                    let is_script = cx
+                        .background_spawn(async move { clangd_memory::is_script(&path) })
+                        .await;
+                    clangd_memory::apply_launch_options(&mut binary, options, is_script);
                 }
                 // ADR-F50: the process is spawned in the same turn as this
                 // check, so a pause cannot slip in between.

@@ -170,6 +170,45 @@ async fn test_clangd_light_mode_and_workers_reach_the_command_line(cx: &mut Test
 }
 
 #[gpui::test]
+async fn test_a_script_that_starts_clangd_gets_no_default_worker_count(cx: &mut TestAppContext) {
+    init_test(cx);
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let script = directory.path().join("clangd");
+    std::fs::write(&script, "#!/bin/sh\nexec clangd-14 -j=4 \"$@\"\n").expect("writing the script");
+    cx.update(|cx| {
+        SettingsStore::update_global(cx, |store, cx| {
+            store.update_user_settings(cx, |content| {
+                content.project.lsp.0.insert(
+                    "clangd".into(),
+                    serde_json::from_value(json!({
+                        "binary": { "path": script, "arguments": ["--log=error"] }
+                    }))
+                    .expect("valid language server settings"),
+                );
+            });
+        });
+    });
+    let mut opened = open_c_file(cx).await;
+    assert_eq!(arguments(&opened.server), ["--log=error"]);
+
+    set_clangd_settings(
+        ClangdSettingsContent {
+            max_workers: Some(3),
+            ..Default::default()
+        },
+        cx,
+    );
+    cx.run_until_parked();
+    let server = opened
+        .servers
+        .next()
+        .now_or_never()
+        .flatten()
+        .expect("clangd restarts");
+    assert_eq!(arguments(&server), ["--log=error", "-j=3"]);
+}
+
+#[gpui::test]
 async fn test_clangd_arguments_of_the_user_win(cx: &mut TestAppContext) {
     init_test(cx);
     set_clangd_settings(
@@ -894,6 +933,56 @@ async fn test_clangd_memory_is_not_measured_without_need(cx: &mut TestAppContext
     pass_checks(1, cx);
     assert!(!is_watched(&lsp_store, cx), "clangd was stopped");
     assert_eq!(measured.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[gpui::test]
+async fn test_clangd_memory_is_not_measured_after_its_worktree_or_project_is_closed(
+    cx: &mut TestAppContext,
+) {
+    init_test(cx);
+    let measured_count = |measured: &std::sync::atomic::AtomicUsize| {
+        measured.load(std::sync::atomic::Ordering::SeqCst)
+    };
+
+    let opened = open_c_file(cx).await;
+    let store = lsp_store(&opened.project, cx);
+    let resident = Arc::new(parking_lot::Mutex::new(MEGABYTE));
+    let measured = measure_on_a_machine_with_8_gb(&store, resident.clone(), cx);
+    pass_checks(1, cx);
+    assert_eq!(measured_count(&measured), 1);
+    opened.project.update(cx, |project, cx| {
+        let worktree_id = project
+            .worktrees(cx)
+            .next()
+            .expect("the worktree")
+            .read(cx)
+            .id();
+        project.remove_worktree(worktree_id, cx);
+    });
+    cx.run_until_parked();
+    pass_checks(2, cx);
+    assert_eq!(measured_count(&measured), 1, "the worktree was removed");
+    assert!(!store.read_with(cx, |store, _| store.clangd_memory_is_watched_for_tests()));
+
+    let opened = open_c_file(cx).await;
+    let store = lsp_store(&opened.project, cx);
+    let measured = measure_on_a_machine_with_8_gb(&store, resident, cx);
+    pass_checks(1, cx);
+    assert_eq!(measured_count(&measured), 1);
+    let store = {
+        let weak = store.downgrade();
+        drop(store);
+        weak
+    };
+    drop(opened);
+    cx.update(|_| {});
+    cx.run_until_parked();
+    assert!(
+        store.upgrade().is_none(),
+        "the check does not keep a closed project's store"
+    );
+    pass_checks(2, cx);
+    assert_eq!(measured_count(&measured), 1, "the project was closed");
 }
 
 #[gpui::test]

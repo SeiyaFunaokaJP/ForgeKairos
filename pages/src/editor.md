@@ -79,12 +79,17 @@ them off with `symbol_index.hover_type_contents`.
 | `clangd.memory_limit_mb` | Restart clangd when its memory, checked every 30 seconds, goes over this many MB. A second time within 10 minutes only notifies. `0` never restarts. |
 
 - By default, only the thread count is added to clangd's arguments. If your
-  `lsp.clangd.binary.arguments` already has the same kind of flag, nothing is added. Changing a setting restarts clangd.
+  `lsp.clangd.binary.arguments` already has the same kind of flag, nothing is added. Changing a
+  setting restarts clangd.
+- "Half of the CPU cores" counts logical processors: a CPU with 16 logical processors gets 8
+  clangd threads. If `lsp.clangd.binary.path` points to a script, the default thread count is not
+  added, because the script may set its own.
 - `memory_limit_mb` and `max_workers` are read only from your user settings.
 - Memory is measured over clangd and all its child processes. The language server menu
   shows it.
 - Without a memory limit, a notification appears when clangd uses more than a quarter of the
-  machine's memory. clangd keeps running.
+  machine's memory. clangd keeps running. After you close the
+  notification, it does not appear again for that project.
 - Both notifications offer to switch to light mode.
 
 ## AI tools

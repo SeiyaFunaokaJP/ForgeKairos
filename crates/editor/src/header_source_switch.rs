@@ -8,7 +8,7 @@ use gpui::{AppContext as _, Context, Entity, TaskExt as _, Window, point};
 use language::Buffer;
 use project::{Entry, ProjectPath, WorktreeId};
 use ui::ContextMenu;
-use util::rel_path::RelPath;
+use util::{ResultExt as _, rel_path::RelPath};
 use workspace::{
     Toast, Workspace,
     notifications::{NotificationId, NotifyTaskExt as _},
@@ -272,6 +272,8 @@ fn ask_which(
     let project = workspace.read(cx).project().read(cx);
     let path_style = project.path_style(cx);
     let shows_root = project.visible_worktrees(cx).count() > 1;
+    // The menu is the editor's, which is the workspace's.
+    let workspace = workspace.downgrade();
     let entries = paths
         .into_iter()
         .map(|path| {
@@ -288,9 +290,11 @@ fn ask_which(
         for (label, path) in entries {
             let workspace = workspace.clone();
             menu = menu.entry(label, None, move |window, cx| {
-                workspace.update(cx, |workspace, cx| {
-                    open(workspace, path.clone(), window, cx)
-                })
+                workspace
+                    .update(cx, |workspace, cx| {
+                        open(workspace, path.clone(), window, cx)
+                    })
+                    .log_err();
             });
         }
         menu.select_first(&menu::SelectFirst, window, cx);
@@ -452,6 +456,15 @@ mod tests {
         let (harness, cx) = setup(files, "file.c", false, cx).await;
         harness.switch(cx);
         assert_eq!(harness.active_path(cx), "file.h");
+        harness
+            .workspace
+            .update_in(cx, |workspace, window, cx| {
+                workspace.go_back(workspace.active_pane().downgrade(), window, cx)
+            })
+            .await
+            .expect("going back");
+        assert_eq!(harness.active_path(cx), "file.c");
+        harness.switch(cx);
         harness.switch(cx);
         assert_eq!(harness.active_path(cx), "file.c");
         assert!(!harness.says_nothing_was_found(cx));

@@ -10,6 +10,8 @@
 
 use std::{
     ffi::OsString,
+    io::Read as _,
+    path::Path,
     time::{Duration, Instant},
 };
 
@@ -87,7 +89,7 @@ pub fn default_workers() -> u32 {
 /// again, whatever its value.
 pub fn arguments_to_add(
     options: ClangdLaunchOptions,
-    default_workers: u32,
+    default_workers: Option<u32>,
     existing: &[OsString],
 ) -> Vec<OsString> {
     let mut arguments = Vec::new();
@@ -96,16 +98,42 @@ pub fn arguments_to_add(
     {
         arguments.push(OsString::from("--background-index=false"));
     }
-    if !has_option(existing, WORKERS_OPTION) {
-        let workers = options.max_workers.unwrap_or(default_workers);
+    if let Some(workers) = options.max_workers.or(default_workers)
+        && !has_option(existing, WORKERS_OPTION)
+    {
         arguments.push(OsString::from(format!("-j={workers}")));
     }
     arguments
 }
 
-pub fn apply_launch_options(binary: &mut LanguageServerBinary, options: ClangdLaunchOptions) {
-    let arguments = arguments_to_add(options, default_workers(), &user_options(binary));
+/// `is_script` is what [`is_script`] says of the binary.
+pub fn apply_launch_options(
+    binary: &mut LanguageServerBinary,
+    options: ClangdLaunchOptions,
+    is_script: bool,
+) {
+    let default_workers = (!is_script).then(default_workers);
+    let arguments = arguments_to_add(options, default_workers, &user_options(binary));
     binary.arguments.extend(arguments);
+}
+
+/// Whether `path` is a script that starts clangd. One may pass `-j` itself,
+/// which cannot be seen from here: clangd up to 14 exits when it gets the
+/// option twice, and a later one takes the last, which would be ours. So only
+/// a worker count the user set is added to it.
+pub fn is_script(path: &Path) -> bool {
+    const SCRIPT_EXTENSIONS: [&str; 4] = ["bat", "cmd", "ps1", "sh"];
+    if path.extension().is_some_and(|extension| {
+        SCRIPT_EXTENSIONS
+            .iter()
+            .any(|script| extension.eq_ignore_ascii_case(script))
+    }) {
+        return true;
+    }
+    let mut start = [0; 2];
+    std::fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut start))
+        .is_ok_and(|()| start == *b"#!")
 }
 
 /// The options clangd gets from the user, on the command line and from the
@@ -1215,11 +1243,54 @@ mod tests {
     #[test]
     fn default_settings_only_add_the_default_worker_count() {
         let options = ClangdLaunchOptions::from(&ClangdSettings::default());
-        assert_eq!(arguments_to_add(options, 6, &[]), arguments(&["-j=6"]));
         assert_eq!(
-            arguments_to_add(options, 6, &arguments(&["-j=2"])),
+            arguments_to_add(options, Some(6), &[]),
+            arguments(&["-j=6"])
+        );
+        assert_eq!(
+            arguments_to_add(options, Some(6), &arguments(&["-j=2"])),
             Vec::<OsString>::new()
         );
+    }
+
+    #[test]
+    fn a_script_gets_only_the_worker_count_the_user_set() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let file = |name: &str, contents: &[u8]| {
+            let path = directory.path().join(name);
+            std::fs::write(&path, contents).expect("writing a file");
+            path
+        };
+        let script = file("clangd", b"#!/bin/sh\nexec clangd-14 -j=4 \"$@\"\n");
+        assert!(is_script(&script));
+        assert!(is_script(&file("clangd.CMD", b"@clangd -j=4 %*\r\n")));
+        assert!(!is_script(&file("clangd.exe", b"MZ\x90\0")));
+        assert!(!is_script(&file("empty", b"")));
+        assert!(!is_script(&directory.path().join("missing")));
+
+        let started_with = |options, is_script| {
+            let mut binary = LanguageServerBinary {
+                path: script.clone(),
+                arguments: Vec::new(),
+                env: Some(HashMap::from_iter([(
+                    FLAGS_VARIABLE.to_string(),
+                    String::new(),
+                )])),
+            };
+            apply_launch_options(&mut binary, options, is_script);
+            binary.arguments
+        };
+        let unset = ClangdLaunchOptions::default();
+        assert_eq!(started_with(unset, true), Vec::<OsString>::new());
+        assert_eq!(
+            started_with(unset, false),
+            arguments(&[&format!("-j={}", default_workers())])
+        );
+        let set = ClangdLaunchOptions {
+            max_workers: Some(3),
+            ..unset
+        };
+        assert_eq!(started_with(set, true), arguments(&["-j=3"]));
     }
 
     #[test]
@@ -1233,11 +1304,11 @@ mod tests {
             )])),
         };
         let mut with_workers = binary("--log=error -j=2");
-        apply_launch_options(&mut with_workers, ClangdLaunchOptions::default());
+        apply_launch_options(&mut with_workers, ClangdLaunchOptions::default(), false);
         assert_eq!(with_workers.arguments, Vec::<OsString>::new());
 
         let mut without_workers = binary("--log=error");
-        apply_launch_options(&mut without_workers, ClangdLaunchOptions::default());
+        apply_launch_options(&mut without_workers, ClangdLaunchOptions::default(), false);
         assert_eq!(
             without_workers.arguments,
             arguments(&[&format!("-j={}", default_workers())])
@@ -1262,7 +1333,9 @@ mod tests {
     fn machine_memory_is_in_bytes() {
         let machine_bytes = machine_memory();
         assert!(machine_bytes > 256 * 1024 * 1024, "{machine_bytes}");
-        assert!(machine_bytes < 1 << 50, "{machine_bytes}");
+        // Low enough that kilobytes taken for bytes on a machine of 16 GB or
+        // more go over it.
+        assert!(machine_bytes < 1 << 44, "{machine_bytes}");
     }
 
     #[test]
@@ -1272,14 +1345,14 @@ mod tests {
             max_workers: Some(2),
         };
         assert_eq!(
-            arguments_to_add(options, 6, &arguments(&["--log=error"])),
+            arguments_to_add(options, Some(6), &arguments(&["--log=error"])),
             arguments(&["--background-index=false", "-j=2"])
         );
         let full = ClangdLaunchOptions {
             index_mode: ClangdIndexMode::Full,
             max_workers: None,
         };
-        assert_eq!(arguments_to_add(full, 6, &[]), arguments(&["-j=6"]));
+        assert_eq!(arguments_to_add(full, Some(6), &[]), arguments(&["-j=6"]));
     }
 
     #[test]
@@ -1295,7 +1368,7 @@ mod tests {
             &["--background-index", "-j8"],
         ] {
             assert_eq!(
-                arguments_to_add(options, 6, &arguments(user_arguments)),
+                arguments_to_add(options, Some(6), &arguments(user_arguments)),
                 Vec::<OsString>::new(),
                 "{user_arguments:?}"
             );
@@ -1304,7 +1377,7 @@ mod tests {
         assert_eq!(
             arguments_to_add(
                 options,
-                6,
+                Some(6),
                 &arguments(&[
                     "--background-index-priority=low",
                     "-jobs",

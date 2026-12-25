@@ -432,6 +432,13 @@ fn is_only_meaning(
     if definition.is_declaration || definition.is_static {
         return false;
     }
+    // Another source file's macro is not visible here, unlike its functions.
+    if definition.kind.is_macro()
+        && Some(&definition.path) != query.near.as_ref()
+        && !is_header(&definition.path)
+    {
+        return false;
+    }
     project
         .read_with(cx, |project, cx| {
             // While the index is being built, others may be missing.
@@ -443,11 +450,15 @@ fn is_only_meaning(
             match query.context {
                 NameContext::Call => {
                     definition.kind != DefinitionKind::Method
-                        && is_declared_in_function(&snapshot, origin) == Some(false)
+                        && is_declared_in_function(&snapshot, origin.clone()) == Some(false)
+                        && !(query.language == SourceLanguage::Cpp
+                            && is_in_member_function(&snapshot, origin))
                 }
                 // From a definition, language servers go elsewhere.
                 NameContext::Tag(_) | NameContext::Type => {
-                    is_type_kind(definition.kind) && !is_name_of_definition(&snapshot, origin)
+                    is_type_kind(definition.kind)
+                        && !is_name_of_definition(&snapshot, origin.clone())
+                        && !is_template_parameter(&snapshot, origin)
                 }
                 NameContext::Member | NameContext::Other => false,
             }
@@ -508,6 +519,76 @@ fn is_declared_in_function(snapshot: &BufferSnapshot, range: Range<usize>) -> Op
         })
 }
 
+/// Whether an unqualified call at `range` can be of a member: one inherited from a library's
+/// class, or declared in a header that the index reads as C, is unknown to the index.
+fn is_in_member_function(snapshot: &BufferSnapshot, range: Range<usize>) -> bool {
+    snapshot
+        .syntax_layers_for_range(range.clone(), false)
+        .any(|layer| {
+            let mut node = layer
+                .node()
+                .descendant_for_byte_range(range.start, range.end);
+            while let Some(current) = node {
+                if matches!(
+                    current.kind(),
+                    "class_specifier" | "struct_specifier" | "union_specifier"
+                ) {
+                    return true;
+                }
+                if current.kind() == "function_definition" {
+                    let mut declarator = current.child_by_field_name("declarator");
+                    while let Some(inner) = declarator {
+                        if inner.kind() == "qualified_identifier" {
+                            return true;
+                        }
+                        declarator = inner.child_by_field_name("declarator").or_else(|| {
+                            (inner.kind() == "reference_declarator")
+                                .then(|| inner.named_child(0))
+                                .flatten()
+                        });
+                    }
+                }
+                node = current.parent();
+            }
+            false
+        })
+}
+
+/// Whether a template around `range` has a parameter of the same name.
+fn is_template_parameter(snapshot: &BufferSnapshot, range: Range<usize>) -> bool {
+    let name = snapshot.text_for_range(range.clone()).collect::<String>();
+    snapshot
+        .syntax_layers_for_range(range.clone(), false)
+        .any(|layer| {
+            let mut node = layer
+                .node()
+                .descendant_for_byte_range(range.start, range.end);
+            while let Some(current) = node {
+                if let Some(parameters) = current
+                    .child_by_field_name("template_parameters")
+                    .or_else(|| current.child_by_field_name("parameters"))
+                    .filter(|parameters| parameters.kind() == "template_parameter_list")
+                {
+                    let mut cursor = parameters.walk();
+                    let has_name = parameters.named_children(&mut cursor).any(|parameter| {
+                        let mut cursor = parameter.walk();
+                        parameter.named_children(&mut cursor).any(|child| {
+                            child.kind() == "type_identifier"
+                                && snapshot
+                                    .text_for_range(child.byte_range())
+                                    .equals_str(&name)
+                        })
+                    });
+                    if has_name {
+                        return true;
+                    }
+                }
+                node = current.parent();
+            }
+            false
+        })
+}
+
 /// The name in `declarator`, unless it is that of a function.
 fn declared_object(declarator: Node) -> Option<Node> {
     declared_name(declarator).and_then(|(name, is_function)| (!is_function).then_some(name))
@@ -563,6 +644,25 @@ fn local_declaration(snapshot: &BufferSnapshot, range: Range<usize>) -> Option<R
                         });
                         if let Some(parameters) = parameters {
                             collect_local_names_in(parameters, snapshot, &mut declared);
+                        }
+                        // `[size = count()]` declares `size` for the body.
+                        if let Some(captures) = scope
+                            .child_by_field_name("captures")
+                            .filter(|captures| captures.id() != inner.id())
+                        {
+                            let mut cursor = captures.walk();
+                            declared.extend(
+                                captures
+                                    .named_children(&mut cursor)
+                                    .filter(|capture| {
+                                        capture.kind() == "lambda_capture_initializer"
+                                    })
+                                    .filter_map(|capture| capture.child_by_field_name("left"))
+                                    .map(|name| LocalName {
+                                        name,
+                                        is_elsewhere: false,
+                                    }),
+                            );
                         }
                     }
                     // What is looped over comes before the variable.
@@ -1635,11 +1735,13 @@ async fn indexed_definitions_of_declarations(
                 is_static: definition.is_static,
             },
             // The index reads a `.h` file as C unless it has a namespace or a template, and
-            // so misses the members of its classes.
+            // so misses the members of its classes. It also misses prototypes with macros it
+            // cannot expand (`API_EXPORT int foo(void) API_DEPRECATED;`).
             None if target.shape == DeclarationShape::Function
-                && enclosing_scope_name(&target.location, timeout, cx)
+                && (enclosing_scope_name(&target.location, timeout, cx)
                     .await
-                    .is_some() =>
+                    .is_some()
+                    || is_prototype_with_external_linkage(&target.location, cx)) =>
             {
                 Declaration {
                     path: target.path.clone(),
@@ -1838,6 +1940,39 @@ fn is_name_of_definition(snapshot: &BufferSnapshot, range: Range<usize>) -> bool
             }
             false
         })
+}
+
+/// Whether `name(...);` at `location` declares a function that another file can define, rather
+/// than a variable in a function's body.
+fn is_prototype_with_external_linkage(location: &Location, cx: &mut AsyncApp) -> bool {
+    location.buffer.read_with(cx, |buffer, _| {
+        let snapshot = buffer.snapshot();
+        let (range, _) = snapshot.surrounding_word(location.range.start, None);
+        let is_in_function = snapshot
+            .syntax_layers_for_range(range.clone(), false)
+            .any(|layer| {
+                let mut node = layer
+                    .node()
+                    .descendant_for_byte_range(range.start, range.end);
+                while let Some(current) = node {
+                    if current.kind() == "function_definition" {
+                        return true;
+                    }
+                    node = current.parent();
+                }
+                false
+            });
+        let specifiers = snapshot
+            .reversed_chars_at(range.start)
+            .take(MAX_DECLARATION_LENGTH)
+            .take_while(|character| !matches!(character, ';' | '{' | '}' | '/'))
+            .collect::<Vec<_>>();
+        let specifiers = specifiers.into_iter().rev().collect::<String>();
+        !is_in_function
+            && !specifiers
+                .split(|character: char| !character.is_alphanumeric() && character != '_')
+                .any(|word| word == "static")
+    })
 }
 
 /// The innermost named class or namespace around `location`, which the index qualifies names
