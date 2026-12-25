@@ -1967,3 +1967,158 @@ async fn test_definitions_in_withheld_files_are_counted_apart(cx: &mut TestAppCo
     );
     assert_eq!(counts.total(), 6);
 }
+
+/// ADR-F109: [`crate::definitions`] gives the bodies the index knows, and says how it knows them.
+#[gpui::test]
+async fn test_definitions_are_completed_from_the_index(cx: &mut TestAppContext) {
+    use crate::{DefinitionsAnswer, DefinitionsSource, QueryLocation, definitions};
+
+    const MAIN_C: &str = "int middle(void);\nint hidden(void);\nint top(void) {\n  middle();\n  hidden();\n  absent();\n  linked();\n}\n";
+    const LINKED_C: &str = "int linked(void) { return 1; }\n";
+    const OTHER_C: &str = "\nint middle(void) { return 1; }\n";
+    const SECRET_C: &str = "int hidden(void) { return 1; }\n";
+    init_test(cx);
+    let fs = FakeFs::new(cx.executor());
+    fs.insert_tree(
+        path!("/root"),
+        json!({ "src": { "main.c": MAIN_C, "other.c": OTHER_C }, "secret.c": SECRET_C }),
+    )
+    .await;
+    fs.insert_tree(path!("/outside"), json!({ "linked.c": LINKED_C }))
+        .await;
+    fs.insert_symlink(path!("/root/link"), path!("/outside").into())
+        .await;
+    let project = Project::test(fs, [path!("/root").as_ref()], cx).await;
+    project.read_with(cx, |project, _| project.languages().add(c_language()));
+    cx.executor().run_until_parked();
+    let worktree_id = project.read_with(cx, |project, cx| {
+        project
+            .visible_worktrees(cx)
+            .next()
+            .expect("the project has a worktree")
+            .read(cx)
+            .id()
+    });
+    let index_directory = tempfile::tempdir().expect("a temporary directory");
+    let index = build_index_for_tests(
+        index_directory.path(),
+        &[
+            ("src/main.c", MAIN_C),
+            ("src/other.c", OTHER_C),
+            ("secret.c", SECRET_C),
+            ("link/linked.c", LINKED_C),
+        ],
+    )
+    .expect("building the index");
+    project.update(cx, |project, cx| {
+        project.symbol_index_store().update(cx, |store, cx| {
+            store.insert_index_for_tests(worktree_id, index, cx)
+        })
+    });
+    cx.executor().run_until_parked();
+
+    let main = ProjectPath {
+        worktree_id,
+        path: rel_path("src/main.c").into(),
+    };
+    let ask = |line: u32, symbol: &str, cx: &mut TestAppContext| {
+        let position = LinePosition {
+            line,
+            symbol: Some(symbol.to_string()),
+            column: None,
+        };
+        cx.update(|cx| definitions(&project, main.clone(), position, cx))
+    };
+    let places = |locations: &[QueryLocation]| {
+        locations
+            .iter()
+            .map(|location| {
+                (
+                    location.path.path.as_unix_str().to_string(),
+                    location.lines.start_line,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let summary = |answer: DefinitionsAnswer| {
+        (
+            answer.source,
+            places(&answer.locations),
+            places(&answer.declarations),
+        )
+    };
+    let body = vec![("src/other.c".to_string(), 2)];
+
+    let answer = ask(4, "middle", cx).await.expect("the index answers");
+    assert_eq!(
+        summary(answer),
+        (DefinitionsSource::NameMatch, body.clone(), Vec::new())
+    );
+    // The second is behind a link that leaves the project.
+    for (line, symbol) in [(6, "absent"), (7, "linked")] {
+        let error = ask(line, symbol, cx)
+            .await
+            .expect_err("nothing that may be told knows the name");
+        assert!(
+            error.downcast_ref::<LanguageServerNotRunning>().is_some(),
+            "{error:#}"
+        );
+    }
+
+    let language_registry = project.read_with(cx, |project, _| project.languages().clone());
+    let mut fake_servers = language_registry.register_fake_lsp(
+        "C",
+        FakeLspAdapter {
+            capabilities: lsp::ServerCapabilities {
+                definition_provider: Some(lsp::OneOf::Left(true)),
+                ..lsp::ServerCapabilities::default()
+            },
+            ..FakeLspAdapter::default()
+        },
+    );
+    let (_buffer, _registration) = project
+        .update(cx, |project, cx| {
+            project.open_local_buffer_with_lsp(path!("/root/src/main.c"), cx)
+        })
+        .await
+        .expect("the file opens");
+    let server = fake_servers.next().await.expect("the server starts");
+    // The prototypes, and nothing for `absent`.
+    server.set_request_handler::<lsp::request::GotoDefinition, _, _>(|params, _| async move {
+        let row = match params.text_document_position_params.position.line {
+            3 => 0,
+            4 => 1,
+            _ => return Ok(None),
+        };
+        Ok(Some(lsp::GotoDefinitionResponse::Scalar(lsp::Location {
+            uri: params.text_document_position_params.text_document.uri,
+            range: lsp::Range::new(lsp::Position::new(row, 4), lsp::Position::new(row, 10)),
+        })))
+    });
+    cx.executor().run_until_parked();
+
+    let answer = ask(4, "middle", cx).await.expect("an answer");
+    assert_eq!(
+        summary(answer),
+        (
+            DefinitionsSource::IndexFromDeclaration,
+            body,
+            vec![("src/main.c".to_string(), 1)]
+        )
+    );
+    // Its body is in a private file.
+    let answer = ask(5, "hidden", cx).await.expect("an answer");
+    assert_eq!(
+        summary(answer),
+        (
+            DefinitionsSource::LanguageServer,
+            vec![("src/main.c".to_string(), 2)],
+            Vec::new()
+        )
+    );
+    let answer = ask(6, "absent", cx).await.expect("an answer");
+    assert_eq!(
+        summary(answer),
+        (DefinitionsSource::LanguageServer, Vec::new(), Vec::new())
+    );
+}

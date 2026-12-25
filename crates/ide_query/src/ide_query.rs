@@ -20,6 +20,7 @@ pub use path_spelling::{
     PathSpelling, matches_file_scan_exclusions, matches_private_files, path_spelling,
     worktree_matches_private_files,
 };
+pub use project::symbol_index_definitions::DefinitionsSource;
 pub use type_layout::*;
 
 use path_spelling::PathSetting;
@@ -28,8 +29,11 @@ use std::{fmt, pin::pin, sync::Arc, time::Duration};
 use anyhow::{Result, anyhow};
 use futures::future::{self, Either};
 use gpui::{App, AppContext as _, AsyncApp, Entity, Global, SharedString, Task};
-use language::{Buffer, BufferSnapshot, Location, OutlineItem, Point, ToPoint as _};
-use project::{DocumentSymbol, Hover, HoverBlockKind, Project, ProjectPath};
+use language::{Anchor, Buffer, BufferSnapshot, Location, OutlineItem, Point, ToPoint as _};
+use project::{
+    DocumentSymbol, Hover, HoverBlockKind, LocationLink, Project, ProjectPath,
+    symbol_index_definitions::{CompletedDefinitions, definitions_completed_by_index},
+};
 use util::markdown::MarkdownCodeBlock;
 
 pub const MAX_QUERY_RESULTS: usize = 100;
@@ -211,25 +215,74 @@ pub fn hover(
     })
 }
 
+#[derive(Clone, Debug)]
+pub struct DefinitionsAnswer {
+    pub locations: Vec<QueryLocation>,
+    /// What the language server gave, when the symbol index knew the definitions of it.
+    pub declarations: Vec<QueryLocation>,
+    pub source: DefinitionsSource,
+}
+
 pub fn definitions(
     project: &Entity<Project>,
     path: ProjectPath,
     position: LinePosition,
     cx: &mut App,
-) -> Task<Result<Vec<QueryLocation>>> {
+) -> Task<Result<DefinitionsAnswer>> {
     let project = project.clone();
     cx.spawn(async move |cx| {
         let target = open_target(&project, &path, cx).await?;
-        let point = target.buffer.read_with(cx, |buffer, _| {
-            resolve_position(&buffer.snapshot(), &position, &target.display_path)
+        let position = target.buffer.read_with(cx, |buffer, _| {
+            let snapshot = buffer.snapshot();
+            resolve_position(&snapshot, &position, &target.display_path)
+                .map(|point| snapshot.anchor_before(point))
         })?;
-        let _language_server_registration = require_language_server(&project, &target, cx)?;
-        let request = project.update(cx, |project, cx| {
-            project.definitions(&target.buffer, point, cx)
-        });
-        let links = with_timeout(request, cx).await??.unwrap_or_default();
-        let locations = links.into_iter().map(|link| link.target).collect();
-        Ok(project.read_with(cx, |project, cx| query_locations(project, locations, cx)))
+        // Without one, the symbol index can still answer in C and C++.
+        let language_server = require_language_server(&project, &target, cx);
+        let request = cx.update(|cx| definitions_for_agent(&project, &target.buffer, position, cx));
+        let answer = with_timeout(request, cx).await??;
+        if answer.links.is_empty() {
+            language_server?;
+        }
+        Ok(project.read_with(cx, |project, cx| {
+            let query_locations = |links: Vec<LocationLink>| {
+                query_locations(
+                    project,
+                    links.into_iter().map(|link| link.target).collect(),
+                    cx,
+                )
+            };
+            DefinitionsAnswer {
+                locations: query_locations(answer.links),
+                declarations: query_locations(answer.declarations),
+                source: answer.source,
+            }
+        }))
+    })
+}
+
+/// [`definitions_completed_by_index`] without the index's matches in files that must not reach
+/// an agent: that they matched the name tells what is in them. A language server's answer is
+/// left for the caller to judge.
+pub fn definitions_for_agent(
+    project: &Entity<Project>,
+    buffer: &Entity<Buffer>,
+    position: Anchor,
+    cx: &mut App,
+) -> Task<Result<CompletedDefinitions>> {
+    let answer = definitions_completed_by_index(project, buffer, position, cx);
+    let project = project.downgrade();
+    cx.spawn(async move |cx| {
+        let mut answer = answer.await?;
+        if answer.source == DefinitionsSource::LanguageServer {
+            return Ok(answer);
+        }
+        project.read_with(cx, |project, cx| {
+            answer.links.retain(|link| {
+                agent_withheld_reason_for_buffer(project, link.target.buffer.read(cx), cx).is_none()
+            });
+        })?;
+        Ok(answer.or_declarations())
     })
 }
 
@@ -1101,7 +1154,8 @@ mod tests {
         let locations = cx
             .update(|cx| definitions(&project, path, position(2, Some("helper"), None), cx))
             .await
-            .expect("the definitions are found");
+            .expect("the definitions are found")
+            .locations;
         assert_eq!(locations.len(), 3, "{locations:?}");
 
         let in_project = &locations[0];
@@ -1176,7 +1230,8 @@ mod tests {
         let locations = cx
             .update(|cx| definitions(&project, path, position(2, Some("helper"), None), cx))
             .await
-            .expect("the definition is found");
+            .expect("the definition is found")
+            .locations;
         assert_eq!(locations.len(), 1, "{locations:?}");
         let linked = &locations[0];
         assert_eq!(linked.path, project_path(&project, "link/linked.rs", cx));

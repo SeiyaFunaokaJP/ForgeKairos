@@ -1,4 +1,8 @@
 use super::*;
+use crate::symbol_index_definitions::{
+    FoundReferences, NameMatchReason, references_with_index_fallback,
+};
+use project::lsp_store::result_buffers::LocationsAnswer;
 
 impl Editor {
     pub fn move_left(&mut self, _: &MoveLeft, window: &mut Window, cx: &mut Context<Self>) {
@@ -1407,9 +1411,7 @@ impl Editor {
         let (buffer, head) = multi_buffer.text_anchor_for_position(head, cx)?;
         let workspace = self.workspace()?;
         let project = workspace.read(cx).project().clone();
-        let references = project.update(cx, |project, cx| {
-            project.references_reporting_omissions(&buffer, head, cx)
-        });
+        let references = references_with_index_fallback(&project, &buffer, head, cx);
         Some(cx.spawn_in(window, async move |editor, cx| {
             let _cleanup = cx.on_drop(&editor, move |editor, cx| {
                 let multi_buffer_snapshot = editor.buffer.read(cx).snapshot(cx);
@@ -1421,8 +1423,10 @@ impl Editor {
                 }
             });
 
-            let Some(project::lsp_store::result_buffers::LocationsAnswer { locations, omitted }) =
-                references.await?
+            let Some(FoundReferences {
+                answer: LocationsAnswer { locations, omitted },
+                is_name_match,
+            }) = references.await?
             else {
                 return anyhow::Ok(Navigated::No);
             };
@@ -1467,6 +1471,13 @@ impl Editor {
                 };
 
                 return editor.update_in(cx, |editor, window, cx| {
+                    if is_name_match {
+                        crate::symbol_index_definitions::note_name_match_jump(
+                            &workspace,
+                            NameMatchReason::NoAnswer,
+                            cx,
+                        );
+                    }
                     let range = target_range.to_point(target_buffer.read(cx));
                     let range = editor.range_for_match(&range);
                     let range = range.start..range.start;
@@ -1524,6 +1535,8 @@ impl Editor {
                     .join(", ");
                 let title = if target.is_empty() {
                     i18n::t!("References").to_owned()
+                } else if is_name_match {
+                    i18n::t!("References to {target} (name match)")
                 } else {
                     i18n::t!("References to {target}")
                 };
@@ -1798,7 +1811,7 @@ impl Editor {
                     Some(GotoDefinitionKind::Type) => i18n::t!("Types"),
                 };
                 // ADR-F68: name matches from the symbol index say so.
-                let name_match = if matches!(kind, Some(GotoDefinitionKind::Symbol) | None) {
+                let name_match = if kind != Some(GotoDefinitionKind::Type) {
                     cx.update(|_, cx| {
                         crate::symbol_index_definitions::take_name_match(
                             locations.iter().flat_map(|(buffer, ranges)| {
@@ -1924,7 +1937,7 @@ impl Editor {
                 }
             } else {
                 // A jump to the symbol index's only name match says so.
-                let name_match = if matches!(kind, Some(GotoDefinitionKind::Symbol) | None) {
+                let name_match = if kind != Some(GotoDefinitionKind::Type) {
                     cx.update(|_, cx| {
                         crate::symbol_index_definitions::take_name_match(
                             locations.iter().flat_map(|(buffer, ranges)| {

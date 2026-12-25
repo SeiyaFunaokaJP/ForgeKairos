@@ -12309,9 +12309,25 @@ impl SemanticsProvider for WeakEntity<Project> {
                     cx,
                 )
             }
-            GotoDefinitionKind::Declaration => project.declarations(buffer, position, cx),
+            GotoDefinitionKind::Declaration => {
+                symbol_index_definitions::locations_with_index_fallback(
+                    project,
+                    buffer,
+                    position,
+                    symbol_index_definitions::IndexedKind::Declaration,
+                    cx,
+                )
+            }
             GotoDefinitionKind::Type => project.type_definitions(buffer, position, cx),
-            GotoDefinitionKind::Implementation => project.implementations(buffer, position, cx),
+            GotoDefinitionKind::Implementation => {
+                symbol_index_definitions::locations_with_index_fallback(
+                    project,
+                    buffer,
+                    position,
+                    symbol_index_definitions::IndexedKind::Implementation,
+                    cx,
+                )
+            }
         })
         .ok()
     }

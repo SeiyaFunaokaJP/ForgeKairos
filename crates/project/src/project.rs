@@ -22,6 +22,7 @@ pub mod project_settings;
 pub mod remote_exec;
 pub mod remote_launch_approvals;
 pub mod search;
+pub mod symbol_index_definitions;
 pub mod symbol_index_store;
 pub mod task_inventory;
 pub mod task_store;

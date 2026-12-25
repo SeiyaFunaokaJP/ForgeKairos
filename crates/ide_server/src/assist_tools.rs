@@ -22,9 +22,10 @@ use ide_query::{
     AssistSource, CallCandidates, CallDirection, CallExpansion, CallHierarchy, CallHierarchyAnswer,
     CallHierarchyOptions, CallHierarchyTarget, CallNode, CallResolution, CallSource, CallWalkStop,
     CodeAnnotation, CodeDisplay, CodeHighlight, CodeTour, DEFAULT_CALL_HIERARCHY_RESULTS,
-    DefinitionCounts, DisplayOutcome, IndexBuilding, LinePosition, LineRange, MAX_ANNOTATIONS,
-    MAX_CALL_HIERARCHY_DEPTH, MAX_DISPLAY_MARKDOWN_CHARS, MAX_HIGHLIGHTS, MAX_QUERY_RESULTS,
-    MAX_TOUR_STEPS, QueryLocation, SymbolHit, SymbolSearchOptions, TourStep,
+    DefinitionCounts, DefinitionsAnswer, DefinitionsSource, DisplayOutcome, IndexBuilding,
+    LinePosition, LineRange, MAX_ANNOTATIONS, MAX_CALL_HIERARCHY_DEPTH, MAX_DISPLAY_MARKDOWN_CHARS,
+    MAX_HIGHLIGHTS, MAX_QUERY_RESULTS, MAX_TOUR_STEPS, QueryLocation, SymbolHit,
+    SymbolSearchOptions, TourStep,
 };
 use project::{Project, ProjectPath, WorktreeSettings};
 use serde_json::{Value, json};
@@ -302,7 +303,10 @@ pub(crate) fn tools() -> Vec<Tool> {
         ),
         tool(
             "findDefinition",
-            "Find where a symbol is defined, using the language server.",
+            "Find where a symbol is defined, using the language server and, in C and C++, a name \
+             index: a function's body is preferred to its prototype in a header, which is then \
+             listed under declarations. With source nameIndex, the locations are name matches and \
+             may be other symbols of the same name.",
             position_schema(),
         ),
         tool(
@@ -455,20 +459,24 @@ pub(crate) async fn run_assist_tool_with(
                 .await
         }
         "searchSymbols" => search_symbols(&mut context, &arguments, cx).await?,
-        "findDefinition" | "findReferences" => {
+        "findDefinition" => {
             let (path, position) = context.position(&arguments, cx).await?;
             let project = context.project.clone();
-            let (locations, omitted) = if name == "findDefinition" {
-                cx.update(|cx| ide_query::definitions(&project, path, position, cx))
-                    .await
-                    .map(|locations| (locations, 0))
-            } else {
-                cx.update(|cx| {
+            let answer = cx
+                .update(|cx| ide_query::definitions(&project, path, position, cx))
+                .await
+                .map_err(|error| context.query_failed(name, error))?;
+            context.definitions_json(answer, cx).await
+        }
+        "findReferences" => {
+            let (path, position) = context.position(&arguments, cx).await?;
+            let project = context.project.clone();
+            let (locations, omitted) = cx
+                .update(|cx| {
                     ide_query::references_reporting_omissions(&project, path, position, cx)
                 })
                 .await
-            }
-            .map_err(|error| context.query_failed(name, error))?;
+                .map_err(|error| context.query_failed(name, error))?;
             let mut result = context.locations_json(locations, cx).await;
             // Left out before anything was judged, so the count says nothing of any file.
             if omitted > 0 {
@@ -944,6 +952,37 @@ impl AssistContext<'_> {
             results.push(Value::Object(object));
         }
         json!({ "locations": results, "truncated": truncated })
+    }
+
+    async fn definitions_json(&mut self, answer: DefinitionsAnswer, cx: &mut AsyncApp) -> Value {
+        let DefinitionsAnswer {
+            mut locations,
+            mut declarations,
+            source,
+        } = answer;
+        if source != DefinitionsSource::LanguageServer {
+            // 索引が名前で見つけたこと自体がそのファイルの中身なので、見せてよいものだけを残す。
+            let mut shown = Vec::new();
+            for location in locations {
+                if location.in_project && self.allows_contents(&location.path, cx).await {
+                    shown.push(location);
+                }
+            }
+            locations = shown;
+            if locations.is_empty() {
+                locations = std::mem::take(&mut declarations);
+            }
+        }
+        let is_name_match = source == DefinitionsSource::NameMatch && !locations.is_empty();
+        let mut result = self.locations_json(locations, cx).await;
+        if !declarations.is_empty() {
+            let declarations = self.locations_json(declarations, cx).await;
+            result["declarations"] = declarations["locations"].clone();
+        }
+        if is_name_match {
+            result["source"] = json!("nameIndex");
+        }
+        result
     }
 
     async fn symbols_json(

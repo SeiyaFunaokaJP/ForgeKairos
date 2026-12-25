@@ -2566,7 +2566,7 @@ fn position_key(position: Position) -> (u32, u32) {
     (position.row, position.column)
 }
 
-fn is_header_path(path: &str) -> bool {
+pub(crate) fn is_header_path(path: &str) -> bool {
     let Some((_, extension)) = path.rsplit_once('.') else {
         return false;
     };
@@ -2655,15 +2655,24 @@ pub fn sort_definitions_by_distance(
     near: &ProjectPath,
     contents: &str,
 ) {
+    sort_by_distance(definitions, near, contents, |definition| &definition.path);
+    definitions.sort_by_key(|definition| definition.is_declaration);
+}
+
+/// Puts what is in the files closest to `near`, whose text is `contents`, first.
+pub(crate) fn sort_by_distance<T>(
+    items: &mut [T],
+    near: &ProjectPath,
+    contents: &str,
+    path_of: impl Fn(&T) -> &ProjectPath,
+) {
     let near_file = symbol_index::NearFile::new(near.path.as_unix_str(), contents.as_bytes());
-    definitions.sort_by_cached_key(|definition| {
-        (
-            definition.is_declaration,
-            Distance::new(
-                &near_file,
-                near.worktree_id == definition.path.worktree_id,
-                definition.path.path.as_unix_str(),
-            ),
+    items.sort_by_cached_key(|item| {
+        let path = path_of(item);
+        Distance::new(
+            &near_file,
+            near.worktree_id == path.worktree_id,
+            path.path.as_unix_str(),
         )
     });
 }

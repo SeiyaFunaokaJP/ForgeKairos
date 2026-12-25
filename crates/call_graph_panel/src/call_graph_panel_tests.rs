@@ -1128,6 +1128,45 @@ async fn test_indexing_retries_are_throttled_and_back_off(cx: &mut TestAppContex
 }
 
 #[gpui::test]
+async fn test_retries_without_a_function_back_off(cx: &mut TestAppContext) {
+    let mut graph = graph_with_incoming(vec![("helper", Vec::new())]);
+    graph.prepare_finds_nothing = true;
+    let (harness, cx) = setup(graph, cx).await;
+    let prepares = |harness: &Harness| harness.graph.lock().expect("graph lock").prepares;
+    harness.show_callers_at(1, cx);
+    let first = prepares(&harness);
+
+    // Asked again after 1 second, then 2, 4, 8 and 16 more.
+    let mut asked_at = Vec::new();
+    let mut before = first;
+    for half_seconds in 1..=80 {
+        emit_work_end_without_waiting(&harness.project, cx);
+        advance(INDEXING_RETRY_INTERVAL / 2, cx);
+        if prepares(&harness) > before {
+            before = prepares(&harness);
+            asked_at.push(half_seconds / 2);
+        }
+    }
+    assert_eq!(asked_at, vec![1, 3, 7, 15, 31]);
+
+    // The last report is still owed an answer, once the wait is over.
+    advance(INDEXING_RETRY_INTERVAL * 60, cx);
+    assert_eq!(prepares(&harness), before + 1);
+    advance(INDEXING_RETRY_INTERVAL * 600, cx);
+    assert_eq!(prepares(&harness), before + 1);
+
+    // Another function does not wait for as long as the one before, which has a long wait ahead.
+    for _ in 0..2 {
+        emit_work_end_without_waiting(&harness.project, cx);
+        advance(INDEXING_RETRY_INTERVAL, cx);
+    }
+    harness.show_callers_at(0, cx);
+    let before = prepares(&harness);
+    emit_work_end(&harness.project, cx);
+    assert_eq!(prepares(&harness), before + 1);
+}
+
+#[gpui::test]
 async fn test_indexing_retries_stop_when_rows_wait_at_different_times(cx: &mut TestAppContext) {
     let (harness, cx) = setup(
         graph_with_incoming(vec![(
