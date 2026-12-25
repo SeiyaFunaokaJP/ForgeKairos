@@ -278,7 +278,7 @@ const ADDED_AFTER_THE_MIGRATION: &[(&str, &str)] = &[
     ("p4.i38[clangd.max_workers].title", "最大ワーカー数"),
     (
         "p4.i38[clangd.max_workers].description",
-        "clangd がファイルの解析と索引作りに使うスレッド数 (`-j`)。少ないほど同時に使うメモリは減りますが、索引作りは遅くなります。0 のときは clangd の既定のままです。`lsp.clangd.binary.arguments` に `-j` があるときは無視されます。変更すると clangd を再起動します。この項目はユーザー設定でのみ有効です。",
+        "clangd がファイルの解析と索引作りに使うスレッド数 (`-j`)。少ないほど同時に使うメモリは減りますが、索引作りは遅くなります。0 のときは CPU のスレッド数の半分 (最低 4) を使います。`lsp.clangd.binary.arguments` に `-j` があるときは無視されます。変更すると clangd を再起動します。この項目はユーザー設定でのみ有効です。",
     ),
     ("p4.i39[clangd.memory_limit_mb].title", "メモリの上限 (MB)"),
     (

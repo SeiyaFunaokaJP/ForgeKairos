@@ -116,8 +116,8 @@ msgstr "確認して再開するまで、言語サーバーは制限モードか
 msgid "Last Keystroke"
 msgstr "直前のキーストローク"
 
-msgid "Light mode saves the most memory by not indexing the whole project; references and renames then only cover the open files."
-msgstr "軽量モードにするとプロジェクト全体の索引を作らないため、メモリを最も節約できます。その代わり、参照の検索とリネームは開いているファイルの範囲になります。"
+msgid "Light mode uses the least memory because clangd doesn't index the whole project. References, renames and the call hierarchy then cover only open files."
+msgstr "軽量モードにするとプロジェクト全体の索引を作らないため、メモリを最も節約できます。その代わり、参照の検索、名前の変更、呼び出し階層は、開いているファイルだけが対象になります。"
 
 msgid "Log"
 msgstr "ログ"
@@ -322,6 +322,9 @@ msgstr "{file_name} の compile_commands.json も compile_flags.txt も clangd �
 
 msgid "clangd is using {used} of memory, over its limit of {limit}. It was restarted less than 10 minutes ago, so it is left running."
 msgstr "clangd のメモリ使用量が {used} になり、上限の {limit} を超えています。前回の再起動から 10 分たっていないため、再起動せずにそのまま動かしています。"
+
+msgid "clangd is using {used} of the machine's {total} of memory."
+msgstr "clangd がメモリ {total} のうち {used} を使用しています。"
 
 msgid "clangd was using {used} of memory, over its limit of {limit}, and was restarted."
 msgstr "clangd のメモリ使用量が {used} になり、上限の {limit} を超えたため再起動しました。"

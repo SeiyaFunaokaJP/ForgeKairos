@@ -4858,8 +4858,7 @@ async fn call_hierarchy_json_marks_what_the_name_index_found(cx: &mut TestAppCon
 /// (プロジェクトには見えている) ワークツリーから呼ぶ関数は、名前もプレビューも出さず、その先も出さない。
 #[gpui::test]
 async fn call_hierarchy_answers_a_name_from_the_name_index_in_the_sandbox(cx: &mut TestAppContext) {
-    const MAIN_C: &str =
-        "int middle(void) { return 0; }\nint top(void) {\n    return middle();\n}\n";
+    const MAIN_C: &str = "int middle(void) { return 0; }\nint top(void) {\n    return middle();\n}\nint (*pointer)(void) = other_caller;\n";
     const OTHER_C: &str = "int other_caller(void) {\n    return middle(); // hunter2\n}\n";
     let fixture = start_sandbox_fixture(cx).await;
     fixture
@@ -4930,6 +4929,41 @@ async fn call_hierarchy_answers_a_name_from_the_name_index_in_the_sandbox(cx: &m
     assert!(calls[1].get("preview").is_none(), "{result}");
     assert!(calls[1].get("calls").is_none(), "{result}");
 
+    // 言語サーバーが無くても `findDefinition` は索引から答える。ルートの外のファイルで見つけた
+    // ものは、パスも出さない。
+    fixture
+        .project
+        .read_with(cx, |project, _| project.languages().add(c_language()));
+    cx.run_until_parked();
+    let response = call_assist_tool(
+        &fixture,
+        "findDefinition",
+        json!({ "path": format!("{CLIENT_ROOT}/src/main.c"), "line": 3, "symbol": "middle" }),
+    )
+    .await;
+    let result = first_text_as_json(&response);
+    assert_eq!(result["source"], json!("nameIndex"), "{result}");
+    assert_eq!(
+        result["locations"],
+        json!([{
+            "path": format!("{CLIENT_ROOT}/src/main.c"),
+            "startLine": 1,
+            "endLine": 1,
+            "inProject": true,
+            "preview": "int middle(void) { return 0; }\nint top(void) {",
+        }]),
+        "{result}"
+    );
+    let response = call_assist_tool(
+        &fixture,
+        "findDefinition",
+        json!({ "path": format!("{CLIENT_ROOT}/src/main.c"), "line": 5, "symbol": "other_caller" }),
+    )
+    .await;
+    let result = first_text_as_json(&response);
+    assert_eq!(result["locations"], json!([]), "{result}");
+    assert!(!response.to_string().contains("other.c"), "{response}");
+
     // 名前の関数がいくつもあれば、呼び直すための候補を返す。
     fixture
         .fs
@@ -4977,6 +5011,21 @@ async fn call_hierarchy_answers_a_name_from_the_name_index_in_the_sandbox(cx: &m
             (json!(format!("{CLIENT_ROOT}/src/main.c")), json!(1)),
         ]
     );
+}
+
+fn c_language() -> Arc<language::Language> {
+    Arc::new(language::Language::new(
+        language::LanguageConfig {
+            name: "C".into(),
+            matcher: language::LanguageMatcher {
+                path_suffixes: vec!["c".into()],
+                ..language::LanguageMatcher::default()
+            }
+            .into(),
+            ..language::LanguageConfig::default()
+        },
+        None,
+    ))
 }
 
 /// CLI に渡す引数には秘密も空白も無い。`Authorization` の値は丸ごと環境変数から CLI が展開する

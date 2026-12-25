@@ -521,6 +521,10 @@ msgid "Switch Branch…"
 msgstr "Cambiar de rama…"
 
 msgctxt "menu"
+msgid "Switch Header/Source"
+msgstr "Alternar entre encabezado y código fuente"
+
+msgctxt "menu"
 msgid "Terminal Panel"
 msgstr "Panel del terminal"
 

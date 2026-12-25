@@ -563,6 +563,10 @@ fn generated_code_puts_fork_messages_on_the_wire_under_their_fork_numbers() {
             ),
         ),
         (
+            "clangd_memory_high",
+            envelope::Payload::ClangdMemoryHigh(proto::ClangdMemoryHigh::default()),
+        ),
+        (
             "get_symbol_index_status",
             envelope::Payload::GetSymbolIndexStatus(proto::GetSymbolIndexStatus::default()),
         ),

@@ -518,6 +518,10 @@ msgid "Switch Branch…"
 msgstr "ブランチを切り替え…"
 
 msgctxt "menu"
+msgid "Switch Header/Source"
+msgstr "ヘッダー/ソースを切り替え"
+
+msgctxt "menu"
 msgid "Terminal Panel"
 msgstr "ターミナルパネル"
 

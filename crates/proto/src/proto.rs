@@ -84,6 +84,7 @@ messages!(
     (GetClangdMemoryUsage, Background),
     (GetClangdMemoryUsageResponse, Background),
     (ClangdMemoryLimitExceeded, Foreground),
+    (ClangdMemoryHigh, Foreground),
     (GetSymbolIndexStatus, Background),
     (GetSymbolIndexStatusResponse, Background),
     (UpdateSymbolIndexStatus, Background),

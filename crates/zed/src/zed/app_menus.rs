@@ -268,6 +268,7 @@ pub fn app_menus(cx: &mut App) -> Vec<Menu> {
                 MenuItem::action("Show Outgoing Calls", call_hierarchy::ShowOutgoingCalls),
                 MenuItem::action("Show Callers in Call Graph", call_graph_panel::ShowCallers),
                 MenuItem::action("Show Callees in Call Graph", call_graph_panel::ShowCallees),
+                MenuItem::action("Switch Header/Source", editor::actions::SwitchSourceHeader),
                 MenuItem::separator(),
                 MenuItem::action("Next Problem", editor::actions::GoToDiagnostic::default()),
                 MenuItem::action(

@@ -2,7 +2,10 @@
 //! once, while the language servers' `workspace/symbol` answers join when they
 //! arrive. Where both know a symbol, the language server's entry is kept.
 
-use editor::{Bias, Editor, SelectionEffects, scroll::Autoscroll};
+use editor::{
+    Bias,
+    symbol_jump::{JumpKind, jump_to_position},
+};
 use gpui::{App, Entity, Task, WeakEntity, Window};
 use picker::PreviewUpdate;
 use project::{
@@ -185,40 +188,19 @@ pub(crate) fn open_index_match(
         .spawn(cx, async move |cx| {
             let buffer = buffer.await?;
             workspace.update_in(cx, |workspace, window, cx| {
-                let position = buffer
-                    .read(cx)
-                    .clip_point(definition.name_range.start, Bias::Left);
-                let pane = if secondary {
-                    workspace.adjacent_pane(window, cx)
+                let kind = if secondary {
+                    JumpKind::OpenInAdjacentPane
                 } else {
-                    workspace.active_pane().clone()
+                    JumpKind::Open
                 };
-                let editor = workspace.open_project_item::<Editor>(
-                    secondary.then_some(pane),
+                jump_to_position(
+                    workspace,
                     buffer,
-                    true,
-                    true,
-                    true,
-                    true,
+                    definition.name_range.start,
+                    kind,
                     window,
                     cx,
                 );
-                editor.update(cx, |editor, cx| {
-                    let multibuffer_snapshot = editor.buffer().read(cx).snapshot(cx);
-                    let Some(buffer_snapshot) = multibuffer_snapshot.as_singleton() else {
-                        return;
-                    };
-                    let text_anchor = buffer_snapshot.anchor_before(position);
-                    let Some(anchor) = multibuffer_snapshot.anchor_in_buffer(text_anchor) else {
-                        return;
-                    };
-                    editor.change_selections(
-                        SelectionEffects::scroll(Autoscroll::center()),
-                        window,
-                        cx,
-                        |selections| selections.select_ranges([anchor..anchor]),
-                    );
-                });
             })?;
             anyhow::Ok(())
         })
@@ -232,6 +214,7 @@ mod tests {
         sync::{Arc, Mutex},
     };
 
+    use editor::{Editor, SelectionEffects};
     use futures::StreamExt as _;
     use gpui::{AnyElement, App, IntoElement as _, TestAppContext, VisualContext as _, Window};
     use language::{FakeLspAdapter, Language, LanguageConfig, LanguageMatcher, ToPoint as _};
@@ -247,7 +230,7 @@ mod tests {
 
     use super::{
         IndexedDefinition, IndexedSymbolMatch, Symbol, SymbolLocation, is_same_place,
-        without_language_server_duplicates,
+        open_index_match, without_language_server_duplicates,
     };
 
     fn indexed(name: &str, row: u32, worktree_id: project::WorktreeId) -> IndexedSymbolMatch {
@@ -525,6 +508,95 @@ mod tests {
             let location = update.match_location.expect("a place to scroll to");
             assert_eq!(location.range, 204..204 + "far_away".len(), "after `int `");
         });
+    }
+
+    #[gpui::test]
+    async fn test_going_back_from_an_index_match_returns_to_where_it_started(
+        cx: &mut TestAppContext,
+    ) {
+        init_test(cx);
+        let fs = FakeFs::new(cx.executor());
+        fs.insert_tree(
+            path!("/dir"),
+            json!({ "a.c": "\n".repeat(50), "b.c": "\n".repeat(50) }),
+        )
+        .await;
+        let project = Project::test(fs.clone(), [path!("/dir").as_ref()], cx).await;
+        let worktree_id = project.read_with(cx, |project, cx| {
+            project
+                .worktrees(cx)
+                .next()
+                .expect("a worktree")
+                .read(cx)
+                .id()
+        });
+        let (multi_workspace, cx) =
+            cx.add_window_view(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
+        let workspace = multi_workspace.read_with(cx, |multi, _| multi.workspace().clone());
+        // The match's file is open already, with its cursor far from the match.
+        for (name, row) in [("b.c", 40), ("a.c", 5)] {
+            let editor = workspace
+                .update_in(cx, |workspace, window, cx| {
+                    workspace.open_path(
+                        (worktree_id, util::rel_path::rel_path(name)),
+                        None,
+                        true,
+                        window,
+                        cx,
+                    )
+                })
+                .await
+                .expect("the file opens")
+                .downcast::<Editor>()
+                .expect("an editor");
+            cx.run_until_parked();
+            editor.update_in(cx, |editor, window, cx| {
+                let position = language::Point::new(row, 0);
+                editor.change_selections(
+                    SelectionEffects::no_scroll().nav_history(false),
+                    window,
+                    cx,
+                    |selections| selections.select_ranges([position..position]),
+                );
+            });
+        }
+        let place = |cx: &mut gpui::VisualTestContext| {
+            workspace.update(cx, |workspace, cx| {
+                let path = workspace
+                    .active_item(cx)
+                    .and_then(|item| item.project_path(cx))
+                    .expect("a path");
+                let editor = workspace
+                    .active_item_as::<Editor>(cx)
+                    .expect("an active editor");
+                let row = editor.update(cx, |editor, cx| {
+                    editor
+                        .selections
+                        .newest::<language::Point>(&editor.display_snapshot(cx))
+                        .head()
+                        .row
+                });
+                (path.path.as_unix_str().to_string(), row)
+            })
+        };
+
+        let mut found = indexed("foo", 20, worktree_id);
+        found.definition.path.path = util::rel_path::rel_path("b.c").into_arc();
+        found.definition.name_range = language::Point::new(20, 0)..language::Point::new(20, 0);
+        cx.update(|window, cx| {
+            open_index_match(&found, false, workspace.downgrade(), &project, window, cx)
+        });
+        cx.run_until_parked();
+        assert_eq!(place(cx), ("b.c".to_string(), 20));
+
+        workspace
+            .update_in(cx, |workspace, window, cx| {
+                workspace.go_back(workspace.active_pane().downgrade(), window, cx)
+            })
+            .await
+            .expect("going back");
+        cx.run_until_parked();
+        assert_eq!(place(cx), ("a.c".to_string(), 5));
     }
 
     /// What a picker asked its preview to show, one line per update.

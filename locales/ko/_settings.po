@@ -3061,8 +3061,8 @@ msgid "How many lines to expand the multibuffer excerpts by default."
 msgstr "멀티버퍼 발췌를 기본적으로 확장할 줄 수입니다."
 
 msgctxt "settings"
-msgid "How many threads clangd builds and indexes files with (`-j`). Fewer threads use less memory at once but index more slowly. 0 leaves clangd's own default. Ignored when `lsp.clangd.binary.arguments` already has `-j`. Changing it restarts clangd. This setting only takes effect in your user settings."
-msgstr "clangd가 파일을 빌드하고 색인하는 데 사용하는 스레드 수(`-j`)입니다. 스레드가 적을수록 한 번에 사용하는 메모리는 줄지만 색인이 느려집니다. 0이면 clangd 자체 기본값을 사용합니다. `lsp.clangd.binary.arguments`에 이미 `-j`가 있으면 무시됩니다. 변경하면 clangd가 다시 시작됩니다. 이 설정은 사용자 설정에서만 적용됩니다."
+msgid "How many threads clangd uses to build and index files (`-j`). Fewer threads use less memory at once but index more slowly. 0 uses half of the CPU's threads, but at least 4. Ignored when `lsp.clangd.binary.arguments` already has `-j`. Changing it restarts clangd. This setting only takes effect in your user settings."
+msgstr "clangd가 파일을 빌드하고 색인하는 데 사용하는 스레드 수(`-j`)입니다. 스레드가 적을수록 한 번에 사용하는 메모리는 줄지만 색인이 느려집니다. 0이면 CPU 스레드 수의 절반(최소 4개)을 사용합니다. `lsp.clangd.binary.arguments`에 이미 `-j`가 있으면 무시됩니다. 변경하면 clangd가 다시 시작됩니다. 이 설정은 사용자 설정에서만 적용됩니다."
 
 msgctxt "settings"
 msgid "How much `git status` reports about untracked files. All reports every file inside untracked folders, which makes the project panel's colors exact but is the slowest on huge repositories. Normal reports only the folders, and No leaves untracked files out entirely. Over remote SSH the same value is used on the server."

@@ -185,4 +185,39 @@ async fn test_remote_clangd_memory_is_measured_on_the_host(
         }],
         "the client hears of it as its own store's"
     );
+
+    // Without a limit, the host tells the client of a clangd that takes a
+    // large part of the host's memory.
+    events.borrow_mut().clear();
+    server_cx.update(|cx| {
+        let lsp_store = headless.read(cx).lsp_store.clone();
+        lsp_store.update(cx, |lsp_store, _| {
+            lsp_store.set_machine_memory_for_tests(400 * MEGABYTE)
+        });
+    });
+    cx.update(|cx| {
+        SettingsStore::update_global(cx, |store, cx| {
+            store.update_user_settings(cx, |settings| {
+                settings
+                    .project
+                    .clangd
+                    .get_or_insert_default()
+                    .memory_limit_mb = None;
+            });
+        });
+    });
+    cx.run_until_parked();
+    server_cx.run_until_parked();
+    server_cx.executor().advance_clock(MEMORY_CHECK_INTERVAL);
+    server_cx.run_until_parked();
+    cx.run_until_parked();
+    assert_eq!(
+        *events.borrow(),
+        [ClangdMemoryEvent::HighMemory {
+            lsp_store: client_lsp_store.entity_id(),
+            server_id: second.server.server_id(),
+            resident_bytes: 200 * MEGABYTE,
+            machine_bytes: 400 * MEGABYTE,
+        }]
+    );
 }

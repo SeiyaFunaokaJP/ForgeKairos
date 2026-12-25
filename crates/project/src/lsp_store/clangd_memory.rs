@@ -1,14 +1,17 @@
 //! clangd's memory: the index mode and worker count it starts with, what its
-//! `$/memoryUsage` says it holds, and a restart when it goes over the user's
-//! limit.
+//! `$/memoryUsage` says it holds, a restart when it goes over the user's
+//! limit, and, without a limit, word of it when it takes a large part of the
+//! machine's memory.
 //!
 //! The measuring and the restarting run where clangd runs: locally for a local
 //! project, inside `remote_server` for a remote one, whose client only hears
-//! about it (`ClangdMemoryLimitExceeded`) because the settings to change are
-//! the client's.
+//! about it (`ClangdMemoryLimitExceeded`, `ClangdMemoryHigh`) because the
+//! settings to change are the client's.
 
 use std::{
     ffi::OsString,
+    io::Read as _,
+    path::Path,
     time::{Duration, Instant},
 };
 
@@ -27,15 +30,23 @@ use worktree::WorktreeId;
 
 use crate::{
     lsp_store::{LanguageServerStartMode, LocalLspStore, LspStore, clangd_ext::CLANGD_SERVER_NAME},
-    project_settings::ClangdSettings,
+    project_settings::{CLANGD_MAX_WORKERS, ClangdSettings},
 };
 
-/// How often the resident memory of a clangd with a limit is measured.
+/// How often the resident memory of a watched clangd is measured.
 pub const MEMORY_CHECK_INTERVAL: Duration = Duration::from_secs(30);
 
 /// A clangd that grows back over its limit right after a restart would
 /// otherwise be restarted every check, losing its work each time.
 pub const MIN_RESTART_INTERVAL: Duration = Duration::from_secs(10 * 60);
+
+/// A clangd without a limit that holds more than one part in this many of the
+/// machine's memory is pointed out.
+const HIGH_MEMORY_DIVISOR: u64 = 4;
+
+/// The default worker count goes below this only on a machine with fewer
+/// processors.
+const MIN_DEFAULT_WORKERS: usize = 4;
 
 /// How long the menu waits for clangd, and for a remote host, to report. A
 /// remote server of an older build drops the request it does not know
@@ -44,6 +55,8 @@ pub const MEMORY_REPORT_TIMEOUT: Duration = Duration::from_secs(10);
 
 const BACKGROUND_INDEX_OPTION: &str = "background-index";
 const WORKERS_OPTION: &str = "j";
+/// clangd reads options from here too, before those on its command line.
+const FLAGS_VARIABLE: &str = "CLANGD_FLAGS";
 
 /// What of the settings goes into clangd's command line, and so needs a
 /// restart when it changes.
@@ -62,17 +75,39 @@ impl From<&ClangdSettings> for ClangdLaunchOptions {
     }
 }
 
+/// The worker count of a clangd for which the user set none. clangd's own
+/// default is up to one per logical processor (ADR-F109), and each worker holds
+/// a whole translation unit while it indexes. Half of the processors is too few
+/// for a small machine without SMT, whose index would take twice as long.
+///
+/// On a remote host, `remote.max_cpu_cores` limits the processors the server
+/// may run on, which is what is counted here.
+pub fn default_workers() -> u32 {
+    workers_for(std::thread::available_parallelism().map_or(1, |count| count.get()))
+}
+
+fn workers_for(processors: usize) -> u32 {
+    let workers = (processors / 2).max(MIN_DEFAULT_WORKERS).min(processors);
+    u32::try_from(workers)
+        .unwrap_or(CLANGD_MAX_WORKERS)
+        .clamp(1, CLANGD_MAX_WORKERS)
+}
+
 /// The arguments to add to what clangd is already started with. An option the
 /// user passes in `lsp.clangd.binary.arguments` is theirs and is not added
 /// again, whatever its value.
-pub fn arguments_to_add(options: ClangdLaunchOptions, existing: &[OsString]) -> Vec<OsString> {
+pub fn arguments_to_add(
+    options: ClangdLaunchOptions,
+    default_workers: Option<u32>,
+    existing: &[OsString],
+) -> Vec<OsString> {
     let mut arguments = Vec::new();
     if options.index_mode == ClangdIndexMode::Light
         && !has_option(existing, BACKGROUND_INDEX_OPTION)
     {
         arguments.push(OsString::from("--background-index=false"));
     }
-    if let Some(workers) = options.max_workers
+    if let Some(workers) = options.max_workers.or(default_workers)
         && !has_option(existing, WORKERS_OPTION)
     {
         arguments.push(OsString::from(format!("-j={workers}")));
@@ -80,9 +115,48 @@ pub fn arguments_to_add(options: ClangdLaunchOptions, existing: &[OsString]) -> 
     arguments
 }
 
-pub fn apply_launch_options(binary: &mut LanguageServerBinary, options: ClangdLaunchOptions) {
-    let arguments = arguments_to_add(options, &binary.arguments);
+/// `is_script` is what [`is_script`] says of the binary.
+pub fn apply_launch_options(
+    binary: &mut LanguageServerBinary,
+    options: ClangdLaunchOptions,
+    is_script: bool,
+) {
+    let default_workers = (!is_script).then(default_workers);
+    let arguments = arguments_to_add(options, default_workers, &user_options(binary));
     binary.arguments.extend(arguments);
+}
+
+/// Whether `path` is a script that starts clangd. One may pass `-j` itself,
+/// which cannot be seen from here: clangd up to 14 exits when it gets the
+/// option twice, and a later one takes the last, which would be ours. So only
+/// a worker count the user set is added to it.
+pub fn is_script(path: &Path) -> bool {
+    const SCRIPT_EXTENSIONS: [&str; 4] = ["bat", "cmd", "ps1", "sh"];
+    if path.extension().is_some_and(|extension| {
+        SCRIPT_EXTENSIONS
+            .iter()
+            .any(|script| extension.eq_ignore_ascii_case(script))
+    }) {
+        return true;
+    }
+    let mut start = [0; 2];
+    std::fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut start))
+        .is_ok_and(|()| start == *b"#!")
+}
+
+/// The options clangd gets from the user, on the command line and from the
+/// environment it is started in.
+fn user_options(binary: &LanguageServerBinary) -> Vec<OsString> {
+    let flags = binary
+        .env
+        .as_ref()
+        .and_then(|environment| environment.get(FLAGS_VARIABLE).cloned())
+        .or_else(|| std::env::var(FLAGS_VARIABLE).ok())
+        .unwrap_or_default();
+    let mut options = binary.arguments.clone();
+    options.extend(flags.split_whitespace().map(OsString::from));
+    options
 }
 
 /// Whether `name` is among the arguments, in any of the spellings clangd's
@@ -216,6 +290,14 @@ pub enum ClangdMemoryEvent {
         limit_bytes: u64,
         restarted: bool,
     },
+    /// A clangd of the store `lsp_store`, which has no limit, holds a large
+    /// part of the memory of the machine it runs on. It is left running.
+    HighMemory {
+        lsp_store: EntityId,
+        server_id: LanguageServerId,
+        resident_bytes: u64,
+        machine_bytes: u64,
+    },
 }
 
 /// Where [`ClangdMemoryEvent`]s are emitted. Not the store itself: a second
@@ -281,6 +363,31 @@ impl RestartThrottle {
     }
 }
 
+/// Which clangd servers without a limit were pointed out for their memory: each
+/// at most once, and a restarted one not right after its predecessor.
+#[derive(Default)]
+struct HighMemoryWarnings {
+    warned: HashSet<LanguageServerId>,
+    last_warning: HashMap<WorktreeId, Instant>,
+}
+
+impl HighMemoryWarnings {
+    /// Whether to point out `server_id`, found to use too much, now.
+    fn warn(&mut self, server_id: LanguageServerId, worktree_id: WorktreeId, now: Instant) -> bool {
+        if self.warned.contains(&server_id)
+            || self
+                .last_warning
+                .get(&worktree_id)
+                .is_some_and(|last| now.saturating_duration_since(*last) < MIN_RESTART_INTERVAL)
+        {
+            return false;
+        }
+        self.warned.insert(server_id);
+        self.last_warning.insert(worktree_id, now);
+        true
+    }
+}
+
 /// Measures a process's memory in tests, where the fake servers have none.
 #[cfg(any(test, feature = "test-support"))]
 pub type ResidentMemoryForTests =
@@ -292,12 +399,15 @@ pub(super) struct ClangdMemoryState {
     /// What each clangd was started with, and in which worktree.
     launched: HashMap<LanguageServerId, (WorktreeId, ClangdLaunchOptions)>,
     throttle: RestartThrottle,
+    high_memory: HighMemoryWarnings,
     /// Servers that answered `$/memoryUsage` with an error: clangd before 12.
     without_memory_usage: HashSet<LanguageServerId>,
     monitoring: bool,
     _monitor: Option<Task<()>>,
     #[cfg(any(test, feature = "test-support"))]
     resident_memory_for_tests: Option<ResidentMemoryForTests>,
+    #[cfg(any(test, feature = "test-support"))]
+    machine_memory_for_tests: Option<u64>,
 }
 
 /// The launch options of a server about to start in `worktree_id`, when it is
@@ -327,13 +437,16 @@ impl LocalLspStore {
             .launched
             .insert(server_id, (worktree_id, options));
         // The server is not among `language_server_ids` yet.
-        if clangd_settings(worktree_id, cx).memory_limit_mb.is_some() {
+        if self
+            .clangd_memory_threshold(server_id, worktree_id, cx)
+            .is_some()
+        {
             self.start_clangd_memory_monitor(cx);
         }
     }
 
     /// Starts the periodic check unless it is running already. It stops by
-    /// itself once no clangd has a limit.
+    /// itself once there is no clangd left to watch.
     fn start_clangd_memory_monitor(&mut self, cx: &mut App) {
         if self.clangd_memory.monitoring {
             return;
@@ -345,48 +458,123 @@ impl LocalLspStore {
         }));
     }
 
-    /// Whether some clangd, running or starting, has a limit.
-    fn clangd_memory_limit_set(&self, cx: &App) -> bool {
-        self.language_server_ids.keys().any(|seed| {
-            seed.name == CLANGD_SERVER_NAME
-                && clangd_settings(seed.worktree_id, cx)
-                    .memory_limit_mb
-                    .is_some()
-        })
+    /// What the memory of a clangd is compared with, or `None` when there is
+    /// nothing to tell the user or do about it.
+    fn clangd_memory_threshold(
+        &self,
+        server_id: LanguageServerId,
+        worktree_id: WorktreeId,
+        cx: &App,
+    ) -> Option<MemoryThreshold> {
+        let settings = clangd_settings(worktree_id, cx);
+        if let Some(limit_mb) = settings.memory_limit_mb {
+            return Some(MemoryThreshold::Limit(limit_mb.saturating_mul(1024 * 1024)));
+        }
+        // Light mode is all there is to suggest, so a clangd that is in it, or
+        // whose user passes the option themselves, is not watched.
+        let light_mode_would_help = settings.index_mode == ClangdIndexMode::Full
+            && self
+                .running_language_server_for_id(server_id)
+                .is_none_or(|server| {
+                    !has_option(&user_options(server.binary()), BACKGROUND_INDEX_OPTION)
+                });
+        (light_mode_would_help && !self.clangd_memory.high_memory.warned.contains(&server_id))
+            .then_some(MemoryThreshold::PartOfMachine)
     }
 
-    /// The running clangd servers whose worktree sets a limit, with the limit
-    /// in bytes.
-    fn clangd_memory_targets(&self, cx: &App) -> Vec<MemoryTarget> {
+    /// The clangd servers to watch, running or starting.
+    fn watched_clangd_servers(
+        &self,
+        cx: &App,
+    ) -> Vec<(LanguageServerId, WorktreeId, MemoryThreshold)> {
         self.language_server_ids
             .iter()
-            .filter(|(seed, _)| seed.name == CLANGD_SERVER_NAME)
+            .filter(|(seed, state)| {
+                seed.name == CLANGD_SERVER_NAME && self.language_servers.contains_key(&state.id)
+            })
             .filter_map(|(seed, state)| {
-                let server = self.running_language_server_for_id(state.id)?;
-                let limit_mb = clangd_settings(seed.worktree_id, cx).memory_limit_mb?;
+                let threshold = self.clangd_memory_threshold(state.id, seed.worktree_id, cx)?;
+                Some((state.id, seed.worktree_id, threshold))
+            })
+            .collect()
+    }
+
+    /// The running ones of the clangd servers to watch.
+    fn clangd_memory_targets(&self, cx: &App) -> Vec<MemoryTarget> {
+        self.watched_clangd_servers(cx)
+            .into_iter()
+            .filter_map(|(server_id, worktree_id, threshold)| {
+                let server = self.running_language_server_for_id(server_id)?;
                 Some(MemoryTarget {
-                    server_id: state.id,
-                    worktree_id: seed.worktree_id,
+                    server_id,
+                    worktree_id,
                     process_id: server.process_id(),
-                    limit_bytes: limit_mb.saturating_mul(1024 * 1024),
+                    threshold,
                 })
             })
             .collect()
     }
 
+    /// Measures the resident memory of each of the servers given with its
+    /// process, and leaves out those whose process has gone.
     fn resident_memory_measurer(
         &self,
-    ) -> impl Fn(&MemoryTarget) -> Option<u64> + Send + 'static + use<> {
+    ) -> impl Fn(Vec<MemoryTarget>) -> Vec<(MemoryTarget, u64)> + Send + 'static + use<> {
         #[cfg(any(test, feature = "test-support"))]
         let for_tests = self.clangd_memory.resident_memory_for_tests.clone();
-        move |target: &MemoryTarget| {
+        move |targets: Vec<MemoryTarget>| {
             #[cfg(any(test, feature = "test-support"))]
             if let Some(for_tests) = &for_tests {
-                return for_tests(target.server_id);
+                return targets
+                    .into_iter()
+                    .filter_map(|target| Some((target, for_tests(target.server_id)?)))
+                    .collect();
             }
-            resident_bytes(target.process_id?)
+            if targets.iter().all(|target| target.process_id.is_none()) {
+                return Vec::new();
+            }
+            let table = process_table();
+            targets
+                .into_iter()
+                .filter_map(|target| {
+                    Some((target, tree_resident_bytes(target.process_id?, &table)?))
+                })
+                .collect()
         }
     }
+
+    fn machine_memory_measurer(&self) -> impl Fn() -> u64 + Send + 'static + use<> {
+        #[cfg(any(test, feature = "test-support"))]
+        let for_tests = self.clangd_memory.machine_memory_for_tests;
+        move || {
+            #[cfg(any(test, feature = "test-support"))]
+            if let Some(for_tests) = for_tests {
+                return for_tests;
+            }
+            machine_memory()
+        }
+    }
+}
+
+/// The physical memory of this machine, or less when a container may use only
+/// a part of it.
+fn machine_memory() -> u64 {
+    let mut system = sysinfo::System::new();
+    system.refresh_memory_specifics(sysinfo::MemoryRefreshKind::nothing().with_ram());
+    let physical = system.total_memory();
+    system
+        .cgroup_limits()
+        .map(|limits| limits.total_memory)
+        .filter(|limit| *limit > 0)
+        .map_or(physical, |limit| limit.min(physical))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MemoryThreshold {
+    /// `clangd.memory_limit_mb`, in bytes: over it, clangd is restarted.
+    Limit(u64),
+    /// No limit is set: over [`HIGH_MEMORY_DIVISOR`]'s part, the user is told.
+    PartOfMachine,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -394,37 +582,56 @@ struct MemoryTarget {
     server_id: LanguageServerId,
     worktree_id: WorktreeId,
     process_id: Option<u32>,
-    limit_bytes: u64,
+    threshold: MemoryThreshold,
 }
 
 async fn monitor_clangd_memory(lsp_store: WeakEntity<LspStore>, cx: &mut AsyncApp) {
     loop {
         cx.background_executor().timer(MEMORY_CHECK_INTERVAL).await;
-        let Ok(Some((targets, measure))) = lsp_store.update(cx, |lsp_store, cx| {
-            let local = lsp_store.as_local_mut()?;
-            if !local.clangd_memory_limit_set(cx) {
-                local.clangd_memory.monitoring = false;
-                return None;
-            }
-            Some((
-                local.clangd_memory_targets(cx),
-                local.resident_memory_measurer(),
-            ))
-        }) else {
+        let Ok(Some((targets, measure, measure_machine))) =
+            lsp_store.update(cx, |lsp_store, cx| {
+                let local = lsp_store.as_local_mut()?;
+                if local.watched_clangd_servers(cx).is_empty() {
+                    local.clangd_memory.monitoring = false;
+                    return None;
+                }
+                Some((
+                    local.clangd_memory_targets(cx),
+                    local.resident_memory_measurer(),
+                    local.machine_memory_measurer(),
+                ))
+            })
+        else {
             return;
         };
-        let measured = cx
+        if targets.is_empty() {
+            continue;
+        }
+        let (measured, machine_bytes) = cx
             .background_spawn(async move {
-                targets
-                    .into_iter()
-                    .filter_map(|target| Some((target, measure(&target)?)))
-                    .collect::<Vec<_>>()
+                let machine_bytes = targets
+                    .iter()
+                    .any(|target| target.threshold == MemoryThreshold::PartOfMachine)
+                    .then(measure_machine);
+                (measure(targets), machine_bytes)
             })
             .await;
         let still_there = lsp_store.update(cx, |lsp_store, cx| {
             for (target, resident_bytes) in measured {
-                if resident_bytes > target.limit_bytes {
-                    lsp_store.clangd_over_limit(target, resident_bytes, cx);
+                match target.threshold {
+                    MemoryThreshold::Limit(limit_bytes) => {
+                        if resident_bytes > limit_bytes {
+                            lsp_store.clangd_over_limit(target, resident_bytes, limit_bytes, cx);
+                        }
+                    }
+                    MemoryThreshold::PartOfMachine => {
+                        if let Some(machine_bytes) = machine_bytes
+                            && machine_bytes > 0
+                            && resident_bytes > machine_bytes / HIGH_MEMORY_DIVISOR
+                        {
+                            lsp_store.clangd_memory_high(target, resident_bytes, machine_bytes, cx);
+                        }
+                    }
                 }
             }
         });
@@ -574,10 +781,6 @@ fn process_tree(root: u32, table: &[ProcessRecord]) -> Vec<ProcessRecord> {
 /// The resident memory of a process and of all its descendants, or `None`
 /// when it has gone. A wrapper script that does not `exec` clangd leaves
 /// clangd as its child, holding all of the memory.
-fn resident_bytes(process_id: u32) -> Option<u64> {
-    tree_resident_bytes(process_id, &process_table())
-}
-
 fn tree_resident_bytes(root: u32, table: &[ProcessRecord]) -> Option<u64> {
     let tree = process_tree(root, table);
     if tree.is_empty() {
@@ -656,6 +859,7 @@ impl LspStore {
     pub(super) fn init_clangd_memory(client: &AnyProtoClient) {
         client.add_entity_request_handler(Self::handle_get_clangd_memory_usage);
         client.add_entity_message_handler(Self::handle_clangd_memory_limit_exceeded);
+        client.add_entity_message_handler(Self::handle_clangd_memory_high);
     }
 
     /// What is known of a clangd's memory, asked of the machine it runs on.
@@ -709,7 +913,7 @@ impl LspStore {
             server_id,
             worktree_id: WorktreeId::from_usize(0),
             process_id: server.process_id(),
-            limit_bytes: 0,
+            threshold: MemoryThreshold::PartOfMachine,
         };
         let measure = local.resident_memory_measurer();
         let memory_usage = (!local
@@ -718,7 +922,11 @@ impl LspStore {
             .contains(&server_id))
         .then(|| server.request::<MemoryUsage>((), MEMORY_REPORT_TIMEOUT));
         cx.spawn(async move |lsp_store, cx| {
-            let resident_bytes = cx.background_spawn(async move { measure(&target) }).await;
+            let resident_bytes = cx
+                .background_spawn(async move { measure(vec![target]) })
+                .await
+                .first()
+                .map(|(_, resident_bytes)| *resident_bytes);
             let breakdown = match memory_usage {
                 Some(request) => match request.await.into_response() {
                     Ok(tree) => ClangdMemoryBreakdown::from_memory_tree(&tree),
@@ -749,6 +957,7 @@ impl LspStore {
         &mut self,
         target: MemoryTarget,
         resident_bytes: u64,
+        limit_bytes: u64,
         cx: &mut Context<Self>,
     ) {
         let now = cx.background_executor().now();
@@ -771,9 +980,8 @@ impl LspStore {
         };
         if restarted {
             log::info!(
-                "restarting clangd ({}): {resident_bytes} bytes resident, over its limit of {}",
-                target.server_id,
-                target.limit_bytes
+                "restarting clangd ({}): {resident_bytes} bytes resident, over its limit of {limit_bytes}",
+                target.server_id
             );
             self.restart_clangd(target.server_id, cx);
         }
@@ -785,7 +993,7 @@ impl LspStore {
                     project_id: *project_id,
                     language_server_id: target.server_id.to_proto(),
                     resident_bytes,
-                    limit_bytes: target.limit_bytes,
+                    limit_bytes,
                     restarted,
                 })
                 .log_err();
@@ -795,8 +1003,60 @@ impl LspStore {
                 lsp_store: cx.entity_id(),
                 server_id: target.server_id,
                 resident_bytes,
-                limit_bytes: target.limit_bytes,
+                limit_bytes,
                 restarted,
+            },
+            cx,
+        );
+    }
+
+    /// Tells the user of a clangd without a limit that holds a large part of
+    /// the machine's memory, and leaves it running.
+    fn clangd_memory_high(
+        &mut self,
+        target: MemoryTarget,
+        resident_bytes: u64,
+        machine_bytes: u64,
+        cx: &mut Context<Self>,
+    ) {
+        let now = cx.background_executor().now();
+        let Some(local) = self.as_local_mut() else {
+            return;
+        };
+        // Measured off the main thread: the settings may have changed since,
+        // or clangd stopped.
+        if !local.language_servers.contains_key(&target.server_id)
+            || local.clangd_memory_threshold(target.server_id, target.worktree_id, cx)
+                != Some(MemoryThreshold::PartOfMachine)
+            || !local
+                .clangd_memory
+                .high_memory
+                .warn(target.server_id, target.worktree_id, now)
+        {
+            return;
+        }
+        log::info!(
+            "clangd ({}) holds {resident_bytes} of the machine's {machine_bytes} bytes of memory",
+            target.server_id
+        );
+        if let Some((client, project_id)) = &self.downstream_client
+            && *project_id == REMOTE_SERVER_PROJECT_ID
+        {
+            client
+                .send(proto::ClangdMemoryHigh {
+                    project_id: *project_id,
+                    language_server_id: target.server_id.to_proto(),
+                    resident_bytes,
+                    machine_bytes,
+                })
+                .log_err();
+        }
+        ClangdMemoryEvents::emit(
+            ClangdMemoryEvent::HighMemory {
+                lsp_store: cx.entity_id(),
+                server_id: target.server_id,
+                resident_bytes,
+                machine_bytes,
             },
             cx,
         );
@@ -876,6 +1136,11 @@ impl LspStore {
             .clangd_memory
             .launched
             .retain(|server_id, _| running.contains_key(server_id));
+        local
+            .clangd_memory
+            .high_memory
+            .warned
+            .retain(|server_id| running.contains_key(server_id));
         let outdated = local
             .clangd_memory
             .launched
@@ -885,7 +1150,7 @@ impl LspStore {
             })
             .map(|(server_id, _)| *server_id)
             .collect::<Vec<_>>();
-        if local.clangd_memory_limit_set(cx) {
+        if !local.watched_clangd_servers(cx).is_empty() {
             local.start_clangd_memory_monitor(cx);
         }
         for server_id in outdated {
@@ -899,6 +1164,19 @@ impl LspStore {
         if let Some(local) = self.as_local_mut() {
             local.clangd_memory.resident_memory_for_tests = Some(measure);
         }
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_machine_memory_for_tests(&mut self, machine_bytes: u64) {
+        if let Some(local) = self.as_local_mut() {
+            local.clangd_memory.machine_memory_for_tests = Some(machine_bytes);
+        }
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn clangd_memory_is_watched_for_tests(&self) -> bool {
+        self.as_local()
+            .is_some_and(|local| local.clangd_memory.monitoring)
     }
 
     async fn handle_get_clangd_memory_usage(
@@ -937,6 +1215,26 @@ impl LspStore {
         });
         Ok(())
     }
+
+    async fn handle_clangd_memory_high(
+        this: Entity<Self>,
+        envelope: TypedEnvelope<proto::ClangdMemoryHigh>,
+        mut cx: AsyncApp,
+    ) -> Result<()> {
+        let message = envelope.payload;
+        this.update(&mut cx, |_, cx| {
+            ClangdMemoryEvents::emit(
+                ClangdMemoryEvent::HighMemory {
+                    lsp_store: cx.entity_id(),
+                    server_id: LanguageServerId::from_proto(message.language_server_id),
+                    resident_bytes: message.resident_bytes,
+                    machine_bytes: message.machine_bytes,
+                },
+                cx,
+            );
+        });
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -947,10 +1245,123 @@ mod tests {
         values.iter().map(OsString::from).collect()
     }
 
+    fn resident_bytes(process_id: u32) -> Option<u64> {
+        tree_resident_bytes(process_id, &process_table())
+    }
+
     #[test]
-    fn default_settings_add_no_arguments() {
+    fn the_default_worker_count_is_half_of_the_processors_but_at_least_four() {
+        for (processors, workers) in [
+            (1, 1),
+            (2, 2),
+            (3, 3),
+            (4, 4),
+            (6, 4),
+            (8, 4),
+            (10, 5),
+            (16, 8),
+            (1024, CLANGD_MAX_WORKERS),
+        ] {
+            assert_eq!(workers_for(processors), workers, "of {processors}");
+        }
+    }
+
+    #[test]
+    fn default_settings_only_add_the_default_worker_count() {
         let options = ClangdLaunchOptions::from(&ClangdSettings::default());
-        assert_eq!(arguments_to_add(options, &[]), Vec::<OsString>::new());
+        assert_eq!(
+            arguments_to_add(options, Some(6), &[]),
+            arguments(&["-j=6"])
+        );
+        assert_eq!(
+            arguments_to_add(options, Some(6), &arguments(&["-j=2"])),
+            Vec::<OsString>::new()
+        );
+    }
+
+    #[test]
+    fn a_script_gets_only_the_worker_count_the_user_set() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let file = |name: &str, contents: &[u8]| {
+            let path = directory.path().join(name);
+            std::fs::write(&path, contents).expect("writing a file");
+            path
+        };
+        let script = file("clangd", b"#!/bin/sh\nexec clangd-14 -j=4 \"$@\"\n");
+        assert!(is_script(&script));
+        assert!(is_script(&file("clangd.CMD", b"@clangd -j=4 %*\r\n")));
+        assert!(!is_script(&file("clangd.exe", b"MZ\x90\0")));
+        assert!(!is_script(&file("empty", b"")));
+        assert!(!is_script(&directory.path().join("missing")));
+
+        let started_with = |options, is_script| {
+            let mut binary = LanguageServerBinary {
+                path: script.clone(),
+                arguments: Vec::new(),
+                env: Some(HashMap::from_iter([(
+                    FLAGS_VARIABLE.to_string(),
+                    String::new(),
+                )])),
+            };
+            apply_launch_options(&mut binary, options, is_script);
+            binary.arguments
+        };
+        let unset = ClangdLaunchOptions::default();
+        assert_eq!(started_with(unset, true), Vec::<OsString>::new());
+        assert_eq!(
+            started_with(unset, false),
+            arguments(&[&format!("-j={}", default_workers())])
+        );
+        let set = ClangdLaunchOptions {
+            max_workers: Some(3),
+            ..unset
+        };
+        assert_eq!(started_with(set, true), arguments(&["-j=3"]));
+    }
+
+    #[test]
+    fn options_in_clangds_environment_variable_are_the_users_too() {
+        let binary = |flags: &str| LanguageServerBinary {
+            path: "clangd".into(),
+            arguments: Vec::new(),
+            env: Some(HashMap::from_iter([(
+                FLAGS_VARIABLE.to_string(),
+                flags.to_string(),
+            )])),
+        };
+        let mut with_workers = binary("--log=error -j=2");
+        apply_launch_options(&mut with_workers, ClangdLaunchOptions::default(), false);
+        assert_eq!(with_workers.arguments, Vec::<OsString>::new());
+
+        let mut without_workers = binary("--log=error");
+        apply_launch_options(&mut without_workers, ClangdLaunchOptions::default(), false);
+        assert_eq!(
+            without_workers.arguments,
+            arguments(&[&format!("-j={}", default_workers())])
+        );
+    }
+
+    #[test]
+    fn a_high_memory_warning_comes_once_per_server_and_not_in_a_row() {
+        let mut warnings = HighMemoryWarnings::default();
+        let worktree = WorktreeId::from_usize(1);
+        let start = Instant::now();
+        let later = start + MIN_RESTART_INTERVAL;
+        assert!(warnings.warn(LanguageServerId(1), worktree, start));
+        assert!(!warnings.warn(LanguageServerId(1), worktree, later));
+        let soon = start + MEMORY_CHECK_INTERVAL;
+        assert!(!warnings.warn(LanguageServerId(2), worktree, soon));
+        assert!(warnings.warn(LanguageServerId(3), WorktreeId::from_usize(2), soon));
+        assert!(warnings.warn(LanguageServerId(2), worktree, later));
+    }
+
+    #[test]
+    fn machine_memory_is_in_bytes() {
+        let machine_bytes = machine_memory();
+        assert!(machine_bytes > 256 * 1024 * 1024, "{machine_bytes}");
+        // Low enough that kilobytes taken for bytes on a machine of 16 GB or
+        // more go over it.
+        assert!(machine_bytes < 1 << 44, "{machine_bytes}");
     }
 
     #[test]
@@ -960,14 +1371,14 @@ mod tests {
             max_workers: Some(2),
         };
         assert_eq!(
-            arguments_to_add(options, &arguments(&["--log=error"])),
+            arguments_to_add(options, Some(6), &arguments(&["--log=error"])),
             arguments(&["--background-index=false", "-j=2"])
         );
         let full = ClangdLaunchOptions {
             index_mode: ClangdIndexMode::Full,
             max_workers: None,
         };
-        assert_eq!(arguments_to_add(full, &[]), Vec::<OsString>::new());
+        assert_eq!(arguments_to_add(full, Some(6), &[]), arguments(&["-j=6"]));
     }
 
     #[test]
@@ -983,7 +1394,7 @@ mod tests {
             &["--background-index", "-j8"],
         ] {
             assert_eq!(
-                arguments_to_add(options, &arguments(user_arguments)),
+                arguments_to_add(options, Some(6), &arguments(user_arguments)),
                 Vec::<OsString>::new(),
                 "{user_arguments:?}"
             );
@@ -992,6 +1403,7 @@ mod tests {
         assert_eq!(
             arguments_to_add(
                 options,
+                Some(6),
                 &arguments(&[
                     "--background-index-priority=low",
                     "-jobs",

@@ -3329,8 +3329,8 @@
     // and saves the most memory; references, call hierarchy and renames then
     // only cover the files that are open.
     "index_mode": "full",
-    // How many threads clangd builds and indexes files with (`-j`).
-    // 0 leaves clangd's own default.
+    // How many threads clangd uses to build and index files (`-j`).
+    // 0 uses half of the CPU's threads, but at least 4.
     "max_workers": 0,
     // Restart clangd when its resident memory, checked every 30 seconds, goes
     // over this many megabytes; at most once every 10 minutes, and after that

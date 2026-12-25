@@ -3061,8 +3061,8 @@ msgid "How many lines to expand the multibuffer excerpts by default."
 msgstr "多重緩衝區摘錄預設展開的行數。"
 
 msgctxt "settings"
-msgid "How many threads clangd builds and indexes files with (`-j`). Fewer threads use less memory at once but index more slowly. 0 leaves clangd's own default. Ignored when `lsp.clangd.binary.arguments` already has `-j`. Changing it restarts clangd. This setting only takes effect in your user settings."
-msgstr "clangd 建置與索引檔案時使用的執行緒數（`-j`）。執行緒越少，同時使用的記憶體越少，但索引速度越慢。0 表示使用 clangd 本身的預設值。若 `lsp.clangd.binary.arguments` 已包含 `-j`，則會忽略此設定。變更後會重新啟動 clangd。此設定僅在使用者設定中有效。"
+msgid "How many threads clangd uses to build and index files (`-j`). Fewer threads use less memory at once but index more slowly. 0 uses half of the CPU's threads, but at least 4. Ignored when `lsp.clangd.binary.arguments` already has `-j`. Changing it restarts clangd. This setting only takes effect in your user settings."
+msgstr "clangd 建置與索引檔案時使用的執行緒數（`-j`）。執行緒越少，同時使用的記憶體越少，但索引速度越慢。0 表示使用 CPU 執行緒數的一半，但至少為 4。若 `lsp.clangd.binary.arguments` 已包含 `-j`，則會忽略此設定。變更後會重新啟動 clangd。此設定僅在使用者設定中有效。"
 
 msgctxt "settings"
 msgid "How much `git status` reports about untracked files. All reports every file inside untracked folders, which makes the project panel's colors exact but is the slowest on huge repositories. Normal reports only the folders, and No leaves untracked files out entirely. Over remote SSH the same value is used on the server."

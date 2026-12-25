@@ -98,7 +98,8 @@ message Envelope {
     SetGitAccountIdentity set_git_account_identity = 10076;
     SetWorktreeWatchPriority set_worktree_watch_priority = 10077;
     GitWritePatch git_write_patch = 10078;
-    GitWritePatchResponse git_write_patch_response = 10079; // forgekairos current max
+    GitWritePatchResponse git_write_patch_response = 10079;
+    ClangdMemoryHigh clangd_memory_high = 10080; // forgekairos current max
 
     Hello hello = 4;
     Ack ack = 5;
