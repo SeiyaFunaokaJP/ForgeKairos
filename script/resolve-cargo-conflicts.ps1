@@ -184,8 +184,10 @@ function Get-ExcludedCrates {
     $text = Read-Text $rootManifest
     $match = [regex]::Match($text, '(?ms)^exclude\s*=\s*\[(.*?)\]')
     if ($match.Success) {
-        foreach ($item in [regex]::Matches($match.Groups[1].Value, '"([^"]+)"')) {
-            [void]$names.Add((Split-Path -Leaf $item.Groups[1].Value))
+        # Only `crates/*` entries are removed crates: `third_party/gpui` is excluded because
+        # it is a workspace of its own, and `gpui` lines must keep merging normally.
+        foreach ($item in [regex]::Matches($match.Groups[1].Value, '"crates/([^"/]+)"')) {
+            [void]$names.Add($item.Groups[1].Value)
         }
     } else {
         Write-Warning 'The root Cargo.toml has no exclude (the rule for removed crates only covers the LiveKit dependencies).'

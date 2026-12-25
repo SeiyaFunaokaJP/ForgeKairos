@@ -1174,7 +1174,7 @@ async fn test_a_thread_that_starts_as_it_opens_starts_in_the_sandbox(cx: &mut Te
         external_server.clone(),
         None,
         None,
-        Some(AgentInitialContent::FromExternalSource(prompt)),
+        Some(prompt.into()),
         project,
         cx,
     )

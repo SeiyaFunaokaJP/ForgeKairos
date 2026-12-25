@@ -30,8 +30,8 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
-use merman::diagrams::er::ErDiagramRenderModel;
+use merman::model::families::er::ErDiagramModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 
@@ -391,7 +391,7 @@ pub fn parse_er(source: &str) -> Result<ErDocument> {
 }
 
 fn document_from_model(
-    model: &ErDiagramRenderModel,
+    model: &ErDiagramModel,
     has_direction: bool,
     preserved: Vec<PreservedLine>,
 ) -> Result<ErDocument> {
@@ -747,7 +747,7 @@ pub fn is_valid_cardinality_pair(_left: ErCardinality, right: ErCardinality) -> 
 /// renderer turns the placeholder into the character it names. Reading a model
 /// therefore means undoing both steps.
 fn decode_text(text: &str) -> String {
-    merman::entities::decode_mermaid_entities_to_unicode(text).into_owned()
+    merman::model::text::decode_mermaid_entities_to_unicode(text).into_owned()
 }
 
 /// Writes `text` inside a pair of quotes so that Mermaid reads it back
@@ -1526,14 +1526,6 @@ mod tests {
         first_text
     }
 
-    /// `merman` writes an ER label's font stack into a `style` attribute after
-    /// escaping its quotes, and then trims a trailing `;` off the declaration —
-    /// which is the `;` of the last `&quot;` when the stack ends with a quoted
-    /// font name, leaving an SVG no XML parser accepts. `unescape_attribute_value`
-    /// puts that `;` back, so these render with the long fallback stack of
-    /// `MermaidTheme::default` — the one the preview really uses — instead of
-    /// working around it with a plain family, and go red again if that repair
-    /// is ever lost.
     fn assert_renders(source: &str) {
         let svg = render_to_svg(source, &MermaidTheme::default(), crate::test_svg_renderer())
             .unwrap_or_else(|error| panic!("emitted source should render: {error}\n{source}"));

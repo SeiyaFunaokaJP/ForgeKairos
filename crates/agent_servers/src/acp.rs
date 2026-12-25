@@ -31,6 +31,7 @@ use agent_settings::{AgentSettings, McpSelection, SandboxPermissions};
 use anyhow::anyhow;
 use async_channel;
 use collections::{HashMap, HashSet};
+use feature_flags::{AcpBetaFeatureFlag, FeatureFlagAppExt as _};
 #[cfg(any(test, feature = "test-support", target_os = "windows"))]
 use futures::StreamExt as _;
 use futures::channel::mpsc;
@@ -4582,6 +4583,10 @@ impl AgentConnection for AcpConnection {
         self.id.clone()
     }
 
+    fn protocol_version(&self) -> Option<ProtocolVersion> {
+        Some(ProtocolVersion::V1)
+    }
+
     fn telemetry_id(&self) -> SharedString {
         self.telemetry_id.clone()
     }
@@ -5037,6 +5042,30 @@ impl AgentConnection for AcpConnection {
         }) as _)
     }
 
+    fn set_title(
+        &self,
+        session_id: &acp_v2::SessionId,
+        title: SharedString,
+        cx: &mut App,
+    ) -> Option<Task<Result<SharedString>>> {
+        if !cx.has_flag::<AcpBetaFeatureFlag>() {
+            return None;
+        }
+        self.agent_capabilities
+            .session_capabilities
+            .title
+            .as_ref()?;
+        let request = acp::SetSessionTitleRequest::new(
+            acp::SessionId::new(session_id.0.clone()),
+            title.to_string(),
+        );
+        let response = self.connection.send_request(request).block_task();
+        Some(
+            cx.foreground_executor()
+                .spawn(async move { Ok(response.await.map_err(map_acp_error)?.title.into()) }),
+        )
+    }
+
     fn session_list(&self, _cx: &mut App) -> Option<Rc<dyn AgentSessionList>> {
         self.session_list.clone().map(|s| s as _)
     }
@@ -5075,7 +5104,7 @@ pub mod test_support {
 
     use acp_thread::{
         AgentSessionClientUserMessageIds, AgentSessionConfigOptions, AgentSessionModes,
-        AgentSessionRetry, AgentSessionSetTitle, AgentSessionTruncate, AgentTelemetry,
+        AgentSessionRetry, AgentSessionTruncate, AgentTelemetry,
     };
 
     use super::*;
@@ -5268,6 +5297,10 @@ pub mod test_support {
 
     pub struct FakeAcpConnectionHarness {
         pub connection: Rc<AcpConnection>,
+        pub title_requests: async_channel::Receiver<(
+            acp::SetSessionTitleRequest,
+            V1Responder<acp::SetSessionTitleResponse>,
+        )>,
         pub load_session_count: Arc<AtomicUsize>,
         pub close_session_count: Arc<AtomicUsize>,
         pub authenticate_count: Arc<AtomicUsize>,
@@ -5424,9 +5457,10 @@ pub mod test_support {
         fn set_title(
             &self,
             session_id: &acp_v2::SessionId,
-            cx: &App,
-        ) -> Option<Rc<dyn AgentSessionSetTitle>> {
-            self.inner.set_title(session_id, cx)
+            title: SharedString,
+            cx: &mut App,
+        ) -> Option<Task<Result<SharedString>>> {
+            self.inner.set_title(session_id, title, cx)
         }
 
         fn telemetry(&self) -> Option<Rc<dyn AgentTelemetry>> {
@@ -5478,6 +5512,7 @@ pub mod test_support {
         let authenticate_count = Arc::new(AtomicUsize::new(0));
         let logout_count = Arc::new(AtomicUsize::new(0));
         let new_session_requests = Arc::new(Mutex::new(Vec::new()));
+        let (title_sender, title_requests) = async_channel::unbounded();
         let sessions: Rc<RefCell<HashMap<acp_v2::SessionId, AcpSession>>> =
             Rc::new(RefCell::new(HashMap::default()));
         let client_session_list: Rc<RefCell<Option<Rc<AcpSessionList>>>> =
@@ -5486,6 +5521,15 @@ pub mod test_support {
         let agent_future = Agent
             .v1()
             .name("fake-agent")
+            .on_receive_request(
+                async move |request: acp::SetSessionTitleRequest, responder, _| {
+                    title_sender
+                        .try_send((request, responder))
+                        .expect("title receiver");
+                    Ok(())
+                },
+                agent_client_protocol::on_receive_request!(),
+            )
             .on_receive_request(
                 async move |req: acp::InitializeRequest, responder, _cx| {
                     responder.respond(
@@ -5705,6 +5749,7 @@ pub mod test_support {
         connection.auth_methods = auth_methods;
         Ok(FakeAcpConnectionHarness {
             connection: Rc::new(connection),
+            title_requests,
             load_session_count,
             close_session_count,
             authenticate_count,
@@ -6568,7 +6613,7 @@ mod tests {
                 Project::remote(
                     remote_client,
                     client,
-                    node_runtime::NodeRuntime::unavailable(),
+                    cx.new(|_| managed_resources::ManagedResourceStore::default()),
                     user_store,
                     Arc::new(language::LanguageRegistry::test(
                         cx.background_executor().clone(),
@@ -11299,6 +11344,82 @@ mod tests {
                 "{capability} should be advertised"
             );
         }
+    }
+
+    /// The setting decides in debug builds too, where the flag is on for everyone.
+    fn set_acp_beta(enabled: bool, cx: &mut App) {
+        use gpui::UpdateGlobal as _;
+
+        cx.update_flags(
+            false,
+            if enabled {
+                vec!["acp-beta".into()]
+            } else {
+                vec![]
+            },
+        );
+        settings::SettingsStore::update_global(cx, |store, cx| {
+            store.update_user_settings(cx, |settings| {
+                settings
+                    .feature_flags
+                    .get_or_insert_default()
+                    .insert("acp-beta".into(), if enabled { "on" } else { "off" }.into());
+            });
+        });
+        assert_eq!(cx.has_flag::<AcpBetaFeatureFlag>(), enabled);
+    }
+
+    #[gpui::test]
+    async fn v1_session_set_title_for_unloaded_session(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            let settings = settings::SettingsStore::test(cx);
+            cx.set_global(settings);
+        });
+        let fs = fs::FakeFs::new(cx.executor());
+        let project = project::Project::test(fs, [], cx).await;
+        let mut harness = test_support::connect_fake_acp_connection(project, cx).await;
+        let session_id = acp_v2::SessionId::new("saved/会話:007");
+        cx.update(|cx| set_acp_beta(true, cx));
+        assert!(
+            cx.update(|cx| harness
+                .connection
+                .set_title(&session_id, "local".into(), cx))
+                .is_none()
+        );
+        Rc::get_mut(&mut harness.connection)
+            .expect("only owner")
+            .agent_capabilities
+            .session_capabilities
+            .title = Some(acp::SessionTitleCapabilities::new());
+        cx.update(|cx| set_acp_beta(false, cx));
+        assert!(
+            cx.update(|cx| harness
+                .connection
+                .set_title(&session_id, "local".into(), cx))
+                .is_none()
+        );
+        assert!(harness.title_requests.is_empty());
+        cx.update(|cx| set_acp_beta(true, cx));
+        let task = cx
+            .update(|cx| {
+                harness
+                    .connection
+                    .set_title(&session_id, "  New title  ".into(), cx)
+            })
+            .expect("advertised title");
+        let (request, responder) = harness.title_requests.recv().await.expect("title request");
+        assert_eq!(
+            request,
+            acp::SetSessionTitleRequest::new(
+                acp::SessionId::new(session_id.0.clone()),
+                "  New title  "
+            )
+        );
+        responder
+            .respond(acp::SetSessionTitleResponse::new("New title"))
+            .expect("respond");
+        assert_eq!(task.await.expect("stored title"), "New title");
+        assert_eq!(harness.load_session_count.load(Ordering::SeqCst), 0);
     }
 
     #[gpui::test]

@@ -791,7 +791,6 @@ mod language_server_failure_tests {
         BuildTaskTemplate, CodeLabel as ExtensionCodeLabel, Command as ExtensionCommand,
         Completion, ContextServerConfiguration, DebugAdapterBinary, DebugRequest, DebugScenario,
         DebugTaskDefinition, ExtensionManifest, KeyValueStoreDelegate, ProjectDelegate,
-        SlashCommand, SlashCommandArgumentCompletion, SlashCommandOutput,
         StartDebuggingRequestArgumentsRequest, Symbol,
     };
     use gpui::TestAppContext;
@@ -895,23 +894,6 @@ mod language_server_failure_tests {
             _: LanguageServerName,
             _: Vec<Symbol>,
         ) -> Result<Vec<Option<ExtensionCodeLabel>>> {
-            unimplemented!("only the failing path is exercised")
-        }
-
-        async fn complete_slash_command_argument(
-            &self,
-            _: SlashCommand,
-            _: Vec<String>,
-        ) -> Result<Vec<SlashCommandArgumentCompletion>> {
-            unimplemented!("only the failing path is exercised")
-        }
-
-        async fn run_slash_command(
-            &self,
-            _: SlashCommand,
-            _: Vec<String>,
-            _: Option<Arc<dyn WorktreeDelegate>>,
-        ) -> Result<SlashCommandOutput> {
             unimplemented!("only the failing path is exercised")
         }
 

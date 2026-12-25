@@ -41,8 +41,8 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
-use merman::diagrams::sequence::{SequenceDiagramRenderModel, SequenceMessagePayload};
+use merman::model::families::sequence::{SequenceDiagramModel, SequenceMessagePayload};
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 
@@ -1076,7 +1076,7 @@ pub fn parse_sequence(source: &str) -> Result<SequenceDocument> {
 }
 
 fn document_from_model(
-    model: SequenceDiagramRenderModel,
+    model: SequenceDiagramModel,
     preserved: Vec<PreservedLine>,
     settings: &HashMap<String, Option<String>>,
 ) -> Result<SequenceDocument> {
@@ -1150,7 +1150,7 @@ fn document_from_model(
 /// `create` and `destroy` are the two statements `merman` reports beside the
 /// message list rather than inside it, as "how many messages came before me".
 /// Turning that back into rows means merging the two streams.
-fn lifecycle_items(model: &SequenceDiagramRenderModel) -> Vec<(usize, SequenceItem)> {
+fn lifecycle_items(model: &SequenceDiagramModel) -> Vec<(usize, SequenceItem)> {
     let mut lifecycle = model
         .created_actors
         .iter()
@@ -1183,7 +1183,7 @@ fn push_lifecycle(
     }
 }
 
-fn items_from_model(model: &SequenceDiagramRenderModel) -> Result<Vec<SequenceItem>> {
+fn items_from_model(model: &SequenceDiagramModel) -> Result<Vec<SequenceItem>> {
     let messages = &model.messages;
     let lifecycle = lifecycle_items(model);
     let mut cursor = 0usize;
@@ -1846,7 +1846,7 @@ fn encode_entity_shorthands(id: &str) -> String {
 /// and the renderer turns the placeholder into the character it names. Reading
 /// a model therefore means undoing both steps.
 fn decode_text(text: &str) -> String {
-    merman::entities::decode_mermaid_entities_to_unicode(text).into_owned()
+    merman::model::text::decode_mermaid_entities_to_unicode(text).into_owned()
 }
 
 /// Writes `text` so that Mermaid reads it back unchanged.

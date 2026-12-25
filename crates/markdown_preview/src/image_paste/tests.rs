@@ -750,10 +750,13 @@ async fn remote_project(
     let headless = server_cx.new(|cx| {
         remote_server::HeadlessProject::new(
             remote_server::HeadlessAppState {
-                session: server_session,
+                session: server_session.clone(),
                 fs: server_fs,
                 http_client: Arc::new(http_client::BlockedHttpClient),
-                node_runtime: node_runtime::NodeRuntime::unavailable(),
+                managed_resources: remote_server::HeadlessProject::create_managed_resources(
+                    server_session,
+                    cx,
+                ),
                 languages: server_languages,
                 extension_host_proxy: Arc::new(extension::ExtensionHostProxy::new()),
                 startup_time: std::time::Instant::now(),
@@ -769,7 +772,7 @@ async fn remote_project(
         Project::remote(
             remote_client,
             app_state.client.clone(),
-            node_runtime::NodeRuntime::unavailable(),
+            app_state.managed_resources.clone(),
             app_state.user_store.clone(),
             Arc::new(language::LanguageRegistry::test(
                 cx.background_executor().clone(),

@@ -26,6 +26,20 @@ if ($env:CARGO)
 if ($needAddWorkspace)
 {
     & $Cargo clippy @args --workspace --release --all-targets --all-features -- --deny warnings
+    if ($LASTEXITCODE -ne 0)
+    {
+        exit $LASTEXITCODE
+    }
+
+    # gpui is a workspace of its own, so `--workspace` above does not lint it.
+    Push-Location (Join-Path $PSScriptRoot "..\third_party\gpui")
+    try
+    {
+        & $Cargo clippy @args --workspace --release --all-targets --all-features --locked -- --deny warnings
+    } finally
+    {
+        Pop-Location
+    }
 } else
 {
     & $Cargo clippy @args --release --all-targets --all-features -- --deny warnings

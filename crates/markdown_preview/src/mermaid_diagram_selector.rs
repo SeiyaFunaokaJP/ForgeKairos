@@ -187,18 +187,11 @@ impl PickerDelegate for MermaidDiagramSelectorDelegate {
 mod tests {
     use super::*;
 
-    /// A template the preview does not draw would be inserted as a code block
-    /// that never turns into a picture, and one `merman` cannot parse would be
-    /// drawn as an error. Every entry of the insert menus has to pass both.
+    /// A template `merman` cannot parse would be drawn as an error.
     #[test]
     fn every_template_is_drawn_by_the_preview() {
         for diagram in MermaidDiagramKind::ALL {
             let template = diagram.template();
-            assert!(
-                markdown::is_supported_diagram_type(template),
-                "the preview does not draw the {} template",
-                diagram.label()
-            );
             let svg = mermaid_render::render_to_svg(
                 template,
                 &crate::markdown_export::print_mermaid_theme(),

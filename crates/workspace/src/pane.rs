@@ -3222,13 +3222,8 @@ impl Pane {
             .flatten();
 
         let total_items = self.items.len();
-        let has_multibuffer_items = self
-            .items
-            .iter()
-            .any(|item| item.buffer_kind(cx) == ItemBufferKind::Multibuffer);
         let has_items_to_left = ix > 0;
         let has_items_to_right = ix < total_items - 1;
-        let has_clean_items = self.items.iter().any(|item| !item.is_dirty(cx));
         let is_pinned = self.is_tab_pinned(ix);
 
         let pane = cx.entity().downgrade();
@@ -3268,6 +3263,11 @@ impl Pane {
                         close_pinned: false,
                     };
                     if let Some(pane) = pane.upgrade() {
+                        let items = &pane.read(cx).items;
+                        let has_multibuffer_items = items
+                            .iter()
+                            .any(|item| item.buffer_kind(cx) == ItemBufferKind::Multibuffer);
+                        let has_clean_items = items.iter().any(|item| !item.is_dirty(cx));
                         menu = menu
                             .entry(
                                 i18n::t!("Close"),
@@ -4693,8 +4693,10 @@ impl Render for Pane {
                     // 理由で描き直されるまで畳み込みが古いままになる。次フレームの
                     // コールバックで通知すればプラットフォームが起こされて確実に届く。
                     if changed {
-                        let pane = pane.clone();
-                        window.on_next_frame(move |_, cx| cx.notify(pane.entity_id()));
+                        // Only the id: a queued callback must not keep a closed pane,
+                        // and through its items the project, alive.
+                        let pane_id = pane.entity_id();
+                        window.on_next_frame(move |_, cx| cx.notify(pane_id));
                     }
                 }
             })

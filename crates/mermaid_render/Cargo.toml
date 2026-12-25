@@ -47,8 +47,10 @@ merman = { workspace = true, features = [
     "diagram-venn",
     "diagram-xychart",
     "layout-cytoscape",
+    "layout-dagre",
     "svg",
 ] }
+merman-core = { workspace = true, features = ["presentation"] }
 quick-xml.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
@@ -56,8 +58,8 @@ ztracing.workspace = true
 
 [dev-dependencies]
 assets.workspace = true
-gpui = { workspace = true, features = ["test-support"] }
 i18n_catalog = { workspace = true, features = ["test-support"] }
+merman = { workspace = true, features = ["compat-json"] }
 mermaid_render = { workspace = true, features = ["test-support"] }
 usvg.workspace = true
 

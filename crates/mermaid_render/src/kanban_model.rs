@@ -44,7 +44,7 @@
 //! below the board the way they do in a mindmap.
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 use crate::mermaid_model::{INDENT, first_statement_line, join_lines, keyword_tail, scan_preamble};
@@ -1352,7 +1352,7 @@ pub fn kanban_node_problem(node: &KanbanNode, what: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::{MermaidTheme, render_to_svg};
-    use merman::{Engine, ParseOptions};
+    use merman::{MermaidEngine, ParseOptions};
 
     const TEMPLATE: &str = "kanban\n    %% 字下げの浅い行が列、深い行がカード\n    todo[未着手]\n        spec[仕様を書く]\n        screen[画面を作る]\n    doing[作業中]\n        api[API を作る]\n    done[完了]\n        setup[環境を整える]";
 
@@ -1860,7 +1860,7 @@ mod tests {
 
     /// Everything `merman` hands the renderer, in a form that can be compared.
     fn merman_reading(source: &str) -> String {
-        let parsed = Engine::new()
+        let parsed = MermaidEngine::new()
             .parse_diagram_for_render_model_sync(source, ParseOptions::strict())
             .unwrap_or_else(|error| panic!("merman should read {source}: {error}"))
             .expect("a diagram");

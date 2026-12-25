@@ -1,6 +1,6 @@
 use super::*;
 use crate::{MermaidTheme, render_to_svg};
-use merman::{Engine, ParseOptions};
+use merman::{MermaidEngine, ParseOptions};
 use serde_json::Value;
 
 /// The source `markdown::InsertMermaidDiagram` writes for a block diagram. The
@@ -76,7 +76,7 @@ fn error_of(source: &str) -> String {
 /// columns. Spaces are spelled out one cell at a time, the way `merman` keeps
 /// them.
 fn merman_layout(source: &str) -> (Value, Vec<Value>) {
-    let parsed = Engine::new()
+    let parsed = MermaidEngine::new()
         .parse_diagram_sync(source, ParseOptions::strict())
         .unwrap_or_else(|error| panic!("merman should read {source}: {error}"))
         .unwrap_or_else(|| panic!("merman should find a diagram in {source}"));

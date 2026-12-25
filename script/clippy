@@ -2,12 +2,19 @@
 
 set -euo pipefail
 
+lint_gpui=false
 if [[ ! " $* " == *" -p "* && ! " $* " == *" --package "* ]]; then
     set -- "$@" --workspace
+    lint_gpui=true
 fi
 
 set -x
 "${CARGO:-cargo}" clippy "$@" --release --all-targets --all-features -- --deny warnings
+
+# gpui is a workspace of its own, so `--workspace` above does not lint it.
+if [[ "$lint_gpui" == true ]]; then
+    (cd third_party/gpui && "${CARGO:-cargo}" clippy "$@" --release --all-targets --all-features --locked -- --deny warnings)
+fi
 
 # If local, run other checks if we have the tools installed.
 if [[ -z "${GITHUB_ACTIONS+x}" ]]; then

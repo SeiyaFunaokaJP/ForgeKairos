@@ -81,7 +81,7 @@ struct BuiltinProvider {
 const BUILTIN_PROVIDERS: &[BuiltinProvider] = &[
     BuiltinProvider {
         // The Zed Cloud provider builds its URL from `server_url` via
-        // `HttpClientWithUrl` (`crates/http_client/src/http_client.rs`), not
+        // `HttpClientWithUrl` (`third_party/gpui/crates/http_client/src/http_client.rs`), not
         // from a `language_models` setting.
         id: "zed.dev",
         default_api_url: None,

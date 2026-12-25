@@ -40,7 +40,7 @@ use http_client::{
     hosts_required_to_download,
 };
 use remote::{Interactive, RemoteClient};
-use rsa::{BigUint, Pkcs1v15Sign, RsaPublicKey, traits::PublicKeyParts as _};
+use rsa::{BoxedUint, Pkcs1v15Sign, PublicKey as RsaPublicKey, traits::PublicKeyParts as _};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256, Sha384, Sha512};
 use util::ResultExt as _;
@@ -523,8 +523,8 @@ impl ReleaseSource {
             .decode(RELEASE_SIGNING_KEY_MODULUS)
             .context("decoding the embedded release signing key")?;
         let signing_key = RsaPublicKey::new(
-            BigUint::from_bytes_be(&modulus),
-            BigUint::from_bytes_be(&RELEASE_SIGNING_KEY_EXPONENT),
+            BoxedUint::from_be_slice_vartime(&modulus),
+            BoxedUint::from_be_slice_vartime(&RELEASE_SIGNING_KEY_EXPONENT),
         )
         .context("loading the embedded release signing key")?;
         let mut signing_key_fingerprint = [0; 20];
@@ -992,10 +992,11 @@ impl SignatureHash {
     }
 
     fn padding(self) -> Pkcs1v15Sign {
+        // `rsa` takes the digest types of its own `sha2`, a newer version than the workspace's.
         match self {
-            Self::Sha256 => Pkcs1v15Sign::new::<Sha256>(),
-            Self::Sha384 => Pkcs1v15Sign::new::<Sha384>(),
-            Self::Sha512 => Pkcs1v15Sign::new::<Sha512>(),
+            Self::Sha256 => Pkcs1v15Sign::new::<rsa::sha2::Sha256>(),
+            Self::Sha384 => Pkcs1v15Sign::new::<rsa::sha2::Sha384>(),
+            Self::Sha512 => Pkcs1v15Sign::new::<rsa::sha2::Sha512>(),
         }
     }
 }
@@ -3015,8 +3016,8 @@ mod tests {
         ReleaseSource {
             releases_url: TEST_RELEASES_URL.to_string(),
             signing_key: RsaPublicKey::new(
-                BigUint::from_bytes_be(&key.modulus),
-                BigUint::from_bytes_be(&key.exponent),
+                BoxedUint::from_be_slice_vartime(&key.modulus),
+                BoxedUint::from_be_slice_vartime(&key.exponent),
             )
             .expect("RSA key"),
             signing_key_fingerprint: key.fingerprint,

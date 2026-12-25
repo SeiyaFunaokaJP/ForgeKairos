@@ -8,8 +8,8 @@
 //! comments name it so the check can be dropped when merman is fixed.
 
 use anyhow::{Result, bail};
-use merman::diagram::RenderSemanticModel;
-use merman::{Engine, ParseOptions};
+use merman::model::presentation::RenderSemanticModel;
+use merman::{MermaidEngine, ParseOptions};
 use serde_json::Value;
 
 /// Largest size accepted from a diagram's own config (front matter or
@@ -54,10 +54,10 @@ pub(crate) fn check_before_parse(source: &str) -> Result<()> {
 }
 
 fn check(source: &str, before_layout: bool) -> Result<()> {
-    let engine = Engine::new();
+    let engine = MermaidEngine::new();
     // Inputs merman cannot preprocess or detect are left to merman, which
     // reports them without doing any layout work.
-    let Ok(preprocessed) = merman::preprocess_diagram(source, engine.registry()) else {
+    let Ok(preprocessed) = merman_core::preprocess_diagram(source, engine.registry()) else {
         return Ok(());
     };
     if before_layout {
@@ -86,7 +86,7 @@ fn check(source: &str, before_layout: bool) -> Result<()> {
     }
 }
 
-fn check_parsed_model(engine: &Engine, source: &str) -> Result<()> {
+fn check_parsed_model(engine: &MermaidEngine, source: &str) -> Result<()> {
     let Ok(Some(parsed)) =
         engine.parse_diagram_for_render_model_sync(source, ParseOptions::default())
     else {
@@ -224,17 +224,19 @@ fn check_config_number(number: f64, key: &str) -> Result<()> {
 fn check_model(model: &RenderSemanticModel) -> Result<()> {
     match model {
         RenderSemanticModel::Block(block) => {
+            // Written so that a count that is not a number is refused too.
+            let within_limit = |count: f64| count <= MAX_BLOCK_COLUMNS as f64;
             for node in &block.blocks_flat {
                 if let Some(columns) = node.columns {
                     // `columns 0` divides by zero in merman's grid placement.
-                    if columns == 0 || columns > MAX_BLOCK_COLUMNS {
+                    if columns == 0.0 || !within_limit(columns) {
                         bail!(
                             "block columns {columns} cannot be rendered (use 1 to {MAX_BLOCK_COLUMNS} or auto)"
                         );
                     }
                 }
                 for width in [node.width_in_columns, node.width].into_iter().flatten() {
-                    if width > MAX_BLOCK_COLUMNS {
+                    if !within_limit(width) {
                         bail!(
                             "block `{}` spans {width} columns, more than can be rendered (limit {MAX_BLOCK_COLUMNS})",
                             node.id
@@ -389,8 +391,8 @@ mod tests {
         // one ring per tick and never finished.
         let radar = "radar-beta\naxis a, b, c\ncurve x{1, 2, 3}\nticks 999999999";
         assert_renders(radar);
-        let Ok(Some(parsed)) =
-            Engine::new().parse_diagram_for_render_model_sync(radar, ParseOptions::default())
+        let Ok(Some(parsed)) = MermaidEngine::new()
+            .parse_diagram_for_render_model_sync(radar, ParseOptions::default())
         else {
             panic!("merman should read {radar}");
         };

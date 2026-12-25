@@ -22,13 +22,17 @@ async-tar.workspace = true
 async-trait.workspace = true
 chrono = { workspace = true, default-features = true }
 futures.workspace = true
+gpui.workspace = true
 http_client.workspace = true
 i18n.workspace = true
 log.workspace = true
+managed_resources.workspace = true
 paths.workspace = true
 semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+settings.workspace = true
+shellexpand.workspace = true
 # ADR-F49 決定 21: checks the pinned Node.js archives against their digests.
 sha2.workspace = true
 smol.workspace = true
@@ -38,4 +42,7 @@ watch.workspace = true
 which.workspace = true
 
 [dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+http_client = { workspace = true, features = ["test-support"] }
+settings = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true

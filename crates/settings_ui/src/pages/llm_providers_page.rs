@@ -101,7 +101,7 @@ pub(crate) fn render_llm_providers_page(
     window: &mut Window,
     cx: &mut Context<SettingsWindow>,
 ) -> AnyElement {
-    let providers = LanguageModelRegistry::read_global(cx).visible_providers();
+    let providers = LanguageModelRegistry::read_global(cx).providers();
 
     if settings_window.claude_cli.outcome.is_none() {
         start_claude_cli_probe(window, cx);

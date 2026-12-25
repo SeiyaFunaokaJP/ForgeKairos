@@ -33,8 +33,8 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
-use merman::diagrams::flowchart::FlowchartModel;
+use merman::model::families::flowchart::FlowchartModel;
+use merman::model::presentation::RenderSemanticModel;
 
 /// The diagram keyword the source opened with. `flowchart` and `graph` select
 /// the same renderer, but rewriting one as the other would be a gratuitous

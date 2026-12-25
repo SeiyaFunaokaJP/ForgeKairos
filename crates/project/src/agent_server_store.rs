@@ -16,7 +16,7 @@ use gpui::{
 };
 use http_client::HttpClient;
 use itertools::Itertools as _;
-use node_runtime::NodeRuntime;
+use managed_resources::{ManagedResourceCommand, ManagedResourceStore};
 use percent_encoding::percent_decode_str;
 use remote::RemoteClient;
 use rpc::{AnyProtoClient, TypedEnvelope, proto};
@@ -255,7 +255,7 @@ pub trait ExternalAgentServer {
 
 enum AgentServerStoreState {
     Local {
-        node_runtime: NodeRuntime,
+        managed_resources: Entity<ManagedResourceStore>,
         fs: Arc<dyn Fs>,
         project_environment: Entity<ProjectEnvironment>,
         downstream_client: Option<(u64, AnyProtoClient)>,
@@ -491,7 +491,7 @@ impl AgentServerStore {
 
     fn reregister_agents(&mut self, cx: &mut Context<Self>) {
         let AgentServerStoreState::Local {
-            node_runtime,
+            managed_resources,
             fs,
             project_environment,
             downstream_client,
@@ -610,7 +610,7 @@ impl AgentServerStore {
                                     Box::new(LocalRegistryArchiveAgent {
                                         fs: fs.clone(),
                                         http_client: http_client.clone(),
-                                        node_runtime: node_runtime.clone(),
+                                        managed_resources: managed_resources.clone(),
                                         project_environment: project_environment.clone(),
                                         registry_id: Arc::from(name.as_str()),
                                         installation_dir: registry_archive_installation_dir(name),
@@ -635,7 +635,7 @@ impl AgentServerStore {
                                     Box::new(LocalRegistryNpxAgent {
                                         fs: fs.clone(),
                                         http_client: http_client.clone(),
-                                        node_runtime: node_runtime.clone(),
+                                        managed_resources: managed_resources.clone(),
                                         project_environment: project_environment.clone(),
                                         registry_id: Arc::from(name.as_str()),
                                         version: agent.metadata.version.clone(),
@@ -703,15 +703,44 @@ impl AgentServerStore {
         cx.emit(AgentServersUpdated);
     }
 
-    pub fn node_runtime(&self) -> Option<NodeRuntime> {
-        match &self.state {
-            AgentServerStoreState::Local { node_runtime, .. } => Some(node_runtime.clone()),
-            _ => None,
+    pub fn prepare_login_command(
+        &self,
+        mut login: task::SpawnInTerminal,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<task::SpawnInTerminal>> {
+        if login.command.as_deref() != Some("node") {
+            return Task::ready(Ok(login));
         }
+        let AgentServerStoreState::Local {
+            managed_resources: resources,
+            ..
+        } = &self.state
+        else {
+            return Task::ready(Ok(login));
+        };
+        let resources = resources.clone();
+        cx.spawn(async move |this, cx| {
+            let path = ManagedResourceStore::execute::<node_runtime::Npm, _>(
+                &resources,
+                "node".into(),
+                node_runtime::NodeBinaryPath,
+                managed_resources::ResourceExecutionBill {
+                    root: managed_resources::ExecutionBillRoot::AgentServer {
+                        name: "Agent login".into(),
+                    },
+                    reasoning: vec!["Run the agent's terminal login command".into()],
+                    source: Some(this.entity_id()),
+                },
+                cx,
+            )
+            .await??;
+            login.command = Some(path.to_string_lossy().into_owned());
+            Ok(login)
+        })
     }
 
     pub fn local(
-        node_runtime: NodeRuntime,
+        managed_resources: Entity<ManagedResourceStore>,
         fs: Arc<dyn Fs>,
         project_environment: Entity<ProjectEnvironment>,
         http_client: Arc<dyn HttpClient>,
@@ -727,7 +756,7 @@ impl AgentServerStore {
         }
         let mut this = Self {
             state: AgentServerStoreState::Local {
-                node_runtime,
+                managed_resources,
                 fs,
                 project_environment,
                 http_client,
@@ -2170,7 +2199,7 @@ async fn install_host_registry_archive(
 struct LocalRegistryArchiveAgent {
     fs: Arc<dyn Fs>,
     http_client: Arc<dyn HttpClient>,
-    node_runtime: NodeRuntime,
+    managed_resources: Entity<ManagedResourceStore>,
     project_environment: Entity<ProjectEnvironment>,
     registry_id: Arc<str>,
     installation_dir: PathBuf,
@@ -2193,7 +2222,7 @@ impl LocalRegistryArchiveAgent {
     ) -> Task<Result<ResolvedAgentServerCommand>> {
         let fs = self.fs.clone();
         let http_client = self.http_client.clone();
-        let node_runtime = self.node_runtime.clone();
+        let managed_resources = self.managed_resources.clone();
         let project_environment = self.project_environment.downgrade();
         let registry_id = self.registry_id.clone();
         let installation_dir = self.installation_dir.clone();
@@ -2331,7 +2360,20 @@ impl LocalRegistryArchiveAgent {
             let cmd = &cmd;
 
             let cmd_path = if cmd == "node" {
-                node_runtime.binary_path().await?
+                ManagedResourceStore::execute::<node_runtime::Npm, _>(
+                    &managed_resources,
+                    "node".into(),
+                    node_runtime::NodeBinaryPath,
+                    managed_resources::ResourceExecutionBill {
+                        root: managed_resources::ExecutionBillRoot::AgentServer {
+                            name: registry_id.clone().into(),
+                        },
+                        reasoning: vec!["Start the registry agent".into()],
+                        source: Some(project_environment.entity_id()),
+                    },
+                    cx,
+                )
+                .await??
             } else {
                 if cmd.contains("..") {
                     anyhow::bail!("command path cannot contain '..': {}", cmd);
@@ -2458,7 +2500,7 @@ impl ExternalAgentServer for LocalRegistryArchiveAgent {
 struct LocalRegistryNpxAgent {
     fs: Arc<dyn Fs>,
     http_client: Arc<dyn HttpClient>,
-    node_runtime: NodeRuntime,
+    managed_resources: Entity<ManagedResourceStore>,
     project_environment: Entity<ProjectEnvironment>,
     registry_id: Arc<str>,
     version: SharedString,
@@ -2485,7 +2527,7 @@ impl LocalRegistryNpxAgent {
         // WSL path's; the host path installs with the Node.js it already has.
         #[cfg_attr(not(target_os = "windows"), expect(unused_variables))]
         let http_client = self.http_client.clone();
-        let node_runtime = self.node_runtime.clone();
+        let managed_resources = self.managed_resources.clone();
         let project_environment = self.project_environment.downgrade();
         let registry_id = self.registry_id.clone();
         let package = self.package.clone();
@@ -2573,6 +2615,13 @@ impl LocalRegistryNpxAgent {
             // directory can leave packages half-extracted (e.g. without a package.json).
             let install_lock = npx_install_lock(&install_dir);
             let _install_guard = install_lock.lock().await;
+            let bill = managed_resources::ResourceExecutionBill {
+                root: managed_resources::ExecutionBillRoot::AgentServer {
+                    name: registry_id.clone().into(),
+                },
+                reasoning: vec!["Set up the registry agent".into()],
+                source: Some(project_environment.entity_id()),
+            };
             let (launch, newer) = resolve_host_npx_install(
                 fs.as_ref(),
                 &install_dir,
@@ -2583,25 +2632,40 @@ impl LocalRegistryNpxAgent {
                 update_approved,
                 async |package_spec: String, package_name: String| {
                     let node_modules_dir = install_dir.join("node_modules");
-                    install_npx_package(&node_runtime, &install_dir, &package_spec).await?;
+                    let install = |repair| InstallNpxPackage {
+                        fs: fs.clone(),
+                        command: node_runtime::RunNpmSubcommand {
+                            directory: Some(install_dir.clone()),
+                            subcommand: "install".into(),
+                            args: vec![package_spec.clone(), "--save-exact".into()],
+                        },
+                        node_modules_dir: node_modules_dir.clone(),
+                        repair,
+                    };
+                    ManagedResourceStore::execute::<node_runtime::Npm, _>(
+                        &managed_resources,
+                        "node".into(),
+                        install(false),
+                        bill.clone(),
+                        cx,
+                    )
+                    .await??;
                     if let Some(incomplete_package_dir) =
                         find_incomplete_npm_package(fs.as_ref(), &node_modules_dir).await?
                     {
                         log::warn!(
                             "npm package at {incomplete_package_dir:?} is missing its package.json, reinstalling {package_name}"
                         );
-                        fs.remove_dir(
-                            &node_modules_dir,
-                            RemoveOptions {
-                                recursive: true,
-                                ignore_if_not_exists: true,
-                            },
+                        ManagedResourceStore::execute::<node_runtime::Npm, _>(
+                            &managed_resources,
+                            "node".into(),
+                            install(true),
+                            bill.clone(),
+                            cx,
                         )
-                        .await
-                        .with_context(|| format!("removing {node_modules_dir:?}"))?;
-                        install_npx_package(&node_runtime, &install_dir, &package_spec).await?;
+                        .await??;
                     }
-                    node_runtime::read_package_executable(node_modules_dir, &package_name).await
+                    npx_package_executable(fs.as_ref(), &node_modules_dir, &package_name).await
                 },
             )
             .await?;
@@ -2614,7 +2678,14 @@ impl LocalRegistryNpxAgent {
                 env: distribution_env,
             } = launch;
 
-            let node_binary = node_runtime.binary_path().await?;
+            let node_binary = ManagedResourceStore::execute::<node_runtime::Npm, _>(
+                &managed_resources,
+                "node".into(),
+                node_runtime::NodeBinaryPath,
+                bill,
+                cx,
+            )
+            .await??;
             // ADR-F49: in the sandbox the agent reaches the network through the
             // sandbox's own proxy, so the environment it takes there has none
             // of the child-process proxy's, and none of the host's.
@@ -2843,19 +2914,67 @@ fn npx_install_lock(install_dir: &Path) -> Arc<async_lock::Mutex<()>> {
         .clone()
 }
 
-async fn install_npx_package(
-    node_runtime: &NodeRuntime,
-    install_dir: &Path,
-    package_spec: &str,
-) -> Result<()> {
-    node_runtime
-        .run_npm_subcommand_through_egress_proxy(
-            Some(install_dir),
-            "install",
-            &[package_spec, "--save-exact"],
-        )
-        .await?;
-    Ok(())
+struct InstallNpxPackage {
+    fs: Arc<dyn Fs>,
+    command: node_runtime::RunNpmSubcommand,
+    node_modules_dir: PathBuf,
+    repair: bool,
+}
+
+impl ManagedResourceCommand<node_runtime::Npm> for InstallNpxPackage {
+    type Output = Result<()>;
+
+    fn command_kind(&self) -> node_runtime::NpmCommandKind {
+        self.command.command_kind()
+    }
+
+    fn permission_command(&self) -> managed_resources::ResourceCommand {
+        self.command.permission_command()
+    }
+
+    async fn run(
+        self,
+        resource: &node_runtime::Npm,
+        executor: &gpui::BackgroundExecutor,
+    ) -> Self::Output {
+        // npm may trust its hidden lockfile instead of repairing missing files. Clear the
+        // unusable installation only after Install is approved, not while checking the cache.
+        if self.repair {
+            self.fs
+                .remove_dir(
+                    &self.node_modules_dir,
+                    RemoveOptions {
+                        recursive: true,
+                        ignore_if_not_exists: true,
+                    },
+                )
+                .await
+                .with_context(|| format!("removing {:?}", self.node_modules_dir))?;
+        }
+        // ADR-F14: an agent's packages are installed inside the egress gate, so
+        // the command never runs directly.
+        resource
+            .run_npm_subcommand_through_egress_proxy(self.command, executor)
+            .await?;
+        Ok(())
+    }
+}
+
+async fn npx_package_executable(
+    fs: &dyn Fs,
+    node_modules_dir: &Path,
+    package_name: &str,
+) -> Result<PathBuf> {
+    if let Some(incomplete) = find_incomplete_npm_package(fs, node_modules_dir).await? {
+        bail!("npm package at {incomplete:?} is missing its package.json");
+    }
+    let executable =
+        node_runtime::read_package_executable(node_modules_dir.to_path_buf(), package_name).await?;
+    anyhow::ensure!(
+        fs.is_file(&executable).await,
+        "missing npm executable {executable:?}"
+    );
+    Ok(executable)
 }
 
 /// Returns the first top-level package directory in `node_modules` that has no package.json.
@@ -2909,10 +3028,8 @@ async fn npm_package_dir_entries(fs: &dyn Fs, dir: &Path) -> Result<Vec<PathBuf>
 /// People are using min-release-age more frequently. Which means a fresh registry will likely have
 /// new package versions than the user can install.
 /// We set the version to now be a ceiling and not an exact pin instead. This allows npm to resolve
-/// the latest version it can find that satisfies the constraint. npm seems to check regularly enough
-/// that new versions are available. This does have a few downsides:
-/// - The user might have an older cached version of the package that satisfies the constraint, until
-///   npm checks for updates again.
+/// the latest version it can find that satisfies the constraint. This does have a few downsides:
+/// - The installed version is reused without checking for updates until the user agrees to one (ADR-F101).
 /// - The registry args/env may not be valid for the resolved version.
 ///
 /// This is a best-effort attempt to install a version that works without overriding the user's
@@ -3326,7 +3443,6 @@ mod tests {
     use gpui::TestAppContext;
     #[cfg(feature = "test-support")]
     use http_client::{AsyncBody, FakeHttpClient, Response};
-    use node_runtime::NodeRuntime;
     use settings::Settings as _;
 
     #[cfg(feature = "test-support")]
@@ -3648,7 +3764,7 @@ mod tests {
             LocalRegistryArchiveAgent {
                 fs,
                 http_client,
-                node_runtime: NodeRuntime::unavailable(),
+                managed_resources: cx.new(|_| ManagedResourceStore::default()),
                 project_environment,
                 registry_id: Arc::from("test-agent"),
                 installation_dir,
@@ -4034,7 +4150,7 @@ mod tests {
 
             cx.new(|cx| {
                 AgentServerStore::local(
-                    NodeRuntime::unavailable(),
+                    cx.new(|_| ManagedResourceStore::default()),
                     fs,
                     project_environment,
                     http_client,
@@ -4065,6 +4181,220 @@ mod tests {
             bounded_npm_package_spec("agent-package@latest"),
             ("agent-package", "agent-package@latest".to_string())
         );
+    }
+
+    #[cfg(unix)]
+    #[gpui::test]
+    async fn registry_npx_reuses_healthy_installations(cx: &mut TestAppContext) {
+        use gpui::UpdateGlobal as _;
+        use managed_resources::{
+            ResourceAccessError, ResourcePermission, ResourcePermissionRequest,
+        };
+        use node_runtime::NpmCommandKind;
+        use std::{
+            cell::{Cell, RefCell},
+            os::unix::fs::PermissionsExt,
+            rc::Rc,
+        };
+
+        // Node's scratch directory uses a process-global data path.
+        cx.executor().allow_parking();
+        if std::env::var_os("ZED_REGISTRY_NPX_TEST_CHILD").is_none() {
+            let output = smol::process::Command::new(std::env::current_exe().expect("test binary"))
+                .args([
+                    "--exact",
+                    "agent_server_store::tests::registry_npx_reuses_healthy_installations",
+                    "--nocapture",
+                ])
+                .env("ZED_REGISTRY_NPX_TEST_CHILD", "1")
+                .env("ITERATIONS", "1")
+                .output()
+                .await
+                .expect("isolated test");
+            assert!(output.status.success(), "{output:?}");
+            return;
+        }
+
+        let directory = tempfile::tempdir().expect("test directory");
+        paths::set_custom_data_dir(&directory.path().join("data").to_string_lossy());
+        let node = directory.path().join("node");
+        let npm = directory.path().join("npm");
+        std::fs::write(&node, "#!/bin/sh\necho v22.0.0\n").expect("node fixture");
+        std::fs::write(&npm, r#"#!/bin/sh
+set -eu
+if test -f preserve-tree; then
+    test -f node_modules/sentinel
+else
+    test ! -e node_modules
+fi
+printf '%s\n' "$@" >> "$0.args"
+mkdir -p node_modules/@scope/agent/bin
+printf '%s' '{"version":"1.2.3","bin":{"agent":"bin/agent.js"}}' > node_modules/@scope/agent/package.json
+printf '%s' 'repaired agent' > node_modules/@scope/agent/bin/agent.js
+"#).expect("npm fixture");
+        for binary in [&node, &npm] {
+            std::fs::set_permissions(binary, std::fs::Permissions::from_mode(0o755))
+                .expect("executable fixture");
+        }
+        init_test_settings(cx);
+        cx.update(|cx| {
+            cx.set_http_client(Arc::new(http_client::BlockedHttpClient));
+            SettingsStore::update_global(cx, |store, cx| {
+                store.update_user_settings(cx, |settings| {
+                    settings.node = Some(settings::NodeBinarySettings {
+                        path: Some(node.to_string_lossy().into_owned()),
+                        npm_path: Some(npm.to_string_lossy().into_owned()),
+                        ..Default::default()
+                    });
+                });
+            });
+        });
+        let install_allowed = Rc::new(Cell::new(false));
+        let binary_allowed = Rc::new(Cell::new(true));
+        let requested = Rc::new(RefCell::new(Vec::new()));
+        let store = cx.new(|_| {
+            let install_allowed = install_allowed.clone();
+            let binary_allowed = binary_allowed.clone();
+            let requested = requested.clone();
+            ManagedResourceStore::new(Default::default(), move |request, _| {
+                let ResourcePermissionRequest::ExecuteCommand { command, .. } = request else {
+                    panic!("configured Node must not need management");
+                };
+                let kind = command.kind();
+                requested.borrow_mut().push(kind);
+                let allowed = match kind {
+                    NpmCommandKind::BinaryPath => binary_allowed.get(),
+                    NpmCommandKind::Install => install_allowed.get(),
+                    _ => panic!("unexpected npm operation: {kind:?}"),
+                };
+                Task::ready(if allowed {
+                    ResourcePermission::Allowed
+                } else {
+                    ResourcePermission::Denied
+                })
+            })
+        });
+        let fs: Arc<dyn Fs> = fs::RealFs::new(None, cx.executor());
+        let mut agent = cx.update(|cx| {
+            let worktree_store =
+                cx.new(|cx| WorktreeStore::local(false, fs.clone(), WorktreeIdCounter::get(cx)));
+            let project_environment = cx.new(|cx| {
+                ProjectEnvironment::new(
+                    Some(HashMap::default()),
+                    worktree_store.downgrade(),
+                    None,
+                    false,
+                    cx,
+                )
+            });
+            LocalRegistryNpxAgent {
+                fs,
+                http_client: Arc::new(http_client::BlockedHttpClient),
+                managed_resources: store,
+                project_environment,
+                registry_id: "test-agent".into(),
+                version: "1.2.3".into(),
+                package: "@scope/agent@1.2.3".into(),
+                args: vec!["--stdio".into()],
+                distribution_env: HashMap::from_iter([(
+                    "PRECEDENCE".into(),
+                    "distribution".into(),
+                )]),
+                settings_env: HashMap::from_iter([("PRECEDENCE".into(), "settings".into())]),
+                update_approvals: AgentUpdateApprovals::default(),
+                new_version_available_tx: NewVersionSlot::default(),
+                loading_status_tx: None,
+            }
+        });
+        let executable = host_npx_install_dir("test-agent")
+            .join("node_modules")
+            .join("@scope/agent")
+            .join("bin/agent.js");
+
+        // ADR-F101: what a start launches is what the install record names, so
+        // the first start installs, and only once that is allowed.
+        let error = agent
+            .get_command(
+                Vec::new(),
+                HashMap::default(),
+                AgentLaunchTarget::Host,
+                &mut cx.to_async(),
+            )
+            .await
+            .expect_err("Install denied");
+        assert!(matches!(
+            error.downcast_ref::<ResourceAccessError>(),
+            Some(ResourceAccessError::CommandDenied(_))
+        ));
+        assert_eq!(*requested.borrow(), [NpmCommandKind::Install]);
+        assert!(!npm.with_extension("args").exists());
+
+        install_allowed.set(true);
+        requested.borrow_mut().clear();
+        let command = agent
+            .get_command(
+                vec!["--extra".into()],
+                HashMap::from_iter([("PRECEDENCE".into(), "extra".into())]),
+                AgentLaunchTarget::Host,
+                &mut cx.to_async(),
+            )
+            .await
+            .expect("installed launch")
+            .command;
+        assert_eq!(command.path, node);
+        assert_eq!(
+            command.args,
+            [
+                executable.to_string_lossy().into_owned(),
+                "--stdio".into(),
+                "--extra".into()
+            ]
+        );
+        assert_eq!(
+            command
+                .env
+                .as_ref()
+                .and_then(|env| env.get("PRECEDENCE"))
+                .map(String::as_str),
+            Some("settings")
+        );
+        assert_eq!(
+            *requested.borrow(),
+            [NpmCommandKind::Install, NpmCommandKind::BinaryPath]
+        );
+
+        install_allowed.set(false);
+        requested.borrow_mut().clear();
+        let installed_args = std::fs::read(npm.with_extension("args")).expect("npm ran");
+        agent
+            .get_command(
+                Vec::new(),
+                HashMap::default(),
+                AgentLaunchTarget::Host,
+                &mut cx.to_async(),
+            )
+            .await
+            .expect("the installed agent is reused");
+        assert_eq!(*requested.borrow(), [NpmCommandKind::BinaryPath]);
+        assert_eq!(
+            std::fs::read(npm.with_extension("args")).expect("npm args"),
+            installed_args
+        );
+
+        binary_allowed.set(false);
+        let error = agent
+            .get_command(
+                Vec::new(),
+                HashMap::default(),
+                AgentLaunchTarget::Host,
+                &mut cx.to_async(),
+            )
+            .await
+            .expect_err("BinaryPath denied");
+        assert!(matches!(
+            error.downcast_ref::<ResourceAccessError>(),
+            Some(ResourceAccessError::CommandDenied(_))
+        ));
     }
 
     #[test]
@@ -5266,7 +5596,22 @@ mod tests {
     /// command for a terminal sign-in takes none.
     #[gpui::test]
     async fn a_start_takes_the_agreement_for_its_place(cx: &mut TestAppContext) {
+        use gpui::UpdateGlobal as _;
+
         init_test_settings(cx);
+        // No Node.js in this test, whatever the machine has: the install itself
+        // fails, which is beside the point here. Finding that out reads the disk.
+        cx.executor().allow_parking();
+        cx.update(|cx| {
+            SettingsStore::update_global(cx, |store, cx| {
+                store.update_user_settings(cx, |content| {
+                    content.node = Some(settings::NodeBinarySettings {
+                        path: Some("/no/such/node".into()),
+                        ..Default::default()
+                    });
+                });
+            });
+        });
         let fs: Arc<dyn Fs> = fs::FakeFs::new(cx.executor());
         let approvals = AgentUpdateApprovals::default();
         let agent_id = AgentId::new("test-agent");
@@ -5283,7 +5628,7 @@ mod tests {
             LocalRegistryNpxAgent {
                 fs: fs.clone(),
                 http_client: http_client::FakeHttpClient::with_404_response(),
-                node_runtime: NodeRuntime::unavailable(),
+                managed_resources: cx.new(|_| ManagedResourceStore::default()),
                 project_environment,
                 registry_id: Arc::from("test-agent"),
                 version: "2.0.0".into(),
@@ -5296,8 +5641,6 @@ mod tests {
                 loading_status_tx: None,
             }
         });
-        // No Node.js in a test: the install itself fails, which is beside the
-        // point here.
         let sign_in = cx.update(|cx| {
             agent.get_command_without_update(
                 Vec::new(),

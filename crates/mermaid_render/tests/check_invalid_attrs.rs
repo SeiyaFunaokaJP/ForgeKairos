@@ -1,66 +1,10 @@
 use std::sync::Arc;
 
-use gpui::{Hsla, SvgRenderer};
-use mermaid_render::MermaidTheme;
+use anyhow::{Context as _, Result, ensure};
+use gpui::{Hsla, SvgRenderer, rgb};
+use mermaid_render::{MermaidTheme, render_to_svg};
 
-fn rgb(r: u8, g: u8, b: u8) -> Hsla {
-    gpui::Rgba {
-        r: r as f32 / 255.0,
-        g: g as f32 / 255.0,
-        b: b as f32 / 255.0,
-        a: 1.0,
-    }
-    .into()
-}
-
-const DIAGRAMS: &[(&str, &str)] = &[
-    (
-        "flowchart",
-        "flowchart TD\n    A[Hello] --> B[World]\n    B --> C{Decision}\n    C -->|Yes| D[OK]\n    C -->|No| E[Fail]",
-    ),
-    (
-        "sequence",
-        "sequenceDiagram\n    Alice->>Bob: Hello\n    Bob-->>Alice: Hi\n    Note over Alice,Bob: A note",
-    ),
-    (
-        "state",
-        "stateDiagram-v2\n    [*] --> Active\n    Active --> [*]",
-    ),
-    (
-        "er",
-        "erDiagram\n    A { int id PK }\n    B { int id PK }\n    A ||--o{ B : has",
-    ),
-    (
-        "class",
-        "classDiagram\n    class Foo {\n        +bar() void\n    }",
-    ),
-    ("pie", "pie title Test\n    \"A\" : 42\n    \"B\" : 58"),
-    (
-        "gantt",
-        "gantt\n    title Test\n    dateFormat YYYY-MM-DD\n    section S\n        Task :a1, 2025-01-01, 7d",
-    ),
-    ("mindmap", "mindmap\n  root((Root))\n    Child1\n    Child2"),
-    (
-        "journey",
-        "journey\n    title Test\n    section S\n        Task: 5: Actor",
-    ),
-    (
-        "gitgraph",
-        "gitGraph\n    commit id: \"init\"\n    branch dev\n    commit id: \"feat\"\n    checkout main\n    merge dev",
-    ),
-    (
-        "quadrant",
-        "quadrantChart\n    title Test\n    x-axis Low --> High\n    y-axis Low --> High\n    A: [0.3, 0.8]\n    B: [0.7, 0.4]",
-    ),
-    (
-        "timeline",
-        "timeline\n    title Test\n    section 2020s\n        2020 : Event A\n        2022 : Event B",
-    ),
-    (
-        "xychart",
-        "xychart-beta\n    title Test\n    x-axis [\"A\", \"B\", \"C\"]\n    y-axis \"Val\" 0 --> 10\n    bar [3, 7, 5]",
-    ),
-];
+const GALLERY: &str = include_str!("gallery.md");
 
 /// The kinds the preview used to refuse for want of readable colors. Most are
 /// the insert menu's templates (`MermaidDiagramKind::template` in the editor
@@ -254,366 +198,190 @@ const NEWER_DIAGRAMS: &[(&str, &str)] = &[
     ),
 ];
 
-fn rgb_theme() -> MermaidTheme {
+/// The gallery's diagrams of families whose merman feature this crate does not
+/// turn on, by the word each opens with.
+const FAMILIES_NOT_COMPILED: &[&str] = &[
+    "agentflow-beta",
+    "cynefin-beta",
+    "info",
+    "railroad-beta",
+    "swimlane-beta",
+    "usecase-beta",
+    "wardley-beta",
+    "zenuml",
+];
+
+fn dark_theme() -> MermaidTheme {
     MermaidTheme {
         dark_mode: true,
-        font_family: "system-ui".to_string(),
-        background: rgb(40, 44, 51),
-        primary_color: rgb(47, 52, 62),
-        primary_text_color: rgb(220, 224, 229),
-        primary_border_color: rgb(70, 75, 87),
-        secondary_color: rgb(46, 52, 62),
-        tertiary_color: rgb(54, 60, 70),
-        line_color: rgb(70, 75, 87),
-        text_color: rgb(220, 224, 229),
-        edge_label_background: rgb(40, 44, 51),
-        cluster_background: rgb(47, 52, 62),
-        cluster_border: rgb(54, 60, 70),
-        note_background: rgb(47, 52, 62),
-        note_border: rgb(54, 60, 70),
-        actor_background: rgb(46, 52, 62),
-        actor_border: rgb(70, 75, 87),
-        activation_background: rgb(54, 60, 70),
-        activation_border: rgb(70, 75, 87),
-        git_branch_colors: [
-            rgb(116, 173, 232),
-            rgb(190, 80, 70),
-            rgb(191, 149, 106),
-            rgb(180, 119, 207),
-            rgb(110, 180, 191),
-            rgb(208, 114, 119),
-            rgb(222, 193, 132),
-            rgb(161, 193, 129),
-        ],
-        git_branch_label_colors: [
-            rgb(116, 173, 232),
-            rgb(190, 80, 70),
-            rgb(191, 149, 106),
-            rgb(180, 119, 207),
-            rgb(110, 180, 191),
-            rgb(208, 114, 119),
-            rgb(222, 193, 132),
-            rgb(161, 193, 129),
+        font_family: "system-ui".into(),
+        background: rgb(0x282c33).into(),
+        surface: rgb(0x2f343e).into(),
+        container: rgb(0x363c46).into(),
+        border: rgb(0x464b57).into(),
+        text: rgb(0xdce0e5).into(),
+        warning: rgb(0xe5c07b).into(),
+        error: rgb(0xe06c75).into(),
+        accents: [
+            0x74ade8, 0xbe5046, 0xbf956a, 0xb477cf, 0x6eb4bf, 0xd07277, 0xdec184, 0xa1c181,
         ]
-        .map(mermaid_render::text_color_for_background),
-        er_attr_bg_odd: rgb(47, 52, 62),
-        er_attr_bg_even: rgb(46, 52, 62),
-        error_color: rgb(220, 38, 38),
-        warning_color: rgb(217, 119, 6),
-        accent_colors: vec![
-            mermaid_render::AccentColor {
-                foreground: rgb(116, 173, 232),
-                background: rgb(116, 173, 232),
-            },
-            mermaid_render::AccentColor {
-                foreground: rgb(190, 80, 70),
-                background: rgb(190, 80, 70),
-            },
-            mermaid_render::AccentColor {
-                foreground: rgb(191, 149, 106),
-                background: rgb(191, 149, 106),
-            },
-            mermaid_render::AccentColor {
-                foreground: rgb(180, 119, 207),
-                background: rgb(180, 119, 207),
-            },
-            mermaid_render::AccentColor {
-                foreground: rgb(110, 180, 191),
-                background: rgb(110, 180, 191),
-            },
-            mermaid_render::AccentColor {
-                foreground: rgb(208, 114, 119),
-                background: rgb(208, 114, 119),
-            },
-            mermaid_render::AccentColor {
-                foreground: rgb(222, 193, 132),
-                background: rgb(222, 193, 132),
-            },
-            mermaid_render::AccentColor {
-                foreground: rgb(161, 193, 129),
-                background: rgb(161, 193, 129),
-            },
-        ],
+        .map(|color| rgb(color).into()),
     }
 }
 
-fn check_svg_issues(name: &str, svg: &str) -> Vec<String> {
-    let bad_patterns = [
-        "fill=\"\"",
-        "stroke=\"\"",
-        "width=\"\"",
-        "height=\"\"",
-        "NaN",
-        // Also check for empty values in style attributes
-        "fill: ;",
-        "fill:;",
-        "stroke: ;",
-        "stroke:;",
-        // Check for attributes with just whitespace
-        "fill=\" \"",
-    ];
-    let mut issues = Vec::new();
-    for pattern in &bad_patterns {
-        let mut start = 0;
-        while let Some(pos) = svg[start..].find(pattern) {
-            let abs = start + pos;
-            let ctx_start = abs.saturating_sub(100);
-            let ctx_end = (abs + pattern.len() + 60).min(svg.len());
-            issues.push(format!(
-                "{name}: found `{pattern}` at byte {abs}:\n  ...{}...\n",
-                &svg[ctx_start..ctx_end]
-            ));
-            start = abs + pattern.len();
+fn check_svg_attributes(svg: &str) -> Result<()> {
+    for invalid in ["NaN", "fill: ;", "fill:;", "stroke: ;", "stroke:;"] {
+        ensure!(!svg.contains(invalid), "invalid SVG value: {invalid}");
+    }
+    let document = usvg::roxmltree::Document::parse(svg)?;
+    for attribute in document.descendants().flat_map(|node| node.attributes()) {
+        let name = attribute.name();
+        if matches!(
+            name,
+            "fill"
+                | "stroke"
+                | "width"
+                | "height"
+                | "x"
+                | "y"
+                | "cx"
+                | "cy"
+                | "r"
+                | "rx"
+                | "ry"
+                | "stroke-width"
+        ) {
+            ensure!(
+                !attribute.value().trim().is_empty(),
+                "empty SVG attribute: {name}"
+            );
+        }
+        if matches!(name, "width" | "height") {
+            ensure!(
+                !attribute.value().ends_with("px"),
+                "unexpected unit on {name}"
+            );
         }
     }
-
-    // Parse with quick-xml to find ANY empty attribute values on visual elements
-    use quick_xml::XmlVersion;
-    use quick_xml::events::Event;
-    let mut reader = quick_xml::Reader::from_str(svg);
-    loop {
-        match reader.read_event() {
-            Ok(Event::Eof) => break,
-            Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
-                let tag = String::from_utf8_lossy(e.name().local_name().as_ref()).to_string();
-                for attr in e.attributes().flatten() {
-                    let key = String::from_utf8_lossy(attr.key.local_name().as_ref()).to_string();
-                    let val = attr
-                        .normalized_value(XmlVersion::Implicit1_0)
-                        .unwrap_or_default();
-                    let visual_attr = matches!(
-                        key.as_str(),
-                        "fill"
-                            | "stroke"
-                            | "width"
-                            | "height"
-                            | "x"
-                            | "y"
-                            | "r"
-                            | "cx"
-                            | "cy"
-                            | "rx"
-                            | "ry"
-                            | "stroke-width"
-                    );
-                    if visual_attr && val.is_empty() {
-                        issues.push(format!("{name}: <{tag}> has empty {key}=\"\"\n"));
-                    }
-                    // Check for CSS length units that usvg can't parse
-                    if visual_attr
-                        && matches!(key.as_str(), "width" | "height")
-                        && val.ends_with("px")
-                    {
-                        issues.push(format!("{name}: <{tag}> has {key}=\"{val}\" (px suffix)\n"));
-                    }
-                }
-            }
-            Err(e) => {
-                issues.push(format!("{name}: XML parse error: {e}\n"));
-                break;
-            }
-            _ => {}
-        }
-    }
-
-    issues
+    Ok(())
 }
 
-#[test]
-fn accent_colors_auto_applied_to_nodes() {
-    let theme = rgb_theme();
-
-    // A plain state diagram with no :::accent syntax should get
-    // automatic accent colors applied to its node groups.
-    let source = "stateDiagram-v2\n    [*] --> Idle\n    Idle --> Processing\n    Processing --> Done\n    Done --> [*]";
-
-    let svg =
-        mermaid_render::render_to_svg(source, &theme, &svg_renderer()).expect("render failed");
-
-    // accent_fill_and_text darkens the background color for dark mode.
-    // The stroke colors are direct hex conversions of the accent rgb values.
-    // With 3 states (Idle, Processing, Done), we expect at least accent0 and
-    // accent1 stroke colors to appear.
-    let accent0_stroke = "#74ade8"; // rgb(116, 173, 232) -> hex
-    let accent1_stroke = "#be5046"; // rgb(190, 80, 70) -> hex
-
-    assert!(
-        svg.contains(accent0_stroke),
-        "Expected accent0 stroke color ({accent0_stroke}) in auto-colored state diagram SVG.\n\
-         This means auto-coloring did not apply accent colors to node groups.\n\
-         SVG snippet: {}...",
-        &svg[..svg.len().min(2000)]
-    );
-    assert!(
-        svg.contains(accent1_stroke),
-        "Expected accent1 stroke color ({accent1_stroke}) in auto-colored state diagram SVG."
-    );
-}
-
-#[test]
-fn generics_not_double_escaped() {
-    let theme = rgb_theme();
-    let source = "classDiagram\n    class Shelter {\n        -List~Animal~ animals\n        +adopt(Animal a) bool\n    }";
-    let svg =
-        mermaid_render::render_to_svg(source, &theme, &svg_renderer()).expect("render failed");
-    assert!(
-        !svg.contains("&amp;lt;"),
-        "Double-escaped &amp;lt; found in SVG"
-    );
-    assert!(
-        !svg.contains("&amp;gt;"),
-        "Double-escaped &amp;gt; found in SVG"
-    );
-}
-
-#[test]
-fn class_diagram_label_text_uses_accent_classes() {
-    let theme = rgb_theme();
-    let source = r#"classDiagram
-    class Animal {
-        +String name
-        +makeSound() void
-    }
-    class Dog {
-        +String breed
-        +bark() void
-    }
-    Dog --|> Animal : inherits"#;
-
-    let svg =
-        mermaid_render::render_to_svg(source, &theme, &svg_renderer()).expect("render failed");
-
-    use quick_xml::XmlVersion;
-    use quick_xml::events::Event;
-    let mut reader = quick_xml::Reader::from_str(&svg);
-    let mut accent_classes: Vec<String> = Vec::new();
-    loop {
-        match reader.read_event() {
-            Ok(Event::Eof) => break,
-            Ok(Event::Start(e)) if e.name().as_ref() == b"text" => {
-                if let Ok(Some(class_attr)) = e.try_get_attribute("class") {
-                    let class = class_attr
-                        .normalized_value(XmlVersion::Implicit1_0)
-                        .unwrap_or_default()
-                        .to_string();
-                    for token in class.split_whitespace() {
-                        if token.starts_with("zed-accent-") {
-                            accent_classes.push(token.to_string());
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    assert_eq!(
-        accent_classes,
-        [
-            "zed-accent-0",
-            "zed-accent-0",
-            "zed-accent-0",
-            "zed-accent-1",
-            "zed-accent-1",
-            "zed-accent-1",
-        ],
-    );
-}
-
-#[test]
-fn sequence_diagram_tspan_uses_accent_classes() {
-    let theme = rgb_theme();
-    let source = "sequenceDiagram\n    participant Database";
-    let svg =
-        mermaid_render::render_to_svg(source, &theme, &svg_renderer()).expect("render failed");
-
-    use quick_xml::XmlVersion;
-    use quick_xml::events::Event;
-    let mut reader = quick_xml::Reader::from_str(&svg);
-    let mut accent_classes: Vec<String> = Vec::new();
-    loop {
-        match reader.read_event() {
-            Ok(Event::Eof) => break,
-            Ok(Event::Start(e)) if e.name().as_ref() == b"tspan" => {
-                if let Ok(Some(class_attr)) = e.try_get_attribute("class") {
-                    let class = class_attr
-                        .normalized_value(XmlVersion::Implicit1_0)
-                        .unwrap_or_default()
-                        .to_string();
-                    for token in class.split_whitespace() {
-                        if token.starts_with("zed-accent-") {
-                            accent_classes.push(token.to_string());
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    assert!(
-        !accent_classes.is_empty(),
-        "expected zed-accent-N classes on tspan elements in sequence diagram",
-    );
-}
-
-#[test]
-fn no_empty_attributes_or_nan_with_rgb_theme() {
-    let theme = rgb_theme();
-    let mut all_issues = Vec::new();
-
-    for (name, source) in DIAGRAMS {
-        match mermaid_render::render_to_svg(source, &theme, &svg_renderer()) {
-            Ok(svg) => all_issues.extend(check_svg_issues(name, &svg)),
-            Err(e) => eprintln!("{name}: render failed (skipped): {e}"),
-        }
-    }
-
-    if !all_issues.is_empty() {
-        panic!(
-            "Found {} issues in merman SVG output (rgb theme):\n\n{}",
-            all_issues.len(),
-            all_issues.join("\n")
-        );
-    }
-}
-
-/// A light palette with accent colors, which the default test theme leaves
-/// out. The branch colors are the ones the print export uses, since the default
-/// test theme's pure yellow is not a color any light Zed theme gives its players.
-fn light_theme() -> MermaidTheme {
-    let mut theme = MermaidTheme::default();
-    theme.git_branch_colors = [
-        rgb(0x09, 0x69, 0xda),
-        rgb(0x1a, 0x7f, 0x37),
-        rgb(0x82, 0x50, 0xdf),
-        rgb(0xbc, 0x4c, 0x00),
-        rgb(0x0f, 0x6c, 0xbd),
-        rgb(0x6e, 0x77, 0x81),
-        rgb(0xbf, 0x39, 0x89),
-        rgb(0xcf, 0x22, 0x2e),
-    ];
-    theme.git_branch_label_colors = theme
-        .git_branch_colors
-        .map(mermaid_render::text_color_for_background);
-    theme.accent_colors = theme
-        .git_branch_colors
-        .iter()
-        .map(|color| mermaid_render::AccentColor {
-            foreground: *color,
-            background: *color,
+fn gallery_diagrams(markdown: &str) -> Vec<String> {
+    markdown
+        .replace("\r\n", "\n")
+        .split("```mermaid\n")
+        .skip(1)
+        .map(|block| {
+            block
+                .split_once("\n```")
+                .expect("unclosed diagram in gallery.md")
+                .0
+                .to_owned()
         })
-        .collect();
-    theme
+        .collect()
+}
+
+#[test]
+fn gallery_accepts_windows_line_endings() {
+    let lf = GALLERY.replace("\r\n", "\n");
+    let crlf = lf.replace('\n', "\r\n");
+    assert_eq!(gallery_diagrams(&crlf), gallery_diagrams(&lf));
+}
+
+#[test]
+fn all_diagram_families_rasterize_in_light_and_dark_themes() -> Result<()> {
+    let renderer = SvgRenderer::new(Arc::new(()));
+    let diagrams = gallery_diagrams(GALLERY);
+    assert_eq!(
+        diagrams.len(),
+        38,
+        "34 families, including five C4 variants"
+    );
+    let diagrams = diagrams
+        .into_iter()
+        .filter(|source| {
+            !source
+                .split_whitespace()
+                .next()
+                .is_some_and(|keyword| FAMILIES_NOT_COMPILED.contains(&keyword))
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        diagrams.len(),
+        38 - FAMILIES_NOT_COMPILED.len(),
+        "the 26 families this crate draws, including five C4 variants"
+    );
+    for theme in [MermaidTheme::default(), dark_theme()] {
+        for source in &diagrams {
+            let svg = render_to_svg(source, &theme, &renderer).with_context(|| source.clone())?;
+            check_svg_attributes(&svg).with_context(|| source.clone())?;
+            let frame = renderer.render_single_frame(svg.as_bytes(), 1.0)?;
+            let mut pixels = frame.as_bytes(0).context("missing frame")?.chunks_exact(4);
+            let first = pixels.next().context("empty raster")?;
+            ensure!(
+                pixels.any(|pixel| pixel != first),
+                "blank diagram: {source}"
+            );
+        }
+    }
+    assert!(render_to_svg("not-a-diagram", &dark_theme(), &renderer).is_err());
+    Ok(())
+}
+
+fn bgra(color: Hsla) -> [u8; 4] {
+    let gpui::Rgba { r, g, b, a } = color.into();
+    [b, g, r, a].map(|channel| (channel * 255.0).round() as u8)
+}
+
+#[test]
+fn editor_palette_is_painted_across_families() -> Result<()> {
+    let renderer = SvgRenderer::new(Arc::new(()));
+    for theme in [MermaidTheme::default(), dark_theme()] {
+        for (source, fills) in [
+            ("flowchart LR\nA --> B", &theme.accents[..2]),
+            ("stateDiagram-v2\nIdle --> Processing", &theme.accents[..2]),
+            (
+                "C4Context\nPerson(u, \"Reader\")\nSystem(s, \"Catalog\")\nRel(u, s, \"Reads\")",
+                &theme.accents[..2],
+            ),
+            (
+                "C4Component\nComponent_Ext(api, \"Catalog\", \"HTTP\")",
+                std::slice::from_ref(&theme.surface),
+            ),
+        ] {
+            let svg = render_to_svg(source, &theme, &renderer)?;
+            let frame = renderer.render_single_frame(svg.as_bytes(), 1.0)?;
+            let bytes = frame.as_bytes(0).context("missing frame")?;
+            for &fill in fills {
+                let expected = bgra(fill);
+                ensure!(
+                    bytes.chunks_exact(4).any(|pixel| pixel == expected),
+                    "{source}: missing {expected:?}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn generics_not_double_escaped() -> Result<()> {
+    let svg = render_to_svg(
+        "classDiagram\n    class Shelter {\n        -List~Animal~ animals\n        +adopt(Animal a) bool\n    }",
+        &dark_theme(),
+        &SvgRenderer::new(Arc::new(())),
+    )?;
+    assert!(!svg.contains("&amp;lt;") && !svg.contains("&amp;gt;"));
+    Ok(())
 }
 
 fn both_themes() -> [(&'static str, MermaidTheme); 2] {
     // A family the test font database can resolve, so usvg keeps the text.
     let dark = MermaidTheme {
         font_family: "IBM Plex Sans, sans-serif".to_string(),
-        ..rgb_theme()
+        ..dark_theme()
     };
-    [("light", light_theme()), ("dark", dark)]
+    [("light", MermaidTheme::default()), ("dark", dark)]
 }
 
 fn render_newer(name: &str, theme_name: &str, theme: &MermaidTheme) -> String {
@@ -633,7 +401,9 @@ fn newer_diagrams_render_without_invalid_attributes() {
     for (theme_name, theme) in both_themes() {
         for (name, _) in NEWER_DIAGRAMS {
             let svg = render_newer(name, theme_name, &theme);
-            all_issues.extend(check_svg_issues(&format!("{name} ({theme_name})"), &svg));
+            if let Err(error) = check_svg_attributes(&svg) {
+                all_issues.push(format!("{name} ({theme_name}): {error:#}"));
+            }
         }
     }
     assert!(
@@ -660,11 +430,45 @@ fn parse_with_fonts(svg: &str) -> usvg::Tree {
     usvg::Tree::from_data(svg.as_bytes(), &options).expect("the SVG should parse")
 }
 
-#[derive(Default)]
+struct PaintedText {
+    content: String,
+    /// As resolved after the stylesheet.
+    fill: [u8; 3],
+    /// What the shapes painted earlier leave under the middle of the text,
+    /// taking each shape as its bounding box.
+    behind: [u8; 3],
+}
+
 struct PaintedColors {
-    /// `(text, fill)` for every text span, as resolved after the stylesheet.
-    text_fills: Vec<(String, [u8; 3])>,
+    background: [u8; 3],
+    texts: Vec<PaintedText>,
     strokes: Vec<[u8; 3]>,
+    shapes: Vec<(usvg::Rect, [u8; 3], f32)>,
+}
+
+impl PaintedColors {
+    fn new(background: [u8; 3]) -> Self {
+        Self {
+            background,
+            texts: Vec::new(),
+            strokes: Vec::new(),
+            shapes: Vec::new(),
+        }
+    }
+
+    fn behind(&self, bounds: usvg::Rect) -> [u8; 3] {
+        let x = (bounds.left() + bounds.right()) / 2.0;
+        let y = (bounds.top() + bounds.bottom()) / 2.0;
+        let mut color = self.background.map(f32::from);
+        for (shape, fill, opacity) in &self.shapes {
+            if shape.left() <= x && x <= shape.right() && shape.top() <= y && y <= shape.bottom() {
+                for (channel, fill) in color.iter_mut().zip(fill) {
+                    *channel += (f32::from(*fill) - *channel) * opacity;
+                }
+            }
+        }
+        color.map(|channel| channel.round() as u8)
+    }
 }
 
 fn solid(paint: &usvg::Paint) -> Option<[u8; 3]> {
@@ -674,11 +478,21 @@ fn solid(paint: &usvg::Paint) -> Option<[u8; 3]> {
     }
 }
 
-fn collect_colors(group: &usvg::Group, colors: &mut PaintedColors) {
+fn collect_colors(group: &usvg::Group, opacity: f32, colors: &mut PaintedColors) {
+    let opacity = opacity * group.opacity().get();
     for node in group.children() {
         match node {
-            usvg::Node::Group(group) => collect_colors(group, colors),
+            usvg::Node::Group(group) => collect_colors(group, opacity, colors),
             usvg::Node::Path(path) => {
+                if let Some(fill) = path.fill()
+                    && let Some(color) = solid(fill.paint())
+                {
+                    colors.shapes.push((
+                        path.abs_bounding_box(),
+                        color,
+                        opacity * fill.opacity().get(),
+                    ));
+                }
                 if let Some(stroke) = path.stroke()
                     && stroke.opacity().get() > 0.0
                     && let Some(color) = solid(stroke.paint())
@@ -687,6 +501,7 @@ fn collect_colors(group: &usvg::Group, colors: &mut PaintedColors) {
                 }
             }
             usvg::Node::Text(text) => {
+                let behind = colors.behind(text.abs_bounding_box());
                 for chunk in text.chunks() {
                     for span in chunk.spans() {
                         if let Some(fill) = span.fill()
@@ -698,7 +513,11 @@ fn collect_colors(group: &usvg::Group, colors: &mut PaintedColors) {
                                 .get(span.start()..span.end())
                                 .unwrap_or_default()
                                 .to_string();
-                            colors.text_fills.push((content, color));
+                            colors.texts.push(PaintedText {
+                                content,
+                                fill: color,
+                                behind,
+                            });
                         }
                     }
                 }
@@ -730,36 +549,34 @@ fn background_of(theme: &MermaidTheme) -> [u8; 3] {
     [background.r, background.g, background.b].map(|channel| (channel * 255.0).round() as u8)
 }
 
-/// Text drawn straight onto the preview background must stand out from it,
+/// Text must stand out from the shape or the preview background it is drawn on,
 /// and on a dark theme no line may be darker than the background — merman's
 /// light-mode defaults (black markers, black tree lines, `#444444` C4
 /// relations) are exactly what disappeared before these kinds were themed.
 #[test]
 fn newer_diagrams_stay_readable_on_light_and_dark_themes() {
-    // C4 writes its box captions in white onto its own dark blue and gray
-    // boxes, whatever the page background is.
-    const C4_BOX_CAPTION: [u8; 3] = [0xff, 0xff, 0xff];
-
     let mut problems = Vec::new();
     for (theme_name, theme) in both_themes() {
         let background = background_of(&theme);
         for (name, _) in NEWER_DIAGRAMS {
             let svg = render_newer(name, theme_name, &theme);
-            let mut colors = PaintedColors::default();
-            collect_colors(parse_with_fonts(&svg).root(), &mut colors);
+            let mut colors = PaintedColors::new(background);
+            collect_colors(parse_with_fonts(&svg).root(), 1.0, &mut colors);
             assert!(
-                !colors.text_fills.is_empty(),
+                !colors.texts.is_empty(),
                 "{name} ({theme_name}) should draw some text"
             );
 
-            for (text, fill) in &colors.text_fills {
-                if name.starts_with("c4") && *fill == C4_BOX_CAPTION {
-                    continue;
-                }
-                let ratio = contrast(*fill, background);
+            for PaintedText {
+                content,
+                fill,
+                behind,
+            } in &colors.texts
+            {
+                let ratio = contrast(*fill, *behind);
                 if ratio < 3.0 {
                     problems.push(format!(
-                        "{name} ({theme_name}): text {text:?} in {fill:02x?} has contrast {ratio:.2}"
+                        "{name} ({theme_name}): text {content:?} in {fill:02x?} on {behind:02x?} has contrast {ratio:.2}"
                     ));
                 }
             }
@@ -799,7 +616,7 @@ fn c4_relations_and_boundaries_use_the_theme_instead_of_fixed_gray() {
 #[test]
 fn c4_keeps_colors_the_diagram_sets_itself() {
     let source = "C4Context\n    Person(a, \"A\")\n    System(b, \"B\")\n    Rel(a, b, \"uses\")\n    UpdateRelStyle(a, b, $textColor=\"#ff0000\", $lineColor=\"#00ff00\")";
-    let svg = mermaid_render::render_to_svg(source, &rgb_theme(), &svg_renderer())
+    let svg = mermaid_render::render_to_svg(source, &dark_theme(), &svg_renderer())
         .expect("render failed");
     assert!(svg.contains("#ff0000"), "{svg}");
     assert!(svg.contains("#00ff00"), "{svg}");
@@ -809,17 +626,26 @@ fn c4_keeps_colors_the_diagram_sets_itself() {
 fn sankey_nodes_keep_their_colors_and_links_stay_visible_on_dark() {
     for (theme_name, theme) in both_themes() {
         let svg = render_newer("sankey", theme_name, &theme);
+        let mut colors = PaintedColors::new(background_of(&theme));
+        collect_colors(parse_with_fonts(&svg).root(), 1.0, &mut colors);
+        let node_fills = colors
+            .shapes
+            .iter()
+            .map(|(_, fill, _)| *fill)
+            .collect::<std::collections::HashSet<_>>();
         assert!(
-            svg.contains(r##"fill="#4e79a7" style="fill: #4e79a7;""##),
-            "{theme_name}: a sankey node should keep its own color over the generic node rule: {svg}"
+            node_fills.len() >= 4,
+            "{theme_name}: each of the four nodes should keep its own color: {node_fills:02x?}"
         );
         // Links are drawn over the node labels, so on a dark theme they must
         // lighten what is below them: a normal blend dims the label text.
-        assert_eq!(
-            svg.contains("mix-blend-mode: screen !important"),
-            theme.dark_mode,
-            "{theme_name}: multiplied links vanish only on a dark background"
-        );
+        if theme.dark_mode {
+            assert!(
+                !svg.contains("multiply"),
+                "{theme_name}: multiplied links vanish on a dark background"
+            );
+            assert!(svg.contains("mix-blend-mode:screen"), "{theme_name}: {svg}");
+        }
         assert!(
             !svg.contains("mix-blend-mode: normal"),
             "{theme_name}: links drawn normally over the labels veil them"
@@ -828,20 +654,11 @@ fn sankey_nodes_keep_their_colors_and_links_stay_visible_on_dark() {
 }
 
 #[test]
-fn treemap_labels_follow_the_theme_but_keep_class_def_colors() {
+fn treemap_labels_keep_class_def_colors() {
     let source = "treemap-beta\n\"Products\"\n    \"Electronics\":::whiteText\n        \"Phones\": 40\n    \"Furniture\"\n        \"Chairs\": 25\n\nclassDef whiteText fill:#2c3e50,color:#ffffff;";
     for (theme_name, theme) in both_themes() {
         let svg =
             mermaid_render::render_to_svg(source, &theme, &svg_renderer()).expect("render failed");
-        let text = format!("fill:{};", css_hex(theme.text_color));
-        let furniture_label = svg
-            .split("<text")
-            .find(|element| element.contains("Furniture"))
-            .expect("the Furniture section label should be drawn");
-        assert!(
-            furniture_label.contains(&text),
-            "{theme_name}: an unstyled label should use the theme text color: {furniture_label}"
-        );
         let electronics_label = svg
             .split("<text")
             .find(|element| element.contains("Electronics"))
@@ -861,21 +678,13 @@ fn treemap_labels_follow_the_theme_but_keep_class_def_colors() {
 
 #[test]
 fn event_modeling_boxes_are_tinted_for_the_theme() {
-    let svg = render_newer("eventmodeling", "dark", &rgb_theme());
+    let svg = render_newer("eventmodeling", "dark", &dark_theme());
     for pastel in ["#bcd6fe", "#ffb778", "#d3f1a2", "rgb(250,250,250)"] {
         assert!(
             !svg.contains(pastel),
             "the light-mode default {pastel} should not be used on a dark theme"
         );
     }
-}
-
-fn css_hex(color: Hsla) -> String {
-    let [red, green, blue] = {
-        let rgba = gpui::Rgba::from(color);
-        [rgba.r, rgba.g, rgba.b].map(|channel| (channel * 255.0).round() as u8)
-    };
-    format!("#{red:02x}{green:02x}{blue:02x}")
 }
 
 fn svg_renderer() -> SvgRenderer {

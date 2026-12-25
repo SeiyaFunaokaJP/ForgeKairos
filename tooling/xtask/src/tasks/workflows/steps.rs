@@ -27,6 +27,16 @@ pub(crate) fn cargo_nextest(platform: Platform) -> Nextest {
     ))
 }
 
+/// Runs the tests of the gpui subtree. It is a workspace of its own, so `cargo_nextest` does not
+/// reach it.
+pub(crate) fn cargo_nextest_gpui(platform: Platform) -> Step<Run> {
+    named::run(
+        platform,
+        "cargo nextest run --locked --workspace --no-fail-fast --no-tests=warn",
+    )
+    .working_directory("third_party/gpui")
+}
+
 impl Nextest {
     #[allow(dead_code)]
     pub(crate) fn with_filter_expr(mut self, filter_expr: &str) -> Self {
@@ -779,6 +789,7 @@ pub fn download_artifact() -> DownloadArtifactStep {
 /// and beyond for a full list of available permissions.
 pub(crate) enum TokenPermissions {
     Contents,
+    Metadata,
     Issues,
     Members,
     PullRequests,
@@ -789,6 +800,7 @@ impl TokenPermissions {
     pub fn environment_name(&self) -> &'static str {
         match self {
             TokenPermissions::Contents => "permission-contents",
+            TokenPermissions::Metadata => "permission-metadata",
             TokenPermissions::Issues => "permission-issues",
             TokenPermissions::Members => "permission-members",
             TokenPermissions::PullRequests => "permission-pull-requests",

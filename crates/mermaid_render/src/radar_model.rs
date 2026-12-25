@@ -27,7 +27,7 @@
 //! statements (title, axes, curves, then the options).
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 use crate::mermaid_model::{
@@ -1014,7 +1014,7 @@ pub fn is_valid_radar_number(text: &str) -> bool {
 mod tests {
     use super::*;
     use crate::{MermaidTheme, render_to_svg};
-    use merman::{Engine, ParseOptions};
+    use merman::{MermaidEngine, ParseOptions};
 
     /// The template `markdown::InsertMermaidDiagram` writes, which has to come
     /// back byte for byte. The editor's tests read it from the action itself.
@@ -1043,8 +1043,8 @@ mod tests {
         );
     }
 
-    fn merman_model(source: &str) -> Option<merman::diagrams::radar::RadarDiagramRenderModel> {
-        let parsed = Engine::new()
+    fn merman_model(source: &str) -> Option<merman::model::families::radar::RadarDiagramModel> {
+        let parsed = MermaidEngine::new()
             .parse_diagram_for_render_model_sync(source, ParseOptions::strict())
             .ok()??;
         match parsed.into_parts().1 {
@@ -1056,12 +1056,6 @@ mod tests {
     fn number(text: &str) -> f64 {
         text.parse::<f64>()
             .unwrap_or_else(|error| panic!("`{text}` should be a number: {error}"))
-    }
-
-    fn json_number(value: &serde_json::Value) -> f64 {
-        value
-            .as_f64()
-            .unwrap_or_else(|| panic!("{value} should be a number"))
     }
 
     /// What Mermaid draws from `source` is what the document says: the same
@@ -1098,7 +1092,7 @@ mod tests {
                 "{source}"
             );
             assert_eq!(
-                theirs.entries.iter().map(json_number).collect::<Vec<_>>(),
+                theirs.entries,
                 ours.values
                     .iter()
                     .map(|value| number(value))
@@ -1121,17 +1115,17 @@ mod tests {
             "{source}"
         );
         assert_eq!(
-            json_number(&model.options.ticks),
+            model.options.ticks,
             options.ticks.as_deref().map_or(5.0, number),
             "{source}"
         );
         assert_eq!(
-            json_number(&model.options.min),
+            model.options.min,
             options.min.as_deref().map_or(0.0, number),
             "{source}"
         );
         assert_eq!(
-            model.options.max.as_ref().map(json_number),
+            model.options.max,
             options.max.as_deref().map(number),
             "{source}"
         );

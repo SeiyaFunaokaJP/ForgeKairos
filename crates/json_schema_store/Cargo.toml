@@ -19,6 +19,7 @@ default = []
 fs = { workspace = true, features = ["test-support"] }
 gpui = { workspace = true, features = ["test-support"] }
 i18n_catalog = { workspace = true, features = ["test-support"] }
+jsonschema.workspace = true
 language = { workspace = true, features = ["test-support"] }
 project = { workspace = true, features = ["test-support"] }
 settings = { workspace = true, features = ["test-support"] }

@@ -129,6 +129,10 @@ actions!(
         CancelMacro,
         /// Restarts an exited shell in the same working directory.
         RestartTerminal,
+        /// Opens the terminal output in a new untitled buffer.
+        OpenOutputInEditor,
+        /// Opens the selected terminal text in a new untitled buffer.
+        OpenSelectionInEditor,
     ]
 );
 
@@ -1508,6 +1512,16 @@ impl TerminalView {
                     },
                 )
                 .action(i18n::t!("Select All"), Box::new(SelectAll))
+                .action(
+                    i18n::t!("Open Output in Editor"),
+                    Box::new(OpenOutputInEditor),
+                )
+                .when(has_selection, |menu| {
+                    menu.action(
+                        i18n::t!("Open Selection in Editor"),
+                        Box::new(OpenSelectionInEditor),
+                    )
+                })
                 .when(
                     !self.read_only && !matches!(self.mode, TerminalMode::Embedded { .. }),
                     |menu| menu.action(i18n::tc!("terminal", "Clear"), Box::new(Clear)),
@@ -1840,6 +1854,66 @@ impl TerminalView {
     fn toggle_vi_mode(&mut self, _: &ToggleViMode, _: &mut Window, cx: &mut Context<Self>) {
         self.terminal.update(cx, |term, _| term.toggle_vi_mode());
         cx.notify();
+    }
+
+    fn open_output_in_editor(
+        &mut self,
+        _: &OpenOutputInEditor,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let content = self.terminal.read(cx).get_content();
+        self.open_text_in_editor(content, window, cx);
+    }
+
+    fn open_selection_in_editor(
+        &mut self,
+        _: &OpenSelectionInEditor,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(content) = self.terminal.read(cx).selection_text().map(str::to_owned) else {
+            return;
+        };
+        self.open_text_in_editor(content, window, cx);
+    }
+
+    fn open_text_in_editor(
+        &mut self,
+        content: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(workspace) = self.workspace.upgrade() else {
+            return;
+        };
+
+        let project = workspace.read(cx).project().clone();
+
+        window
+            .spawn(cx, async move |cx| {
+                let buffer = project
+                    .update(cx, |project, cx| project.create_buffer(None, true, cx))
+                    .await?;
+
+                buffer.update(cx, |buffer, cx| {
+                    buffer.set_text(content, cx);
+                });
+
+                workspace.update_in(cx, |workspace, window, cx| {
+                    workspace.add_item_to_active_pane(
+                        Box::new(cx.new(|cx| {
+                            Editor::for_buffer(buffer, Some(project.clone()), window, cx)
+                        })),
+                        None,
+                        true,
+                        window,
+                        cx,
+                    );
+                })?;
+                anyhow::Ok(())
+            })
+            .detach_and_log_err(cx);
     }
 
     pub fn should_show_cursor(&self, focused: bool, cx: &mut Context<Self>) -> bool {
@@ -2620,6 +2694,8 @@ impl Render for TerminalView {
             .on_action(cx.listener(TerminalView::scroll_to_top))
             .on_action(cx.listener(TerminalView::scroll_to_bottom))
             .on_action(cx.listener(TerminalView::toggle_vi_mode))
+            .on_action(cx.listener(TerminalView::open_output_in_editor))
+            .on_action(cx.listener(TerminalView::open_selection_in_editor))
             .on_action(cx.listener(TerminalView::show_character_palette))
             .on_action(cx.listener(TerminalView::select_all))
             .on_action(cx.listener(TerminalView::rerun_task))
@@ -2650,9 +2726,7 @@ impl Render for TerminalView {
                             || this
                                 .terminal
                                 .read(cx)
-                                .last_content
-                                .selection_text
-                                .as_ref()
+                                .selection_text()
                                 .is_some_and(|text| !text.is_empty());
                         this.deploy_context_menu(event.position, has_selection, window, cx);
                         cx.notify();
@@ -3307,10 +3381,9 @@ impl SearchableItem for TerminalView {
     ) -> String {
         self.terminal()
             .read(cx)
-            .last_content
-            .selection_text
-            .clone()
+            .selection_text()
             .unwrap_or_default()
+            .to_owned()
     }
 
     /// Focus match at given index into the Vec of matches
@@ -3669,6 +3742,79 @@ mod tests {
     }
 
     #[gpui::test]
+    async fn open_output_in_editor_dumps_terminal_content(cx: &mut TestAppContext) {
+        let (project, workspace, window_handle) = init_test_with_window(cx).await;
+        let (_pane, terminal, _terminal_view) =
+            add_display_only_terminal(&project, window_handle, true, false, cx);
+        let mut cx = VisualTestContext::from_window(window_handle.into(), cx);
+
+        let expected = cx.update(|window, cx| {
+            terminal.update(cx, |terminal, cx| {
+                terminal.write_output(b"hello\r\nworld\r\n", cx);
+                terminal.sync(MouseInputMode::ReportToTerminal, window, cx);
+                terminal.get_content()
+            })
+        });
+        cx.run_until_parked();
+
+        cx.update(|window, cx| {
+            window.dispatch_action(Box::new(OpenOutputInEditor), cx);
+        });
+        cx.run_until_parked();
+
+        cx.update(|_, cx| {
+            let editor = workspace
+                .read(cx)
+                .active_item(cx)
+                .and_then(|item| item.downcast::<Editor>())
+                .expect("terminal output should be open in an editor");
+            assert_eq!(
+                editor.read(cx).buffer().read(cx).snapshot(cx).text(),
+                expected
+            );
+        });
+    }
+
+    #[gpui::test]
+    async fn open_selection_in_editor_dumps_selected_text(cx: &mut TestAppContext) {
+        let (project, workspace, window_handle) = init_test_with_window(cx).await;
+        let (_pane, terminal, _terminal_view) =
+            add_display_only_terminal(&project, window_handle, true, false, cx);
+        let mut cx = VisualTestContext::from_window(window_handle.into(), cx);
+
+        let expected = cx.update(|window, cx| {
+            terminal.update(cx, |terminal, cx| {
+                terminal.write_output(b"hello\r\nworld\r\n", cx);
+                terminal.sync(MouseInputMode::ReportToTerminal, window, cx);
+                terminal.select_all();
+                terminal.sync(MouseInputMode::ReportToTerminal, window, cx);
+                terminal
+                    .selection_text()
+                    .map(str::to_owned)
+                    .expect("select all should produce a selection")
+            })
+        });
+        cx.run_until_parked();
+
+        cx.update(|window, cx| {
+            window.dispatch_action(Box::new(OpenSelectionInEditor), cx);
+        });
+        cx.run_until_parked();
+
+        cx.update(|_, cx| {
+            let editor = workspace
+                .read(cx)
+                .active_item(cx)
+                .and_then(|item| item.downcast::<Editor>())
+                .expect("terminal selection should be open in an editor");
+            assert_eq!(
+                editor.read(cx).buffer().read(cx).snapshot(cx).text(),
+                expected
+            );
+        });
+    }
+
+    #[gpui::test]
     async fn test_mouse_wheel_zoom(cx: &mut TestAppContext) {
         let (project, _workspace, window_handle) = init_test_with_window(cx).await;
         let (_pane, _terminal, terminal_view) =
@@ -3872,9 +4018,8 @@ mod tests {
         assert!(
             terminal
                 .read_with(&cx, |terminal, _| terminal
-                    .last_content
-                    .selection_text
-                    .clone())
+                    .selection_text()
+                    .map(str::to_owned))
                 .is_some_and(|text| !text.is_empty()),
         );
         cx.simulate_keystrokes("y");
@@ -4386,7 +4531,7 @@ mod tests {
             Project::remote(
                 remote_client,
                 params.client.clone(),
-                params.node_runtime.clone(),
+                params.managed_resources.clone(),
                 params.user_store.clone(),
                 params.languages.clone(),
                 params.fs.clone(),
@@ -4471,7 +4616,7 @@ mod tests {
             Project::remote(
                 remote_client,
                 params.client.clone(),
-                params.node_runtime.clone(),
+                params.managed_resources.clone(),
                 params.user_store.clone(),
                 params.languages.clone(),
                 params.fs.clone(),

@@ -545,11 +545,11 @@ const ADDED_AFTER_THE_MIGRATION: &[(&str, &str)] = &[
         "コミットグラフの各行の日付を相対表示と絶対表示のどちらにするかを設定します。",
     ),
     (
-        "p12.i38[agent.auto_generate_thread_titles].title",
+        "p12.i39[agent.auto_generate_thread_titles].title",
         "スレッドタイトルを自動生成",
     ),
     (
-        "p12.i38[agent.auto_generate_thread_titles].description",
+        "p12.i39[agent.auto_generate_thread_titles].description",
         "要約用のモデルで ForgeKairos Agent のスレッドのタイトルを自動生成するかどうかを設定します。オフにすると、タイトルは手動で要求したときだけ作成されます。",
     ),
     // ForgeKairos: the remote host's CPU core limit, which moves the
@@ -568,6 +568,15 @@ const ADDED_AFTER_THE_MIGRATION: &[(&str, &str)] = &[
     (
         "p6.i14[title_bar.show].description",
         "タイトルバーとウィンドウのボタンを表示するタイミングです。",
+    ),
+    // Added by upstream v1.33.0.
+    (
+        "p12.i32[agent.terminal_output_limit_bytes].title",
+        "ターミナル出力の上限 (バイト)",
+    ),
+    (
+        "p12.i32[agent.terminal_output_limit_bytes].description",
+        "コマンドで先頭や末尾の行数が指定されていないときに、ターミナルツールの出力をエージェントに送る最大サイズ (バイト) です。この上限を超えた出力は切り捨てられます。",
     ),
 ];
 
@@ -1464,7 +1473,7 @@ async fn open_settings_window(
     let project = cx.update(|cx| {
         Project::local(
             app_state.client.clone(),
-            app_state.node_runtime.clone(),
+            app_state.managed_resources.clone(),
             app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
@@ -1755,7 +1764,7 @@ async fn english_search_still_matches_the_start_of_words(cx: &mut TestAppContext
     // with the table, but "ine" and "mat" would find more if ASCII matched
     // inside words ("line", "format").
     for (query, expected_count, expected_best_match) in [
-        ("line", 58, "Buffer Font"),
+        ("line", 59, "Buffer Font"),
         ("font size", 15, "Font"),
         ("tab", 44, "Tab Bar"),
         ("index", 12, "Symbol Index"),

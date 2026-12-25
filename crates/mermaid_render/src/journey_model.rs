@@ -26,7 +26,7 @@ use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 use crate::mermaid_model::{INDENT, first_statement_line, join_lines, keyword_tail, scan_preamble};
@@ -665,14 +665,14 @@ pub fn are_valid_journey_people(people: &[String]) -> bool {
 mod tests {
     use super::*;
     use crate::{MermaidTheme, render_to_svg};
-    use merman::{Engine, ParseOptions};
+    use merman::{MermaidEngine, ParseOptions};
 
     /// The template `markdown::InsertMermaidDiagram` inserts, copied from
     /// `editor::actions::MermaidDiagramKind::Journey`; the editor's own tests
     /// read it from the action.
     const TEMPLATE: &str = "journey\n    %% 作業 : 満足度 (1〜5) : 関わる人\n    title 購入までの流れ\n    section 探す\n      商品を検索する: 4: 利用者\n      比較する: 3: 利用者\n    section 買う\n      カートに入れる: 5: 利用者\n      支払う: 2: 利用者, 店舗";
 
-    type Reading = (Option<String>, Vec<(String, String, i64, Vec<String>)>);
+    type Reading = (Option<String>, Vec<(String, String, f64, Vec<String>)>);
 
     fn parse(source: &str) -> JourneyDocument {
         parse_journey(source).unwrap_or_else(|error| panic!("{source} should parse: {error}"))
@@ -716,7 +716,7 @@ mod tests {
     /// What `merman` itself reads from `source`: the title, and each task as
     /// its section, trimmed name, score and people.
     fn merman_reading(source: &str) -> Reading {
-        let parsed = Engine::new()
+        let parsed = MermaidEngine::new()
             .parse_diagram_for_render_model_sync(source, ParseOptions::strict())
             .unwrap_or_else(|error| panic!("merman should read {source}: {error}"))
             .unwrap_or_else(|| panic!("merman should find a diagram in {source}"));
@@ -755,7 +755,7 @@ mod tests {
                         (
                             section.name.clone().unwrap_or_default(),
                             task.name.clone(),
-                            i64::from(task.score),
+                            f64::from(task.score),
                             task.people.clone(),
                         )
                     })

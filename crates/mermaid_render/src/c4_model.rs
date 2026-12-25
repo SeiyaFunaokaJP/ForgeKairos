@@ -25,7 +25,7 @@
 //! the statement).
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::PreservedLine;
 use crate::mermaid_model::{INDENT, first_statement_line, join_lines, keyword_tail, scan_preamble};
@@ -1972,7 +1972,7 @@ fn is_valid_c4_argument(argument: &C4Argument) -> bool {
 mod tests {
     use super::*;
     use crate::{MermaidTheme, render_to_svg};
-    use merman::{Engine, ParseOptions};
+    use merman::{MermaidEngine, ParseOptions};
 
     const TEMPLATE: &str = "C4Context\n    %% Person は利用者、System は自システム、System_Ext は外部、Rel は関係\n    title 受注システムの全体像\n    Person(customer, \"顧客\", \"商品を注文する\")\n    System(shop, \"受注システム\", \"注文を受け付ける\")\n    System_Ext(mail, \"メール配信\", \"通知を送る\")\n    Rel(customer, shop, \"注文する\")\n    Rel(shop, mail, \"通知を依頼する\")";
 
@@ -2001,7 +2001,7 @@ mod tests {
     /// What `merman` itself reads from `source`: the shapes, boundaries,
     /// relationships, title and layout, as JSON.
     fn merman_model(source: &str) -> serde_json::Value {
-        Engine::new()
+        MermaidEngine::new()
             .parse_diagram_sync(source, ParseOptions::strict())
             .unwrap_or_else(|error| panic!("merman should read {source}: {error}"))
             .unwrap_or_else(|| panic!("merman should find a diagram in {source}"))

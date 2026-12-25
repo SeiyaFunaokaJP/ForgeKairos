@@ -32,7 +32,7 @@
 //! they do in [`crate::gantt_model`].
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 use crate::mermaid_model::{first_statement_line, join_lines, keyword_tail, scan_preamble};
@@ -1055,7 +1055,7 @@ pub fn mindmap_node_problem(node: &MindmapNode) -> Option<String> {
 mod tests {
     use super::*;
     use crate::{MermaidTheme, render_to_svg};
-    use merman::{Engine, ParseOptions};
+    use merman::{MermaidEngine, ParseOptions};
 
     const TEMPLATE: &str = "mindmap\n  root((中心テーマ))\n    分類A\n      項目1\n      項目2\n    分類B\n      項目3";
 
@@ -1472,7 +1472,7 @@ mod tests {
 
     /// Each edge as the labels of its two ends, the way `merman` connects them.
     fn merman_edges(source: &str) -> Vec<(String, String)> {
-        let parsed = Engine::new()
+        let parsed = MermaidEngine::new()
             .parse_diagram_for_render_model_sync(source, ParseOptions::strict())
             .unwrap_or_else(|error| panic!("merman should read {source:?}: {error}"))
             .unwrap_or_else(|| panic!("merman should find a diagram in {source:?}"));
@@ -1529,7 +1529,7 @@ mod tests {
         for source in ["mindmap\n  root\n\ta", "mindmap\n\troot\n  a\n\tb"] {
             assert!(parse_mindmap(source).is_err(), "{source:?}");
             assert!(
-                Engine::new()
+                MermaidEngine::new()
                     .parse_diagram_for_render_model_sync(source, ParseOptions::strict())
                     .is_err(),
                 "merman should refuse {source:?} too"

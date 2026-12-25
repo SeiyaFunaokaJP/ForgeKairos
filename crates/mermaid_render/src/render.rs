@@ -13,7 +13,7 @@ use merman::svg::{
     TextMeasurementProfileIdentity, TextStyle,
 };
 
-use crate::{MermaidTheme, css_color};
+use crate::MermaidTheme;
 
 pub(super) fn render_mermaid(
     source: &str,
@@ -26,21 +26,10 @@ pub(super) fn render_mermaid(
     let id = COUNTER.fetch_add(1, Ordering::Relaxed);
     let diagram_id = format!("merman-{id}");
 
-    let edge_label_background = css_color(theme.edge_label_background);
-    // Apply merman's raster-safe pipeline before Zed-specific styling. The
-    // pipeline handles generic rasterizer compatibility cleanup: foreignObject
-    // fallback text, unsupported CSS removal, and invalid SVG attribute cleanup.
-    // Zed also strips merman's existing `!important` declarations before
-    // injecting its own theme CSS so host styling wins consistently in usvg/resvg.
-    let pipeline = merman::svg::SvgPipeline::resvg_safe()
-        .with_postprocessor(
-            merman::svg::ScopedCssPostprocessor::new(format!(
-                "span.edgeLabel.edgeLabel {{ background: {edge_label_background}; }}"
-            ))
-            .with_existing_style_merge(),
-        )
-        .with_postprocessor(merman::svg::CssOverridePostprocessor::strip_existing_important());
     let control = merman::OperationControl::new();
+    let renderer = merman::Renderer::new().with_presentation_engine(
+        merman::MermaidEngine::new().with_site_config(to_merman_config(theme)?),
+    );
     let label_measurer = Arc::new(LabelMeasurer {
         svg_renderer: svg_renderer.clone(),
         font_family: theme.font_family.clone(),
@@ -66,22 +55,18 @@ pub(super) fn render_mermaid(
             diagram_id: Some(diagram_id),
             ..merman::svg::SvgRenderOptions::default()
         },
-        pipeline: Some(pipeline),
+        pipeline: Some(merman::svg::SvgPipeline::resvg_safe()),
         ..merman::SvgRequest::default()
-    };
+    }
+    .with_native_theme(theme.selection()?);
 
-    let output = merman::Renderer::new()
-        .with_engine(merman::Engine::new().with_site_config(to_merman_config(theme)?))
-        .render(merman::RenderRequest::svg(source, control, request));
+    let output = renderer.render_svg_data(merman::RenderRequest::svg(source, control, request));
     if let Some(error) = label_measurer.error.get() {
         return Err(anyhow!("failed to measure mermaid text: {error}"));
     }
-    let merman::RenderOutput::Svg(Some(svg)) = output.context("merman render failed")? else {
-        return Err(anyhow!("merman returned no SVG for the given input"));
-    };
-    let (svg, _) = svg.into_parts();
-
-    Ok(svg)
+    output
+        .context("merman render failed")?
+        .context("merman found no diagram")
 }
 
 const MEASUREMENT_BUDGET: usize = 2 << 20;
@@ -94,8 +79,16 @@ struct LabelMeasurer {
     control: merman::OperationControl,
 }
 
+#[derive(PartialEq, Eq, Hash)]
+struct FontKey {
+    family: String,
+    size_bits: u32,
+    weight: String,
+    style: String,
+}
+
 struct Measurements {
-    widths: HashMap<(String, u64, Option<String>, Option<String>), f64>,
+    widths: HashMap<FontKey, HashMap<String, f64>>,
     remaining_budget: usize,
 }
 
@@ -104,37 +97,45 @@ impl LabelMeasurer {
         if self.error.get().is_some() {
             return 0.0;
         }
-        let key = (
-            text.to_owned(),
-            style.font_size.to_bits(),
-            style.font_weight.clone(),
-            style.font_style.clone(),
-        );
-        let mut measurements = self
-            .measurements
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if let Some(width) = measurements.widths.get(&key) {
-            return *width;
-        }
-        let Some(remaining_budget) = measurements
-            .remaining_budget
-            .checked_sub(measurement_cost(text))
-        else {
-            return self.fail("the diagram has too much text".to_string());
-        };
-        measurements.remaining_budget = remaining_budget;
         let font = SvgTextFont {
-            family: &self.font_family,
+            family: style
+                .font_family
+                .as_deref()
+                .filter(|family| !family.is_empty())
+                .unwrap_or(&self.font_family),
             size: style.font_size as f32,
             weight: style.font_weight.as_deref().unwrap_or("normal"),
             style: style.font_style.as_deref().unwrap_or("normal"),
         };
+        let mut measurements = self
+            .measurements
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let Measurements {
+            widths,
+            remaining_budget,
+        } = &mut *measurements;
+        let widths = widths
+            .entry(FontKey {
+                family: font.family.to_owned(),
+                size_bits: font.size.to_bits(),
+                weight: font.weight.to_owned(),
+                style: font.style.to_owned(),
+            })
+            .or_default();
+        if let Some(width) = widths.get(text) {
+            return *width;
+        }
+        let Some(budget_after_measurement) = remaining_budget.checked_sub(measurement_cost(text))
+        else {
+            return self.fail("the diagram has too much text".to_string());
+        };
+        *remaining_budget = budget_after_measurement;
         let width = match self.svg_renderer.measure_text_width(text, &font) {
             Ok(width) => f64::from(width),
             Err(error) => return self.fail(error.to_string()),
         };
-        measurements.widths.insert(key, width);
+        widths.insert(text.to_owned(), width);
         width
     }
 
@@ -150,103 +151,8 @@ fn measurement_cost(text: &str) -> usize {
     64 + len + len.saturating_mul(len) / 4096
 }
 
-fn to_merman_config(theme: &MermaidTheme) -> Result<merman::MermaidConfig> {
-    let primary = css_color(theme.primary_color);
-    let primary_text = css_color(theme.primary_text_color);
-    let primary_border = css_color(theme.primary_border_color);
-    let line = css_color(theme.line_color);
-    let secondary = css_color(theme.secondary_color);
-    let tertiary = css_color(theme.tertiary_color);
-    let background = css_color(theme.background);
-    let cluster_bg = css_color(theme.cluster_background);
-    let cluster_border = css_color(theme.cluster_border);
-    let edge_label_bg = css_color(theme.edge_label_background);
-    let text = css_color(theme.text_color);
-    let note_bg = css_color(theme.note_background);
-    let note_border = css_color(theme.note_border);
-    let actor_bg = css_color(theme.actor_background);
-    let actor_border = css_color(theme.actor_border);
-    let activation_bg = css_color(theme.activation_background);
-    let activation_border = css_color(theme.activation_border);
-    let er_odd = css_color(theme.er_attr_bg_odd);
-    let er_even = css_color(theme.er_attr_bg_even);
-    let git: [String; 8] = theme.git_branch_colors.map(css_color);
-    let git_lbl: [String; 8] = theme.git_branch_label_colors.map(css_color);
-
-    let mut theme_vars = serde_json::json!({
-        "primaryColor": primary,
-        "primaryTextColor": primary_text,
-        "primaryBorderColor": primary_border,
-        "lineColor": line,
-        "secondaryColor": secondary,
-        "secondaryTextColor": text,
-        "tertiaryColor": tertiary,
-        "tertiaryTextColor": text,
-        "background": background,
-        "mainBkg": primary,
-        "nodeBorder": primary_border,
-        "nodeTextColor": primary_text,
-        "clusterBkg": cluster_bg,
-        "clusterBorder": cluster_border,
-        "titleColor": text,
-        "edgeLabelBackground": edge_label_bg,
-        "textColor": text,
-        "fontFamily": theme.font_family,
-        "noteBkgColor": note_bg,
-        "noteBorderColor": note_border,
-        "noteTextColor": text,
-        "actorBkg": actor_bg,
-        "actorBorder": actor_border,
-        "actorTextColor": primary_text,
-        "labelTextColor": text,
-        "loopTextColor": text,
-        "signalColor": text,
-        "signalTextColor": text,
-        "activationBkgColor": activation_bg,
-        "activationBorderColor": activation_border,
-        "classText": text,
-        "labelColor": primary_text,
-        "attributeBackgroundColorOdd": er_odd,
-        "attributeBackgroundColorEven": er_even,
-        "pieTitleTextColor": text,
-        "pieSectionTextColor": text,
-        "pieLegendTextColor": text,
-        "pieStrokeColor": primary_border,
-        "pieOuterStrokeColor": primary_border,
-        "quadrant1Fill": primary,
-        "quadrant2Fill": primary,
-        "quadrant3Fill": primary,
-        "quadrant4Fill": primary,
-        "quadrant1TextFill": text,
-        "quadrant2TextFill": text,
-        "quadrant3TextFill": text,
-        "quadrant4TextFill": text,
-        "quadrantPointFill": line,
-        "quadrantPointTextFill": text,
-        "quadrantTitleFill": text,
-        "quadrantXAxisTextFill": text,
-        "quadrantYAxisTextFill": text,
-        "quadrantExternalBorderStrokeFill": primary_border,
-        "quadrantInternalBorderStrokeFill": primary_border,
-    });
-
-    if let Some(map) = theme_vars.as_object_mut() {
-        for (((i, color), label), pie_number) in git.iter().enumerate().zip(&git_lbl).zip(1..) {
-            map.insert(format!("cScale{i}"), color.clone().into());
-            map.insert(format!("cScaleLabel{i}"), label.clone().into());
-            map.insert(format!("pie{pie_number}"), color.clone().into());
-            map.insert(format!("venn{pie_number}"), color.clone().into());
-            // merman 0.8 strokes a treemap section in `cScalePeer{i}`, which
-            // the base theme darkens from `cScale{i}` and which would then be
-            // darker than a dark background.
-            if theme.dark_mode {
-                map.insert(format!("cScalePeer{i}"), color.clone().into());
-            }
-        }
-        insert_newer_diagram_theme_variables(map, theme);
-    }
-
-    let mut secure_keys = merman::generated::default_site_config()
+fn to_merman_config(theme: &MermaidTheme) -> Result<merman::SourcePresentationConfig> {
+    let mut secure_keys = merman::default_site_config()
         .as_value()
         .get("secure")
         .and_then(serde_json::Value::as_array)
@@ -254,114 +160,34 @@ fn to_merman_config(theme: &MermaidTheme) -> Result<merman::MermaidConfig> {
         .context("merman has no default secure keys")?;
     secure_keys.extend(["themeVariables", "fontSize"].map(serde_json::Value::from));
 
-    Ok(merman::MermaidConfig::from_value(serde_json::json!({
-        "theme": "base",
-        "look": "classic",
-        "secure": secure_keys,
-        "darkMode": theme.dark_mode,
-        "fontFamily": theme.font_family,
-        // resvg can't rasterize HTML `<foreignObject>` labels, so merman's
-        // raster-safe pipeline replaces them with wrapped native SVG text.
-        "htmlLabels": true,
-        "flowchart": {
+    Ok(merman::SourcePresentationConfig::from_value(
+        serde_json::json!({
+            "look": "classic",
+            "secure": secure_keys,
+            "fontFamily": theme.font_family,
+            // resvg can't rasterize HTML `<foreignObject>` labels, so merman's
+            // raster-safe pipeline replaces them with wrapped native SVG text.
             "htmlLabels": true,
-            "padding": 16,
-            "wrappingWidth": 200,
-            "minNodeWidth": 0,
-        },
-        "state": {
-            "wrappingWidth": 200,
-            "minNodeWidth": 0,
-        },
-        "themeVariables": theme_vars,
-        // These diagrams read their colors from diagram-level config rather
-        // than `themeVariables`, and default to black text on a light fill.
-        "packet": {
-            "startByteColor": text,
-            "endByteColor": text,
-            "labelColor": text,
-            "titleColor": text,
-            "blockStrokeColor": primary_border,
-            "blockFillColor": primary,
-        },
-        "treemap": {
-            "titleColor": text,
-            "labelColor": text,
-            "valueColor": text,
-        },
-        "radar": {
-            "axisColor": line,
-            "graticuleColor": primary_border,
-        },
-    })))
-}
-
-/// Colors for the diagram kinds whose `base` theme defaults are fixed light-mode
-/// colors (black arrows, near-white lanes) instead of being derived from the
-/// variables above, so they vanish on a dark background.
-fn insert_newer_diagram_theme_variables(
-    map: &mut serde_json::Map<String, serde_json::Value>,
-    theme: &MermaidTheme,
-) {
-    let text = css_color(theme.text_color);
-    let line = css_color(theme.line_color);
-    let primary = css_color(theme.primary_color);
-    let border = css_color(theme.primary_border_color);
-    let edge_label_background = css_color(theme.edge_label_background);
-    let cluster_background = css_color(theme.cluster_background);
-    let cluster_border = css_color(theme.cluster_border);
-    let accent = |index: usize| theme.git_branch_colors[index % theme.git_branch_colors.len()];
-    let tinted = |index: usize| {
-        css_color(crate::postprocess::blend_over_background(
-            accent(index),
-            theme.background,
-            crate::postprocess::ACCENT_FILL_OPACITY,
-        ))
-    };
-
-    let entries = [
-        ("relationColor", line.clone()),
-        ("relationLabelBackground", edge_label_background.clone()),
-        ("relationLabelColor", text.clone()),
-        ("requirementBackground", primary.clone()),
-        ("requirementBorderColor", border.clone()),
-        ("requirementTextColor", text.clone()),
-        ("requirementEdgeLabelBackground", edge_label_background),
-        ("archEdgeColor", line.clone()),
-        ("archEdgeArrowColor", line.clone()),
-        ("archGroupBorderColor", border.clone()),
-        ("emUiFill", primary),
-        ("emUiStroke", border),
-        ("emCommandFill", tinted(0)),
-        ("emCommandStroke", css_color(accent(0))),
-        ("emReadModelFill", tinted(1)),
-        ("emReadModelStroke", css_color(accent(1))),
-        ("emEventFill", tinted(2)),
-        ("emEventStroke", css_color(accent(2))),
-        ("emProcessorFill", tinted(3)),
-        ("emProcessorStroke", css_color(accent(3))),
-        ("emRelationStroke", line.clone()),
-        ("emArrowhead", line.clone()),
-        ("emSwimlaneBackgroundOdd", cluster_background),
-        ("emSwimlaneBackgroundStroke", cluster_border),
-        ("vennTitleTextColor", text.clone()),
-        ("vennSetTextColor", text.clone()),
-    ];
-    for (key, value) in entries {
-        map.insert(key.to_string(), value.into());
-    }
-    map.insert(
-        "treeView".to_string(),
-        serde_json::json!({ "labelColor": text, "lineColor": line }),
-    );
+            "flowchart": {
+                "htmlLabels": true,
+                "padding": 16,
+                "wrappingWidth": 200,
+                "minNodeWidth": 0,
+            },
+            "state": {
+                "wrappingWidth": 200,
+                "minNodeWidth": 0,
+            },
+        }),
+    ))
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use crate::tests::parse_svg;
     use assets::Assets;
     use quick_xml::{Reader, events::Event};
-
-    use super::*;
 
     #[test]
     fn render_stage_applies_resvg_safe_pipeline() {
@@ -389,7 +215,6 @@ mod tests {
         assert!(!css_svg.contains(":root"), "got: {css_svg}");
         assert!(!css_svg.contains("animation:"), "got: {css_svg}");
         assert!(!css_svg.contains("animation-name:"), "got: {css_svg}");
-        assert!(!css_svg.contains("!important"), "got: {css_svg}");
     }
 
     #[test]
@@ -412,17 +237,16 @@ mod tests {
         );
     }
 
-    /// The wrapped lines survive the fork's postprocessing: each keeps the
-    /// theme's text color and size, and stays inside its node.
+    /// The wrapped lines survive the postprocessing: each keeps the theme's
+    /// text size, and stays inside its node.
     #[test]
-    fn wrapped_labels_keep_the_theme_after_postprocessing() {
+    fn wrapped_labels_keep_their_size_after_postprocessing() {
         let source = "flowchart TD\n    \
             A[\"Pass 2: search transcript with annotation blocks excised, \
             map offsets back to buffer space\"]";
         let theme = MermaidTheme::default();
         let svg = crate::render_to_svg(source, &theme, crate::test_svg_renderer())
             .expect("render failed");
-        let text = css_color(theme.text_color);
         let lines = svg
             .split("<text ")
             .skip(1)
@@ -430,7 +254,6 @@ mod tests {
             .collect::<Vec<_>>();
         assert!(lines.len() > 3, "expected the label to wrap: {svg}");
         for line in &lines {
-            assert!(line.contains(&format!("fill=\"{text}\"")), "{line}");
             assert!(line.contains("font-size:16px"), "{line}");
         }
         let (_, geometry) =
@@ -516,6 +339,14 @@ mod tests {
             }
         }
         lines
+    }
+
+    fn attribute(element: &quick_xml::events::BytesStart<'_>, name: &str) -> String {
+        element
+            .try_get_attribute(name)
+            .expect("attribute is not well-formed")
+            .map(|attribute| String::from_utf8_lossy(&attribute.value).into_owned())
+            .unwrap_or_default()
     }
 
     fn translate_of(transform: &str) -> (f32, f32) {
@@ -629,11 +460,7 @@ mod tests {
         "#;
         let theme = MermaidTheme::default();
         let svg = render_mermaid(source, &theme, &svg_renderer()).expect("render failed");
-        let (svg, _geometry) =
-            crate::postprocess::postprocess(&svg, &theme).expect("postprocess failed");
-        let mut options = usvg::Options::default();
-        options.fontdb_mut().load_system_fonts();
-        let tree = usvg::Tree::from_str(&svg, &options).expect("SVG parsing failed");
+        let tree = parse_svg(&svg);
 
         assert_eq!(text_font_size(tree.root(), "User"), Some(16.0));
         assert_eq!(text_font_size(tree.root(), "+String name"), Some(16.0));
@@ -661,11 +488,7 @@ mod tests {
         "#;
         let theme = MermaidTheme::default();
         let svg = render_mermaid(source, &theme, &svg_renderer()).expect("render failed");
-        let (svg, _geometry) =
-            crate::postprocess::postprocess(&svg, &theme).expect("postprocess failed");
-        let mut options = usvg::Options::default();
-        options.fontdb_mut().load_system_fonts();
-        let tree = usvg::Tree::from_str(&svg, &options).expect("SVG parsing failed");
+        let tree = parse_svg(&svg);
 
         assert!(tree.root().has_children(), "got: {svg}");
         assert!(
@@ -724,21 +547,11 @@ mod tests {
                 ..MermaidTheme::default()
             };
             let svg = render_mermaid(&source, &theme, &svg_renderer).expect("render failed");
-            let (svg, _geometry) =
-                crate::postprocess::postprocess(&svg, &theme).expect("postprocess failed");
             let labels = viewport_labels(&svg);
             assert!(!labels.is_empty(), "no label viewports in: {svg}");
 
             for label in labels {
-                let font = SvgTextFont {
-                    family: font_family,
-                    size: label.font_size,
-                    weight: &label.font_weight,
-                    style: &label.font_style,
-                };
-                let text_width = svg_renderer
-                    .measure_text_width(&label.text, &font)
-                    .expect("measuring failed");
+                let text_width = label.measured_width(&svg_renderer);
                 assert!(
                     text_width <= label.viewport_width + 0.01,
                     "{:?} is {text_width}px wide in a {}px viewport of: {source}",
@@ -750,15 +563,47 @@ mod tests {
     }
 
     #[test]
+    fn identical_labels_with_different_fonts_get_their_own_widths() {
+        let renderer = svg_renderer();
+        let theme = MermaidTheme {
+            font_family: "IBM Plex Sans".into(),
+            ..MermaidTheme::default()
+        };
+        let svg = render_mermaid(
+            "flowchart LR\nA[iiiiiiiiiiiiii] --> B[iiiiiiiiiiiiii]\nstyle B font-family:Lilex",
+            &theme,
+            &renderer,
+        )
+        .expect("render failed");
+        let labels = viewport_labels(&svg);
+        assert_eq!(labels.len(), 2);
+        assert!(
+            labels
+                .iter()
+                .any(|label| label.font_family.contains("IBM Plex Sans"))
+        );
+        assert!(
+            labels
+                .iter()
+                .any(|label| label.font_family.contains("Lilex"))
+        );
+        for label in labels {
+            let width = label.measured_width(&renderer);
+            assert!(
+                (label.viewport_width - width).abs() <= 1.0,
+                "{}: viewport {}px, rendered text {width}px",
+                label.font_family,
+                label.viewport_width
+            );
+        }
+    }
+
+    #[test]
     fn state_descriptions_do_not_overlap() {
         let source = "stateDiagram-v2\n    [*] --> Teardown\n    Teardown : members kicked\n    Teardown : group deleted";
         let theme = MermaidTheme::default();
         let svg = render_mermaid(source, &theme, &svg_renderer()).expect("render failed");
-        let (svg, _geometry) =
-            crate::postprocess::postprocess(&svg, &theme).expect("postprocess failed");
-        let mut options = usvg::Options::default();
-        options.fontdb_mut().load_system_fonts();
-        let tree = usvg::Tree::from_str(&svg, &options).expect("SVG parsing failed");
+        let tree = parse_svg(&svg);
         let bounds = |expected_text| text_node(tree.root(), expected_text).abs_bounding_box();
 
         let first = bounds("members kicked");
@@ -770,40 +615,41 @@ mod tests {
     }
 
     #[test]
-    fn mindmap_labels_use_theme_text_color() {
+    fn mindmap_labels_pick_ink_for_the_node_fill() {
         let source = "mindmap\n    root((Root))\n        First\n        second[A<br/>B]";
-        let theme = MermaidTheme::default();
+        let theme = MermaidTheme {
+            accents: std::array::from_fn(|i| {
+                gpui::rgb(if i % 2 == 0 { 0 } else { 0xffffff }).into()
+            }),
+            ..MermaidTheme::default()
+        };
         let svg = render_mermaid(source, &theme, &svg_renderer()).expect("render failed");
-        let (svg, _geometry) =
-            crate::postprocess::postprocess(&svg, &theme).expect("postprocess failed");
-        let mut options = usvg::Options::default();
-        options.fontdb_mut().load_system_fonts();
-        let tree = usvg::Tree::from_str(&svg, &options).expect("SVG parsing failed");
+        let tree = parse_svg(&svg);
 
-        let fills = text_nodes(tree.root())
-            .into_iter()
-            .flat_map(|text| text.chunks())
-            .flat_map(|chunk| chunk.spans())
-            .map(|span| match span.fill().map(|fill| fill.paint()) {
-                Some(usvg::Paint::Color(color)) => {
-                    format!("#{:02x}{:02x}{:02x}", color.red, color.green, color.blue)
-                }
-                _ => String::new(),
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(fills, vec![css_color(theme.text_color); 4]);
+        for (label, light_ink) in [("First", true), ("A", false), ("B", false)] {
+            let span = &text_node(tree.root(), label).chunks()[0].spans()[0];
+            let Some(usvg::Paint::Color(ink)) = span.fill().map(|fill| fill.paint()) else {
+                panic!("{label} has no solid text fill");
+            };
+            for channel in [ink.red, ink.green, ink.blue] {
+                assert!(
+                    if light_ink {
+                        channel > 192
+                    } else {
+                        channel < 64
+                    },
+                    "{label}: {ink:?}"
+                );
+            }
+        }
     }
 
     #[test]
-    fn inherited_styles_do_not_change_label_typography() {
+    fn native_titles_are_bold_and_authored_label_spacing_is_preserved() {
         let theme = MermaidTheme::default();
-        let mut options = usvg::Options::default();
-        options.fontdb_mut().load_system_fonts();
         let render = |source| {
             let svg = render_mermaid(source, &theme, &svg_renderer()).expect("render failed");
-            let (svg, _geometry) =
-                crate::postprocess::postprocess(&svg, &theme).expect("postprocess failed");
-            usvg::Tree::from_str(&svg, &options).expect("SVG parsing failed")
+            parse_svg(&svg)
         };
 
         let class_diagram = render("classDiagram\n    class User");
@@ -813,7 +659,7 @@ mod tests {
         let flowchart =
             render("flowchart LR\n    A[Label]\n    style A letter-spacing:3px,word-spacing:6px");
         let label = &text_node(flowchart.root(), "Label").chunks()[0].spans()[0];
-        assert_eq!((label.letter_spacing(), label.word_spacing()), (0.0, 0.0));
+        assert_eq!((label.letter_spacing(), label.word_spacing()), (3.0, 6.0));
     }
 
     #[test]
@@ -834,12 +680,19 @@ mod tests {
     fn edge_label_backgrounds_use_theme_color() {
         let source = "classDiagram\n    Animal <|-- Dog : inherits";
         let theme = MermaidTheme {
-            edge_label_background: gpui::Hsla::from(gpui::rgb(0x123456)),
+            background: gpui::Hsla::from(gpui::rgb(0x123456)),
             ..MermaidTheme::default()
         };
         let svg = render_mermaid(source, &theme, &svg_renderer()).expect("render failed");
 
-        assert_eq!(svg.matches(r##"fill="#123456""##).count(), 1);
+        let document = usvg::roxmltree::Document::parse(&svg).expect("invalid SVG");
+        let label = document
+            .descendants()
+            .find(|node| node.has_tag_name("text") && node.text() == Some("inherits"))
+            .expect("missing edge label");
+        assert!(label.prev_siblings().any(|node| {
+            node.has_tag_name("rect") && node.attribute("fill") == Some("#123456")
+        }));
     }
 
     #[test]
@@ -847,11 +700,7 @@ mod tests {
         let source = "classDiagram\n    class A {\n        +e\u{301}\u{302}\u{303}\u{304}\u{306}\u{307}\u{308}\u{30a}\n    }";
         let theme = MermaidTheme::default();
         let svg = render_mermaid(source, &theme, &svg_renderer()).expect("render failed");
-        let (svg, _geometry) =
-            crate::postprocess::postprocess(&svg, &theme).expect("postprocess failed");
-        let mut options = usvg::Options::default();
-        options.fontdb_mut().load_system_fonts();
-        let tree = usvg::Tree::from_str(&svg, &options).expect("SVG parsing failed");
+        let tree = parse_svg(&svg);
 
         assert_eq!(text_nodes(tree.root()).len(), 2);
         assert_eq!(clipped_group_count(tree.root()), 0);
@@ -894,9 +743,24 @@ mod tests {
     struct ViewportLabel {
         viewport_width: f32,
         text: String,
+        font_family: String,
         font_size: f32,
         font_weight: String,
         font_style: String,
+    }
+
+    impl ViewportLabel {
+        fn measured_width(&self, renderer: &SvgRenderer) -> f32 {
+            let font = SvgTextFont {
+                family: &self.font_family,
+                size: self.font_size,
+                weight: &self.font_weight,
+                style: &self.font_style,
+            };
+            renderer
+                .measure_text_width(&self.text, &font)
+                .expect("measuring failed")
+        }
     }
 
     fn svg_renderer() -> SvgRenderer {
@@ -904,62 +768,47 @@ mod tests {
     }
 
     fn viewport_labels(svg: &str) -> Vec<ViewportLabel> {
-        let mut labels = Vec::new();
-        let mut viewport_widths = Vec::<f32>::new();
-        let mut label_style = None;
-        let mut reader = Reader::from_str(svg);
-        loop {
-            match reader.read_event().expect("SVG is not well-formed") {
-                Event::Eof => break,
-                Event::Start(element) if element.name().as_ref() == b"svg" => {
-                    let width = attribute(&element, "width");
-                    viewport_widths.push(width.parse().unwrap_or(f32::INFINITY));
+        let document = usvg::roxmltree::Document::parse(svg).expect("invalid SVG");
+        document
+            .descendants()
+            .filter(|node| node.has_tag_name("text"))
+            .filter_map(|label| {
+                let viewport = label.ancestors().find(|node| node.has_tag_name("svg"))?;
+                if viewport == document.root_element() {
+                    return None;
                 }
-                Event::End(element) if element.name().as_ref() == b"svg" => {
-                    viewport_widths.pop();
-                }
-                Event::Start(element)
-                    if element.name().as_ref() == b"text" && viewport_widths.len() > 1 =>
-                {
-                    label_style = Some(attribute(&element, "style"));
-                }
-                Event::Text(text) => {
-                    if let Some(style) = label_style.take() {
-                        let declaration = |name: &str| {
-                            style
-                                .split(';')
-                                .filter_map(|declaration| declaration.split_once(':'))
-                                .find(|(property, _)| property.trim() == name)
-                                .map(|(_, value)| value.trim().to_string())
-                                .expect("label style is missing a declaration")
-                        };
-                        labels.push(ViewportLabel {
-                            viewport_width: viewport_widths
-                                .last()
-                                .copied()
-                                .unwrap_or(f32::INFINITY),
-                            text: text.decode().expect("label is not UTF-8").into_owned(),
-                            font_size: declaration("font-size")
-                                .trim_end_matches("px")
-                                .parse()
-                                .expect("label font size is not in pixels"),
-                            font_weight: declaration("font-weight"),
-                            font_style: declaration("font-style"),
-                        });
-                    }
-                }
-                _ => {}
-            }
-        }
-        labels
-    }
-
-    fn attribute(element: &quick_xml::events::BytesStart<'_>, name: &str) -> String {
-        element
-            .try_get_attribute(name)
-            .expect("attribute is not well-formed")
-            .map(|attribute| String::from_utf8_lossy(&attribute.value).into_owned())
-            .unwrap_or_default()
+                let declaration = |name| {
+                    label
+                        .attribute("style")
+                        .expect("missing label style")
+                        .split(';')
+                        .filter_map(|entry| entry.split_once(':'))
+                        .find(|(property, _)| property.trim() == name)
+                        .expect("missing label style declaration")
+                        .1
+                        .trim()
+                };
+                Some(ViewportLabel {
+                    viewport_width: viewport
+                        .attribute("width")
+                        .expect("missing viewport width")
+                        .parse()
+                        .expect("invalid viewport width"),
+                    text: label
+                        .descendants()
+                        .filter(|node| node.is_text())
+                        .filter_map(|node| node.text())
+                        .collect(),
+                    font_family: declaration("font-family").to_string(),
+                    font_size: declaration("font-size")
+                        .trim_end_matches("px")
+                        .parse()
+                        .expect("invalid font size"),
+                    font_weight: declaration("font-weight").to_string(),
+                    font_style: declaration("font-style").to_string(),
+                })
+            })
+            .collect()
     }
 
     fn clipped_group_count(group: &usvg::Group) -> usize {

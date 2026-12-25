@@ -1,5 +1,5 @@
 # Every numbered field and enum value in upstream's crates/proto/proto at
-# v1.31.0-pre (45c1fa2), as `scope name number`. Written by `regenerate_upstream_numbers`
+# v1.33.0 (3b41dc2), as `scope name number`. Written by `regenerate_upstream_numbers`
 # in forgekairos_numbering.rs; do not edit by hand.
 AckBufferOperation buffer_id 1
 AckBufferOperation epoch 2
@@ -1008,6 +1008,8 @@ Envelope resolve_inlay_hint 110
 Envelope resolve_inlay_hint_response 111
 Envelope resolve_toolchain 371
 Envelope resolve_toolchain_response 372
+Envelope resource_approval_request 505
+Envelope resource_approval_response 506
 Envelope respond_to_channel_invite 117
 Envelope respond_to_contact_request 96
 Envelope responding_to 2
@@ -2161,6 +2163,9 @@ ResolveToolchain language_name 3
 ResolveToolchain project_id 1
 ResolveToolchainResponse error 2
 ResolveToolchainResponse toolchain 1
+ResourceApprovalRequest project_id 1
+ResourceApprovalRequest request_json 2
+ResourceApprovalResponse allowed 1
 RespondToChannelInvite accept 2
 RespondToChannelInvite channel_id 1
 RespondToContactRequest requester_id 1

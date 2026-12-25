@@ -68,7 +68,7 @@ name. The other entries are the fork's own translations.
 
 Changed by this fork: the changes the fork had made to these crates while they were
 part of Zed's own repository. They cover the control over outgoing connections and
-the proxy relay (`crates/http_client/src/egress.rs`, `proxy_relay.rs`), holes in the
+the proxy relay (`third_party/gpui/crates/http_client/src/egress.rs`, `proxy_relay.rs`), holes in the
 scene for native child views, a font size per text run, Japanese line breaking, grid
 column widths, window and input fixes on Windows, macOS and Linux, and translated
 text. `git log --no-merges -- third_party/gpui` lists the fork's commits. The changes are

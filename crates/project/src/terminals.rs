@@ -2067,7 +2067,7 @@ mod tests {
             Project::remote(
                 remote_client.clone(),
                 client,
-                node_runtime::NodeRuntime::unavailable(),
+                cx.new(|_| managed_resources::ManagedResourceStore::default()),
                 user_store,
                 Arc::new(language::LanguageRegistry::test(
                     cx.background_executor().clone(),
@@ -2156,7 +2156,7 @@ mod tests {
             Project::remote(
                 remote_client,
                 client,
-                node_runtime::NodeRuntime::unavailable(),
+                cx.new(|_| managed_resources::ManagedResourceStore::default()),
                 user_store,
                 Arc::new(language::LanguageRegistry::test(
                     cx.background_executor().clone(),

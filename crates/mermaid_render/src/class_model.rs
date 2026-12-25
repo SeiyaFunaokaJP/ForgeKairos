@@ -30,17 +30,15 @@ use std::fmt::Write as _;
 use std::ops::Range;
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{FlowDirection, PreservedLine, PreservedPosition};
 use crate::mermaid_model::{INDENT, first_statement_line, join_lines, scan_preamble};
 
 /// The word a class diagram opens with.
 ///
-/// `merman`'s lexer also takes `classDiagram-v2`, but Zed's own render gate
-/// (`markdown::is_supported_diagram_type`) matches the first token exactly and
-/// does not list that spelling, so a fence written that way is not drawn in the
-/// preview and is not opened here either.
+/// `merman`'s lexer also takes `classDiagram-v2`, which the preview draws but
+/// the structured editor does not open.
 pub const CLASS_KEYWORD: &str = "classDiagram";
 
 /// How deep a `namespace` may nest before the parser gives up. Mermaid's own

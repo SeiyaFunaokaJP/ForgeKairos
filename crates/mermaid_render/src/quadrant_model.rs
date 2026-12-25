@@ -30,7 +30,7 @@
 use std::ops::Range;
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 use crate::journey_model::text_after_directive;
@@ -1039,7 +1039,7 @@ pub fn normalized_quadrant_styles(styles: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::{MermaidTheme, render_to_svg};
-    use merman::{Engine, ParseOptions};
+    use merman::{MermaidEngine, ParseOptions};
 
     /// The template `markdown::InsertMermaidDiagram` inserts, copied from
     /// `editor::actions::MermaidDiagramKind::QuadrantChart`; the editor's own
@@ -1091,7 +1091,7 @@ mod tests {
     /// coordinates and the styles compare as a whole. The points are put back
     /// in the order they are written, which `merman` reverses.
     fn merman_reading(source: &str) -> serde_json::Value {
-        let parsed = Engine::new()
+        let parsed = MermaidEngine::new()
             .parse_diagram_for_render_model_sync(source, ParseOptions::strict())
             .unwrap_or_else(|error| panic!("merman should read {source}: {error}"))
             .unwrap_or_else(|| panic!("merman should find a diagram in {source}"));
@@ -1110,7 +1110,7 @@ mod tests {
     }
 
     fn merman_title(source: &str) -> Option<String> {
-        let parsed = Engine::new()
+        let parsed = MermaidEngine::new()
             .parse_diagram_for_render_model_sync(source, ParseOptions::strict())
             .ok()
             .flatten()?;
@@ -1429,7 +1429,7 @@ mod tests {
         assert!(error.contains("HTML"), "{error}");
         let emitted = emit_quadrant(&document);
         assert!(
-            Engine::new()
+            MermaidEngine::new()
                 .parse_diagram_for_render_model_sync(&emitted, ParseOptions::strict())
                 .is_err(),
             "the refused label should be one merman cannot read:\n{emitted}"

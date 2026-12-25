@@ -20,8 +20,6 @@ use crate::sandboxing::{
 };
 use crate::{AgentTool, ThreadEnvironment, ToolCallEventStream, ToolInput};
 
-const COMMAND_OUTPUT_LIMIT: u64 = 16 * 1024;
-
 /// Executes a shell one-liner and returns the combined output.
 ///
 /// This tool spawns a process using the user's shell, reads from stdout and stderr (preserving the order of writes), and returns a string with the combined output result.
@@ -614,9 +612,14 @@ async fn run_terminal_tool(
     let want_fs_write_all = sandboxing && sandbox_input.allow_fs_write_all == Some(true);
     let want_all_hosts = sandboxing && sandbox_input.allow_all_hosts == Some(true);
 
-    // ADR-F96 stage 2: with the thread's network restriction lifted, these
-    // read as "any host", so that no host needs asking for.
-    let persistent = cx.update(|cx| event_stream.sandbox_permissions(cx));
+    // ADR-F96 stage 2: with the thread's network restriction lifted, the
+    // permissions read as "any host", so that no host needs asking for.
+    let (persistent, output_limit) = cx.update(|cx| {
+        (
+            event_stream.sandbox_permissions(cx),
+            agent_settings::AgentSettings::get_global(cx).terminal_output_limit_bytes,
+        )
+    });
 
     // Standing permissions the user already approved — in settings or "for this
     // thread" — that every command in the thread inherits and that the model
@@ -1022,7 +1025,7 @@ async fn run_terminal_tool(
     let output_byte_limit = if selection.is_enabled() {
         None
     } else {
-        Some(COMMAND_OUTPUT_LIMIT)
+        Some(output_limit)
     };
 
     #[cfg(target_os = "windows")]
@@ -1119,6 +1122,7 @@ async fn run_terminal_tool(
         timed_out,
         user_stopped,
         selection,
+        output_byte_limit,
     ))
 }
 
@@ -1636,31 +1640,48 @@ fn process_content(
     timed_out: bool,
     user_stopped: bool,
     selection: TerminalOutputSelection,
+    output_byte_limit: Option<u64>,
 ) -> String {
-    let content = output.output.trim();
-    let content = select_terminal_output_lines(content, selection);
-    let is_empty = content.is_empty();
+    let trimmed = output.output.trim();
+    let selected = select_terminal_output_lines(trimmed, selection);
+    let is_empty = selected.is_empty();
 
     // On Windows, recognize the kernel-style diagnostics WSL prints when a
     // command tries to launch a Windows executable inside the sandbox (where
     // interop is deliberately disabled). They're noise the model can't act on,
     // so we explain what actually happened.
     #[cfg(target_os = "windows")]
-    let interop_blocked = wsl_interop_blocked(&content);
+    let interop_blocked = wsl_interop_blocked(&selected);
     #[cfg(not(target_os = "windows"))]
     let interop_blocked = false;
 
-    let content = format!("```\n{content}\n```");
-    let content = if output.truncated {
-        format!(
-            "Command output too long. The first {} bytes:\n\n{content}",
-            content.len(),
-        )
+    // The terminal truncates on a UTF-8 boundary, so the retained prefix can
+    // end up empty even though output was discarded (e.g. the limit lands
+    // inside a multi-byte character). Report the truncation in that case too.
+    let truncation_note = if output.truncated {
+        let retained_bytes = trimmed.len();
+        let limit = output_byte_limit.unwrap_or(retained_bytes as u64);
+        let mut note = format!(
+            "Command output too long: showing only the first {retained_bytes} bytes, truncated at the {limit}-byte limit."
+        );
+        if !user_stopped {
+            note.push_str(
+                "\n\nIf the part you need appears later in the output, re-run the command with tail_lines - only if it is safe to repeat.",
+            );
+        }
+        Some(note)
     } else {
-        content
+        None
     };
 
-    let content = if user_stopped {
+    let fenced = format!("```\n{selected}\n```");
+    let content = if let Some(note) = &truncation_note {
+        format!("{note}\n\n{fenced}")
+    } else {
+        fenced
+    };
+
+    let result = if user_stopped {
         if is_empty {
             "The user stopped this command. No output was captured before stopping.\n\n\
             Since the user intentionally interrupted this command, ask them what they would like to do next \
@@ -1728,8 +1749,8 @@ fn process_content(
                     format!("Command \"{command}\" failed with exit code {}.", exit_code)
                 } else {
                     format!(
-                        "Command \"{command}\" failed with exit code {}.\n\n{content}",
-                        exit_code
+                        "Command \"{command}\" failed with exit code {}.\n\n{}",
+                        exit_code, content
                     )
                 }
             }
@@ -1745,7 +1766,13 @@ fn process_content(
             }
         }
     };
-    with_read_hiding_note(content, &output.output)
+
+    let result = if is_empty && let Some(note) = truncation_note {
+        format!("{result}\n\n{note}")
+    } else {
+        result
+    };
+    with_read_hiding_note(result, &output.output)
 }
 
 /// Adds the note for whichever read-hiding warning the sandbox helper printed
@@ -2072,6 +2099,7 @@ mod tests {
             false,
             true,
             TerminalOutputSelection::default(),
+            Some(agent_settings::DEFAULT_TERMINAL_OUTPUT_LIMIT_BYTES),
         );
 
         assert!(
@@ -2087,6 +2115,111 @@ mod tests {
         assert!(
             result.contains("ask them what they would like to do"),
             "Should instruct agent to ask user, got: {}",
+            result
+        );
+    }
+
+    #[test]
+    fn test_process_content_truncated_message_reports_configured_limit() {
+        let output = ProcessOutput::new("partial output".to_string(), true)
+            .exit_status(acp_v2::TerminalExitStatus::new().exit_code(0));
+
+        let result = process_content(
+            output,
+            "noisy command",
+            false,
+            false,
+            TerminalOutputSelection::default(),
+            Some(4096),
+        );
+
+        assert!(
+            result.contains("showing only the first 14 bytes"),
+            "Expected the retained byte count in the truncation notice, got: {}",
+            result
+        );
+        assert!(
+            result.contains("truncated at the 4096-byte limit"),
+            "Expected the configured limit in the truncation notice, got: {}",
+            result
+        );
+        assert!(
+            result.contains("tail_lines"),
+            "Expected a hint to re-run with tail_lines, got: {}",
+            result
+        );
+        assert!(
+            result.contains("only if it is safe to repeat"),
+            "Expected the re-run hint to be qualified, got: {}",
+            result
+        );
+        assert!(
+            result.contains("partial output"),
+            "Expected output to be included, got: {}",
+            result
+        );
+    }
+
+    #[test]
+    fn test_process_content_truncated_user_stopped_omits_rerun_hint() {
+        let output = ProcessOutput::new("partial output".to_string(), true)
+            .exit_status(acp_v2::TerminalExitStatus::new().exit_code(0));
+
+        let result = process_content(
+            output,
+            "noisy command",
+            false,
+            true,
+            TerminalOutputSelection::default(),
+            Some(4096),
+        );
+
+        assert!(
+            result.contains("user stopped"),
+            "Expected 'user stopped' message, got: {}",
+            result
+        );
+        assert!(
+            result.contains("truncated at the 4096-byte limit"),
+            "Expected truncation notice despite user stop, got: {}",
+            result
+        );
+        assert!(
+            !result.contains("re-run the command with tail_lines"),
+            "Expected no re-run hint for a user-stopped command, got: {}",
+            result
+        );
+    }
+
+    #[test]
+    fn test_process_content_truncated_with_empty_retained_output_keeps_notice() {
+        // A limit landing inside a multi-byte character (or 0) retains no
+        // text, but the truncation must still be reported.
+        let output = ProcessOutput::new("".to_string(), true)
+            .exit_status(acp_v2::TerminalExitStatus::new().exit_code(0));
+
+        let result = process_content(
+            output,
+            "noisy command",
+            false,
+            false,
+            TerminalOutputSelection::default(),
+            Some(0),
+        );
+
+        assert!(
+            result.contains("Command executed successfully."),
+            "Expected the success status, got: {}",
+            result
+        );
+        assert!(
+            result.contains("showing only the first 0 bytes"),
+            "Expected truncation notice despite empty retained output, got: {}",
+            result
+        );
+        assert!(
+            result.contains("truncated at the 0-byte limit"),
+            "Expected the zero limit to be reported, got: {}",
             result
         );
     }
@@ -2312,6 +2445,7 @@ mod tests {
                 head_lines: Some(1),
                 tail_lines: Some(1),
             },
+            None,
         );
 
         assert_eq!(result, "```\none\n\nfour\n```");
@@ -2331,6 +2465,7 @@ mod tests {
                 head_lines: None,
                 tail_lines: Some(1),
             },
+            None,
         );
 
         assert!(result.contains("failed with exit code 1"));
@@ -2352,6 +2487,7 @@ mod tests {
                 head_lines: Some(1),
                 tail_lines: None,
             },
+            None,
         );
 
         assert!(result.contains("timed out"));
@@ -2373,6 +2509,7 @@ mod tests {
                 head_lines: None,
                 tail_lines: Some(1),
             },
+            None,
         );
 
         assert!(result.contains("user stopped"));
@@ -2396,6 +2533,7 @@ mod tests {
                 head_lines: Some(1),
                 tail_lines: Some(1),
             },
+            None,
         );
 
         assert!(!result.contains("Showing"));
@@ -2413,6 +2551,7 @@ mod tests {
             false,
             true,
             TerminalOutputSelection::default(),
+            Some(agent_settings::DEFAULT_TERMINAL_OUTPUT_LIMIT_BYTES),
         );
 
         assert!(
@@ -2557,6 +2696,7 @@ mod tests {
             true,
             false,
             TerminalOutputSelection::default(),
+            Some(agent_settings::DEFAULT_TERMINAL_OUTPUT_LIMIT_BYTES),
         );
 
         assert!(
@@ -2581,6 +2721,7 @@ mod tests {
             true,
             false,
             TerminalOutputSelection::default(),
+            Some(agent_settings::DEFAULT_TERMINAL_OUTPUT_LIMIT_BYTES),
         );
 
         assert!(
@@ -2606,6 +2747,7 @@ mod tests {
             false,
             false,
             TerminalOutputSelection::default(),
+            Some(agent_settings::DEFAULT_TERMINAL_OUTPUT_LIMIT_BYTES),
         );
 
         assert!(
@@ -2631,6 +2773,7 @@ mod tests {
             false,
             false,
             TerminalOutputSelection::default(),
+            Some(agent_settings::DEFAULT_TERMINAL_OUTPUT_LIMIT_BYTES),
         );
 
         assert!(
@@ -2651,6 +2794,7 @@ mod tests {
             false,
             false,
             TerminalOutputSelection::default(),
+            Some(agent_settings::DEFAULT_TERMINAL_OUTPUT_LIMIT_BYTES),
         );
 
         assert!(
@@ -2676,6 +2820,7 @@ mod tests {
             false,
             false,
             TerminalOutputSelection::default(),
+            Some(agent_settings::DEFAULT_TERMINAL_OUTPUT_LIMIT_BYTES),
         );
 
         assert!(
@@ -2702,6 +2847,7 @@ mod tests {
             false,
             false,
             TerminalOutputSelection::default(),
+            Some(agent_settings::DEFAULT_TERMINAL_OUTPUT_LIMIT_BYTES),
         );
 
         assert!(
@@ -2741,6 +2887,7 @@ mod tests {
             false,
             false,
             TerminalOutputSelection::default(),
+            Some(agent_settings::DEFAULT_TERMINAL_OUTPUT_LIMIT_BYTES),
         );
 
         assert!(
@@ -2778,6 +2925,7 @@ mod tests {
                     false,
                     false,
                     TerminalOutputSelection::default(),
+                    Some(agent_settings::DEFAULT_TERMINAL_OUTPUT_LIMIT_BYTES),
                 );
                 assert_eq!(
                     result.matches(READ_HIDING_UNAVAILABLE_MODEL_NOTE).count(),
@@ -2795,6 +2943,7 @@ mod tests {
             false,
             false,
             TerminalOutputSelection::default(),
+            Some(agent_settings::DEFAULT_TERMINAL_OUTPUT_LIMIT_BYTES),
         );
         assert!(
             !result.contains(READ_HIDING_UNAVAILABLE_MODEL_NOTE),
@@ -2822,6 +2971,7 @@ mod tests {
                 false,
                 false,
                 TerminalOutputSelection::default(),
+                Some(agent_settings::DEFAULT_TERMINAL_OUTPUT_LIMIT_BYTES),
             );
             assert_eq!(
                 result.matches(READ_HIDING_BY_LANDLOCK_MODEL_NOTE).count(),
@@ -2845,6 +2995,7 @@ mod tests {
             false,
             false,
             TerminalOutputSelection::default(),
+            Some(agent_settings::DEFAULT_TERMINAL_OUTPUT_LIMIT_BYTES),
         );
 
         assert!(
@@ -2869,6 +3020,7 @@ mod tests {
             false,
             false,
             TerminalOutputSelection::default(),
+            Some(agent_settings::DEFAULT_TERMINAL_OUTPUT_LIMIT_BYTES),
         );
 
         assert!(
@@ -3570,8 +3722,57 @@ mod tests {
         assert_eq!(result, "```\ncommand output\n```");
         assert_eq!(
             environment.terminal_output_limits(),
-            vec![Some(COMMAND_OUTPUT_LIMIT)]
+            vec![Some(agent_settings::DEFAULT_TERMINAL_OUTPUT_LIMIT_BYTES)]
         );
+    }
+
+    #[gpui::test]
+    async fn test_run_uses_configured_terminal_output_limit_bytes(cx: &mut gpui::TestAppContext) {
+        crate::tests::init_test(cx);
+
+        let fs = fs::FakeFs::new(cx.executor());
+        fs.insert_tree("/root", serde_json::json!({})).await;
+        let project = project::Project::test(fs, ["/root".as_ref()], cx).await;
+
+        let output = ProcessOutput::new("command output".to_string(), false)
+            .exit_status(acp_v2::TerminalExitStatus::new().exit_code(0));
+        let environment = std::rc::Rc::new(cx.update(|cx| {
+            crate::tests::FakeThreadEnvironment::default().with_terminal(
+                crate::tests::FakeTerminalHandle::new_with_immediate_exit(cx, 0)
+                    .with_output(output),
+            )
+        }));
+
+        cx.update(|cx| {
+            let mut settings = agent_settings::AgentSettings::get_global(cx).clone();
+            settings.tool_permissions.default = settings::ToolPermissionMode::Allow;
+            settings.tool_permissions.tools.remove(TerminalTool::NAME);
+            settings.terminal_output_limit_bytes = 4096;
+            agent_settings::AgentSettings::override_global(settings, cx);
+        });
+
+        #[allow(clippy::arc_with_non_send_sync)]
+        let tool = std::sync::Arc::new(TerminalTool::new(project, environment.clone()));
+        let (event_stream, mut rx) = crate::ToolCallEventStream::test();
+
+        let task = cx.update(|cx| {
+            tool.run(
+                crate::ToolInput::resolved(TerminalToolInput {
+                    command: "echo output".to_string(),
+                    cd: "root".to_string(),
+                    timeout_ms: None,
+                    ..Default::default()
+                }),
+                event_stream,
+                cx,
+            )
+        });
+
+        approve_unsandboxed_command(&mut rx).await;
+        rx.expect_update_fields().await;
+        let result = task.await.expect("terminal command should succeed");
+        assert_eq!(result, "```\ncommand output\n```");
+        assert_eq!(environment.terminal_output_limits(), vec![Some(4096)]);
     }
 
     #[gpui::test]

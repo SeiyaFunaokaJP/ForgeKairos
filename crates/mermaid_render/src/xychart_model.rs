@@ -28,7 +28,7 @@
 //! axes, then the series in their own order).
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 use crate::mermaid_model::{
@@ -1151,8 +1151,8 @@ pub fn is_valid_xychart_number(text: &str) -> bool {
 mod tests {
     use super::*;
     use crate::{MermaidTheme, render_to_svg};
-    use merman::diagrams::xychart::{XyChartAxisRenderModel, XyChartPlotType};
-    use merman::{Engine, ParseOptions};
+    use merman::model::families::xy_chart::{XyChartAxisModel, XyChartPlotType};
+    use merman::{MermaidEngine, ParseOptions};
 
     /// The template `markdown::InsertMermaidDiagram` writes, which has to come
     /// back byte for byte. The editor's tests read it from the action itself.
@@ -1184,8 +1184,10 @@ mod tests {
         );
     }
 
-    fn merman_model(source: &str) -> Option<merman::diagrams::xychart::XyChartDiagramRenderModel> {
-        let parsed = Engine::new()
+    fn merman_model(
+        source: &str,
+    ) -> Option<merman::model::families::xy_chart::XyChartDiagramRenderModel> {
+        let parsed = MermaidEngine::new()
             .parse_diagram_for_render_model_sync(source, ParseOptions::strict())
             .ok()??;
         match parsed.into_parts().1 {
@@ -1199,6 +1201,7 @@ mod tests {
     fn plot_data(source: &str) -> Vec<Vec<(String, Option<f64>)>> {
         merman_model(source)
             .unwrap_or_else(|| panic!("merman should read {source}"))
+            .semantic
             .plots
             .into_iter()
             .map(|plot| plot.data)
@@ -1229,7 +1232,7 @@ mod tests {
             .map(|title| title.text.clone())
             .unwrap_or_default();
         match (&model.x_axis, &document.x_axis.data) {
-            (XyChartAxisRenderModel::Band { title, categories }, XyXAxisData::Categories(ours)) => {
+            (XyChartAxisModel::Band { title, categories }, XyXAxisData::Categories(ours)) => {
                 assert_eq!(title, &x_title, "{source}");
                 assert_eq!(
                     categories,
@@ -1241,7 +1244,7 @@ mod tests {
                 );
             }
             (
-                XyChartAxisRenderModel::Linear { title, min, max },
+                XyChartAxisModel::Linear { title, min, max },
                 XyXAxisData::Range {
                     min: our_min,
                     max: our_max,
@@ -1253,17 +1256,17 @@ mod tests {
             }
             (axis, XyXAxisData::None) => {
                 let title = match axis {
-                    XyChartAxisRenderModel::Band { title, categories } => {
+                    XyChartAxisModel::Band { title, categories } => {
                         assert!(categories.is_empty(), "{source}");
                         title
                     }
-                    XyChartAxisRenderModel::Linear { title, .. } => title,
+                    XyChartAxisModel::Linear { title, .. } => title,
                 };
                 assert_eq!(title, &x_title, "{source}");
             }
             (axis, data) => panic!("x axis of {source}: merman {axis:?}, ours {data:?}"),
         }
-        let XyChartAxisRenderModel::Linear { title, min, max } = &model.y_axis else {
+        let XyChartAxisModel::Linear { title, min, max } = &model.y_axis else {
             panic!("merman's y axis is always linear: {source}");
         };
         assert_eq!(

@@ -17,7 +17,7 @@ use git::status::{FileStatus, StatusCode};
 use git_ui_core::notifications::{open_output, show_error_toast};
 use gpui::{
     Action, AsyncApp, ClipboardItem, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
-    PromptLevel, SharedString, WeakEntity, Window, actions,
+    KeyContext, PromptLevel, SharedString, WeakEntity, Window, actions,
 };
 use menu::{Cancel, Confirm, SecondaryConfirm, SelectNext, SelectPrevious};
 use notifications::status_toast::StatusToast;
@@ -71,6 +71,7 @@ pub(crate) fn commit_context_menu(
     source: CommitContextMenuSource,
     ref_name: Option<SharedString>,
     focus_handle: FocusHandle,
+    key_context: Option<KeyContext>,
     repository: Option<WeakEntity<Repository>>,
     workspace: WeakEntity<Workspace>,
     extra_entries: impl FnOnce(ContextMenu) -> ContextMenu + 'static,
@@ -96,6 +97,9 @@ pub(crate) fn commit_context_menu(
 
     ContextMenu::build(window, cx, move |context_menu, _, _| {
         context_menu
+            .when_some(key_context.clone(), |menu, key_context| {
+                menu.parent_key_context(key_context)
+            })
             .context(focus_handle)
             .header(header)
             .entry(i18n::t!("View Diff"), Some(OpenCommitView.boxed_clone()), {

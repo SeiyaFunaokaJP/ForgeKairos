@@ -27,7 +27,7 @@
 //! in [`crate::mindmap_model`].
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 use crate::mermaid_model::{INDENT, first_statement_line, join_lines, keyword_tail, scan_preamble};
@@ -36,7 +36,7 @@ use crate::mindmap_model::OutlineItem;
 const HEADER: &str = "treeView-beta";
 
 /// How deep `merman` lets a tree view nest before it refuses the diagram.
-pub const MAX_TREE_VIEW_DEPTH: usize = merman::MAX_DIAGRAM_NESTING_DEPTH;
+pub const MAX_TREE_VIEW_DEPTH: usize = merman::model::MAX_DIAGRAM_NESTING_DEPTH;
 
 /// One name of the tree, in the order the fence writes them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -507,7 +507,7 @@ mod tests {
         outline_parent, outline_remove,
     };
     use crate::{MermaidTheme, render_to_svg};
-    use merman::{Engine, ParseOptions};
+    use merman::{MermaidEngine, ParseOptions};
 
     const TEMPLATE: &str = "treeView-beta\n    %% 字下げで階層を表す\n    \"プロジェクト\"\n        \"src\"\n            \"main.rs\"\n            \"lib.rs\"\n        \"docs\"\n            \"README.md\"";
 
@@ -563,7 +563,7 @@ mod tests {
     /// The title and each name with its parent's name (`/` for the invisible
     /// root), the way `merman` builds the tree.
     fn merman_tree(source: &str) -> (Option<String>, Vec<(String, String)>) {
-        let parsed = Engine::new()
+        let parsed = MermaidEngine::new()
             .parse_diagram_for_render_model_sync(source, ParseOptions::strict())
             .unwrap_or_else(|error| panic!("merman should read {source:?}: {error}"))
             .unwrap_or_else(|| panic!("merman should find a diagram in {source:?}"));
@@ -787,7 +787,7 @@ mod tests {
 
         let too_deep = chain(MAX_TREE_VIEW_DEPTH + 1);
         assert!(
-            Engine::new()
+            MermaidEngine::new()
                 .parse_diagram_for_render_model_sync(&too_deep, ParseOptions::strict())
                 .is_err(),
             "merman should refuse the chain too"
@@ -972,7 +972,7 @@ mod tests {
         };
         let emitted = emit_tree_view(&document);
         assert!(
-            Engine::new()
+            MermaidEngine::new()
                 .parse_diagram_for_render_model_sync(&emitted, ParseOptions::strict())
                 .is_err(),
             "merman should refuse {emitted}, or this check is no longer needed"
