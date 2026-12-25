@@ -1097,6 +1097,9 @@ msgstr "コミット履歴を読み込めませんでした"
 msgid "Failed to load commits"
 msgstr "コミットを読み込めませんでした"
 
+msgid "Failed to open the repository"
+msgstr "リポジトリを開けませんでした"
+
 msgid "Failed to pop stash"
 msgstr "スタッシュを取り出せませんでした"
 
@@ -2165,6 +2168,9 @@ msgstr "昔のコミットの状態を見たい (チェックアウト)"
 msgid "Select Base Branch"
 msgstr "基準ブランチを選択"
 
+msgid "Select Diff Base"
+msgstr "差分の基準を選択"
+
 msgid "Select Next Match"
 msgstr "次の一致を選択"
 
@@ -3064,6 +3070,12 @@ msgstr "例: src/ や *.rs"
 
 msgid "e.g. v1.2"
 msgstr "例: v1.2"
+
+msgid "failed to stage file"
+msgstr "ファイルをステージできませんでした"
+
+msgid "failed to unstage file"
+msgstr "ファイルのステージを取り消せませんでした"
 
 msgid "file:src/"
 msgstr "ファイル:src/"

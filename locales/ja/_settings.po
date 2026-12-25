@@ -690,16 +690,12 @@ msgid "Cmd Or Ctrl"
 msgstr "Cmd または Ctrl"
 
 msgctxt "NotifyWhenAgentWaiting"
-msgid "All Screens"
-msgstr "すべての画面"
+msgid "Always"
+msgstr "常に通知"
 
 msgctxt "NotifyWhenAgentWaiting"
 msgid "Never"
 msgstr "通知しない"
-
-msgctxt "NotifyWhenAgentWaiting"
-msgid "Primary Screen"
-msgstr "メインの画面"
 
 msgctxt "OnLastWindowClosed"
 msgid "Platform Default"
@@ -4454,6 +4450,10 @@ msgid "Show opened editors as preview tabs."
 msgstr "開いたエディターをプレビュータブとして表示します。"
 
 msgctxt "settings"
+msgid "Show operating system notifications when a hidden agent has completed its response or needs confirmation before running a tool action."
+msgstr "エージェントが隠れている間に応答を終えたとき、またはツールの実行前に確認が必要になったときに、OS の通知を表示します。"
+
+msgctxt "settings"
 msgid "Show padding for zoomed panes."
 msgstr "ズームしたペインに余白を表示します。"
 
@@ -5568,10 +5568,6 @@ msgstr "Git blame を有効にしたときの表示位置です。"
 msgctxt "settings"
 msgid "Where to show LSP results that can contain multiple locations (Go to Definition, Go to Implementation, Find All References)."
 msgstr "複数の位置を含みうる LSP の結果 (定義へ移動・実装へ移動・すべての参照を検索) をどこに表示するかを設定します。"
-
-msgctxt "settings"
-msgid "Where to show notifications when the agent has completed its response or needs confirmation before running a tool action."
-msgstr "エージェントが応答を終えたとき、またはツールの実行前に確認が必要なときに、通知をどこに表示するかを設定します。"
 
 msgctxt "settings"
 msgid "Where to show the minimap in the editor."

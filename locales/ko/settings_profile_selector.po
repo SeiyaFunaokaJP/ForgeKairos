@@ -11,5 +11,8 @@ msgstr ""
 msgid "Disabled"
 msgstr "비활성화됨"
 
+msgid "Preview"
+msgstr "미리 보기"
+
 msgid "Select a settings profile..."
 msgstr "설정 프로필 선택..."

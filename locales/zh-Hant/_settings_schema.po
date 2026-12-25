@@ -4043,10 +4043,6 @@ msgid "Where to show LSP results that can contain multiple locations."
 msgstr "可能包含多個位置的 LSP 結果的顯示位置。"
 
 msgctxt "settings schema"
-msgid "Where to show a popup notification when the agent is waiting for user input.\n\nDefault: \"primary_screen\""
-msgstr "代理等待使用者輸入時，要在何處顯示快顯通知。\n\n預設值：\"primary_screen\""
-
-msgctxt "settings schema"
 msgid "Where to show the minimap in the editor.\n\nDefault: [`DisplayIn::ActiveEditor`]"
 msgstr "在編輯器中的何處顯示縮圖。\n\n預設值：[`DisplayIn::ActiveEditor`]"
 
@@ -4853,6 +4849,10 @@ msgstr "是否在狀態列中顯示目前的行尾序列按鈕。\n\n預設值�
 msgctxt "settings schema"
 msgid "Whether to show an indicator while multi-stroke input is pending.\nIf the input has a timeout, a countdown is shown and hovering the indicator pauses it.\nIts binding preview popover is disabled when the which-key popup is enabled.\n\nDefault: true"
 msgstr "是否在多鍵輸入等待中時顯示指示器。\n若輸入有逾時，會顯示倒數計時，將滑鼠暫留在指示器上可暫停倒數。\n啟用 which-key 快顯視窗時，會停用其按鍵繫結預覽快顯視窗。\n\n預設值：true"
+
+msgctxt "settings schema"
+msgid "Whether to show an operating system notification when the agent is waiting for user input.\n\nDefault: \"always\""
+msgstr "代理等待使用者輸入時，是否顯示作業系統通知。\n\n預設值：\"always\""
 
 msgctxt "settings schema"
 msgid "Whether to show author name as part of the commit information.\n\nDefault: true"

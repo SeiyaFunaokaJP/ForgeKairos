@@ -693,16 +693,12 @@ msgid "Cmd Or Ctrl"
 msgstr "Cmd oder Ctrl"
 
 msgctxt "NotifyWhenAgentWaiting"
-msgid "All Screens"
-msgstr "Alle Bildschirme"
+msgid "Always"
+msgstr "Immer"
 
 msgctxt "NotifyWhenAgentWaiting"
 msgid "Never"
 msgstr "Nie"
-
-msgctxt "NotifyWhenAgentWaiting"
-msgid "Primary Screen"
-msgstr "Hauptbildschirm"
 
 msgctxt "OnLastWindowClosed"
 msgid "Platform Default"
@@ -4457,6 +4453,10 @@ msgid "Show opened editors as preview tabs."
 msgstr "Geöffnete Editoren als Vorschau-Tabs anzeigen."
 
 msgctxt "settings"
+msgid "Show operating system notifications when a hidden agent has completed its response or needs confirmation before running a tool action."
+msgstr "Zeigt Benachrichtigungen des Betriebssystems an, wenn ein ausgeblendeter Agent seine Antwort abgeschlossen hat oder vor dem Ausführen einer Toolaktion eine Bestätigung benötigt."
+
+msgctxt "settings"
 msgid "Show padding for zoomed panes."
 msgstr "Innenabstand für vergrößerte Bereiche anzeigen."
 
@@ -5571,10 +5571,6 @@ msgstr "Legt fest, wo Git-Blame angezeigt wird, wenn es aktiviert ist."
 msgctxt "settings"
 msgid "Where to show LSP results that can contain multiple locations (Go to Definition, Go to Implementation, Find All References)."
 msgstr "Legt fest, wo LSP-Ergebnisse angezeigt werden, die mehrere Positionen enthalten können (Zur Definition wechseln, Zur Implementierung wechseln, Alle Referenzen suchen)."
-
-msgctxt "settings"
-msgid "Where to show notifications when the agent has completed its response or needs confirmation before running a tool action."
-msgstr "Legt fest, wo Benachrichtigungen angezeigt werden, wenn der Agent seine Antwort abgeschlossen hat oder vor dem Ausführen einer Toolaktion eine Bestätigung benötigt."
 
 msgctxt "settings"
 msgid "Where to show the minimap in the editor."

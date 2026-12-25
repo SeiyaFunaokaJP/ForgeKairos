@@ -14,6 +14,9 @@ msgstr "「{path}」不存在"
 msgid "A language server"
 msgstr "語言伺服器"
 
+msgid "A newer version of Zed changed the database."
+msgstr "較新版本的 ForgeKairos 已變更資料庫。"
+
 msgid "Are you sure you want to restart?"
 msgstr "確定要重新啟動嗎？"
 
@@ -34,6 +37,9 @@ msgstr "無法將檔案拖放到遠端專案上"
 
 msgid "Cannot drop local files on a remote SSH/Docker project"
 msgstr "無法將本機檔案拖放至遠端 SSH/Docker 專案"
+
+msgid "Check for Updates"
+msgstr "檢查更新"
 
 msgid "Click to Close"
 msgstr "按一下以關閉"
@@ -520,6 +526,9 @@ msgstr "未命名"
 
 msgid "Untrusted projects are opened in Restricted Mode to protect your system."
 msgstr "不受信任的專案會以受限模式開啟，以保護系統。"
+
+msgid "Update Zed to restore your workspace; until then, nothing is saved."
+msgstr "請更新 ForgeKairos 以還原工作區。在更新之前，工作區等狀態不會儲存。"
 
 msgid "Welcome"
 msgstr "歡迎使用"

@@ -4043,10 +4043,6 @@ msgid "Where to show LSP results that can contain multiple locations."
 msgstr "위치가 여러 개일 수 있는 LSP 결과를 표시할 위치입니다."
 
 msgctxt "settings schema"
-msgid "Where to show a popup notification when the agent is waiting for user input.\n\nDefault: \"primary_screen\""
-msgstr "에이전트가 사용자 입력을 기다릴 때 팝업 알림을 표시할 위치입니다.\n\n기본값: \"primary_screen\""
-
-msgctxt "settings schema"
 msgid "Where to show the minimap in the editor.\n\nDefault: [`DisplayIn::ActiveEditor`]"
 msgstr "편집기에서 미니맵을 표시할 위치입니다.\n\n기본값: [`DisplayIn::ActiveEditor`]"
 
@@ -4853,6 +4849,10 @@ msgstr "상태 표시줄에 현재 줄 끝 문자 버튼을 표시할지 여부�
 msgctxt "settings schema"
 msgid "Whether to show an indicator while multi-stroke input is pending.\nIf the input has a timeout, a countdown is shown and hovering the indicator pauses it.\nIts binding preview popover is disabled when the which-key popup is enabled.\n\nDefault: true"
 msgstr "여러 키 입력이 대기 중인 동안 표시기를 표시할지 여부입니다. 입력에 시간 제한이 있으면 카운트다운이 표시되며, 표시기에 마우스를 올리면 일시 중지됩니다. which-key 팝업이 활성화되어 있으면 바인딩 미리 보기 팝오버는 비활성화됩니다.\n\n기본값: true"
+
+msgctxt "settings schema"
+msgid "Whether to show an operating system notification when the agent is waiting for user input.\n\nDefault: \"always\""
+msgstr "에이전트가 사용자 입력을 기다릴 때 운영 체제 알림을 표시할지 여부입니다.\n\n기본값: \"always\""
 
 msgctxt "settings schema"
 msgid "Whether to show author name as part of the commit information.\n\nDefault: true"

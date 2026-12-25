@@ -1118,6 +1118,9 @@ msgstr "Échec du chargement de l'historique des validations"
 msgid "Failed to load commits"
 msgstr "Échec du chargement des validations"
 
+msgid "Failed to open the repository"
+msgstr "Échec de l'ouverture du dépôt"
+
 msgid "Failed to pop stash"
 msgstr "Échec de l'application et de la suppression de la remise"
 
@@ -2198,6 +2201,9 @@ msgstr "Voir une ancienne validation telle qu'elle était (extraction)"
 msgid "Select Base Branch"
 msgstr "Sélectionner la branche de base"
 
+msgid "Select Diff Base"
+msgstr "Sélectionner la base de comparaison"
+
 msgid "Select Next Match"
 msgstr "Sélectionner la correspondance suivante"
 
@@ -3109,6 +3115,12 @@ msgstr "p. ex. src/ ou *.rs"
 
 msgid "e.g. v1.2"
 msgstr "p. ex. v1.2"
+
+msgid "failed to stage file"
+msgstr "échec de l'indexation du fichier"
+
+msgid "failed to unstage file"
+msgstr "échec de la désindexation du fichier"
 
 msgid "file:src/"
 msgstr "file:src/"

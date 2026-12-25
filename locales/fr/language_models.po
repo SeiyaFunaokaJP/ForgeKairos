@@ -407,6 +407,9 @@ msgstr "Votre essai Pro comprend 5 $ de GPT Luna et des prédictions de modifica
 msgid "Your Student subscription includes hosted AI access to GPT Luna."
 msgstr "Votre abonnement Student comprend l'accès hébergé à GPT Luna."
 
+msgid "Your organization is on a Delta plan. Create a new organization to subscribe to Zed."
+msgstr "Votre organisation utilise un forfait Delta. Pour vous abonner à Zed, créez une nouvelle organisation."
+
 msgid "Zed keeps the earlier account list, which may be out of date. {error}"
 msgstr "ForgeKairos conserve la liste obtenue précédemment, qui n'est peut-être plus à jour. {error}"
 

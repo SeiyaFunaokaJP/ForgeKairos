@@ -209,11 +209,6 @@ msgctxt "action"
 msgid "agent::OpenGlobalAGENTS.mdRules"
 msgstr "Agent : ouvrir les règles AGENTS.md globales"
 
-#. agent: open onboarding modal
-msgctxt "action"
-msgid "agent::OpenOnboardingModal"
-msgstr "Agent : ouvrir la prise en main"
-
 #. agent: open permission dropdown
 msgctxt "action"
 msgid "agent::OpenPermissionDropdown"
@@ -2328,11 +2323,6 @@ msgstr "Git : ouvrir la validation de cette ligne"
 msgctxt "action"
 msgid "editor::OpenPermalinkToLine"
 msgstr "Ouvrir le lien permanent vers la ligne"
-
-#. editor: open proposed changes editor
-msgctxt "action"
-msgid "editor::OpenProposedChangesEditor"
-msgstr "Ouvrir les modifications proposées"
 
 #. editor: open selected filename
 msgctxt "action"

@@ -62,6 +62,9 @@ msgstr "以下是可享有的權益："
 msgid "Included for 14 days from when your trial started:"
 msgstr "試用開始後 14 天內包含："
 
+msgid "Manage Subscription"
+msgstr "管理訂閱"
+
 msgid "Network"
 msgstr "網路"
 
@@ -133,6 +136,9 @@ msgstr "歡迎使用 Zed Pro 試用版"
 
 msgid "Your data"
 msgstr "您的資料"
+
+msgid "Your organization is on a Delta plan. Create a new organization to subscribe to Zed."
+msgstr "您的組織目前使用 Delta 方案。若要訂閱 Zed，請建立新的組織。"
 
 msgid "Zed AI (External Service)"
 msgstr "Zed AI（外部服務）"

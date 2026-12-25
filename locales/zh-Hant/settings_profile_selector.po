@@ -11,5 +11,8 @@ msgstr ""
 msgid "Disabled"
 msgstr "已停用"
 
+msgid "Preview"
+msgstr "預覽"
+
 msgid "Select a settings profile..."
 msgstr "選取設定檔..."

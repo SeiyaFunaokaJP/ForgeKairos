@@ -1251,6 +1251,9 @@ msgstr "하위 에이전트 전체 화면으로 보기"
 msgid "Manage AI Connections…"
 msgstr "AI 연결 관리…"
 
+msgid "Manage Subscription"
+msgstr "구독 관리"
+
 msgid "Message"
 msgstr "메시지"
 
@@ -2706,6 +2709,9 @@ msgstr "Zed Pro 체험이 만료되었습니다"
 
 msgid "Your change is applied when the agent finishes its turn: its session is opened again with the new servers."
 msgstr "변경 사항은 에이전트가 응답을 마칠 때 적용되며, 새 서버로 세션을 다시 엽니다."
+
+msgid "Your organization is on a Delta plan. Create a new organization to subscribe to Zed."
+msgstr "조직에서 Delta 플랜을 사용 중입니다. Zed를 구독하려면 새 조직을 만드세요."
 
 msgid "Your usual settings and sign-in are used as they are."
 msgstr "평소의 설정과 로그인을 그대로 사용합니다."

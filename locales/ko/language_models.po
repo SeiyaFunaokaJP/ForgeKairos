@@ -407,6 +407,9 @@ msgstr "Pro 체험에는 체험 시작 시점부터 14일 동안 $5 상당의 GP
 msgid "Your Student subscription includes hosted AI access to GPT Luna."
 msgstr "Student 구독에는 호스팅되는 GPT Luna 이용이 포함되어 있습니다."
 
+msgid "Your organization is on a Delta plan. Create a new organization to subscribe to Zed."
+msgstr "조직에서 Delta 플랜을 사용 중입니다. Zed를 구독하려면 새 조직을 만드세요."
+
 msgid "Zed keeps the earlier account list, which may be out of date. {error}"
 msgstr "ForgeKairos는 이전에 가져온 목록을 계속 사용합니다. 최신 상태가 아닐 수 있습니다. {error}"
 

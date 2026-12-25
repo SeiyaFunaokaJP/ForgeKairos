@@ -212,11 +212,6 @@ msgctxt "action documentation"
 msgid "agent::OpenGlobalAGENTS.mdRules"
 msgstr "ユーザー全体に適用される AGENTS.md ルールファイルを開きます。"
 
-#. Opens the agent onboarding modal.
-msgctxt "action documentation"
-msgid "agent::OpenOnboardingModal"
-msgstr "エージェントの初期設定のモーダルを開きます。"
-
 #. Opens the permission granularity dropdown for the current tool call.
 msgctxt "action documentation"
 msgid "agent::OpenPermissionDropdown"
@@ -2235,11 +2230,6 @@ msgstr "カーソル位置の注釈 (blame) に対応する Git のコミット�
 msgctxt "action documentation"
 msgid "editor::OpenPermalinkToLine"
 msgstr "現在の行または選択範囲への永続リンクを開きます。"
-
-#. Opens the proposed changes editor.
-msgctxt "action documentation"
-msgid "editor::OpenProposedChangesEditor"
-msgstr "提案された変更のエディターを開きます。"
 
 #. Opens the file whose name is selected in the editor.
 msgctxt "action documentation"

@@ -58,7 +58,6 @@ workspace::FormatAndSave	ファイル: フォーマットして保存
 workspace::NewFile	ファイル: 新規ファイル
 workspace::NewFileSplitHorizontal	ファイル: 新規ファイル (水平分割)
 workspace::NewFileSplitVertical	ファイル: 新規ファイル (垂直分割)
-workspace::ReloadActiveItem	ファイル: このファイルを再読み込み
 workspace::OpenWithSystem	ファイル: 既定のアプリで開く
 workspace::ToggleReadOnlyFile	ファイル: 読み取り専用の切り替え
 workspace::CopyPath	パスをコピー
@@ -375,7 +374,6 @@ search::ReplaceAll	検索: すべて置換
 search::FocusSearch	検索: 検索ボックスにフォーカス
 search::NextHistoryQuery	検索: 次の検索履歴
 search::PreviousHistoryQuery	検索: 前の検索履歴
-search::CycleMode	検索: 検索モードを切り替え
 search::NewSearchInDirectory	検索: このフォルダー内を検索
 project_search::ToggleFilters	検索: フィルターの表示切り替え
 project_search::ToggleFocus	検索: プロジェクト内検索にフォーカス
@@ -773,7 +771,6 @@ editor::EditBookmark	ブックマークを編集
 editor::EditLogBreakpoint	ログポイントを編集
 editor::ToggleInlineValues	インライン値の表示切り替え
 editor::ToggleFocus	エディターにフォーカス
-editor::OpenProposedChangesEditor	提案された変更を開く
 text_finder::Toggle	テキストへ移動
 svg::OpenPreview	SVG: プレビューを開く
 svg::OpenPreviewToTheSide	SVG: プレビューを横に開く

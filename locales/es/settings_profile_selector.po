@@ -11,5 +11,8 @@ msgstr ""
 msgid "Disabled"
 msgstr "Deshabilitado"
 
+msgid "Preview"
+msgstr "Vista previa"
+
 msgid "Select a settings profile..."
 msgstr "Seleccione un perfil de configuración..."

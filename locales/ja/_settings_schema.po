@@ -4044,10 +4044,6 @@ msgid "Where to show LSP results that can contain multiple locations."
 msgstr "複数の場所を含む可能性がある LSP の結果を表示する場所を設定します。"
 
 msgctxt "settings schema"
-msgid "Where to show a popup notification when the agent is waiting for user input.\n\nDefault: \"primary_screen\""
-msgstr "エージェントがユーザー入力を待っているときにポップアップ通知を表示する場所を設定します。\n\n既定値: \"primary_screen\""
-
-msgctxt "settings schema"
 msgid "Where to show the minimap in the editor.\n\nDefault: [`DisplayIn::ActiveEditor`]"
 msgstr "エディターにミニマップを表示する場所を設定します。\n\n既定値: [`DisplayIn::ActiveEditor`]"
 
@@ -4854,6 +4850,10 @@ msgstr "ステータスバーにアクティブな改行コードボタンを表
 msgctxt "settings schema"
 msgid "Whether to show an indicator while multi-stroke input is pending.\nIf the input has a timeout, a countdown is shown and hovering the indicator pauses it.\nIts binding preview popover is disabled when the which-key popup is enabled.\n\nDefault: true"
 msgstr "複数キーの入力が保留されている間、インジケーターを表示するかどうかを設定します。入力にタイムアウトがあるときはカウントダウンを表示し、インジケーターにホバーすると一時停止します。which-key ポップアップが有効な場合、バインドプレビューポップオーバーは無効になります。\n\n既定値: true"
+
+msgctxt "settings schema"
+msgid "Whether to show an operating system notification when the agent is waiting for user input.\n\nDefault: \"always\""
+msgstr "エージェントがユーザー入力を待っているときに、OS の通知を表示するかどうかを設定します。\n\n既定値: \"always\""
 
 msgctxt "settings schema"
 msgid "Whether to show author name as part of the commit information.\n\nDefault: true"

@@ -209,11 +209,6 @@ msgctxt "action"
 msgid "agent::OpenGlobalAGENTS.mdRules"
 msgstr "智能体: 打开全局 AGENTS.md 规则"
 
-#. agent: open onboarding modal
-msgctxt "action"
-msgid "agent::OpenOnboardingModal"
-msgstr "智能体: 打开入门引导"
-
 #. agent: open permission dropdown
 msgctxt "action"
 msgid "agent::OpenPermissionDropdown"
@@ -2328,11 +2323,6 @@ msgstr "Git: 打开此行的提交"
 msgctxt "action"
 msgid "editor::OpenPermalinkToLine"
 msgstr "打开指向此行的永久链接"
-
-#. editor: open proposed changes editor
-msgctxt "action"
-msgid "editor::OpenProposedChangesEditor"
-msgstr "打开建议的更改"
 
 #. editor: open selected filename
 msgctxt "action"

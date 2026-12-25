@@ -1515,6 +1515,99 @@ mod tests {
         });
     }
 
+    /// ADR-F36: a notification outlives the move of its tab, so answering it
+    /// has to bring forward the window that the tab is in now.
+    #[gpui::test]
+    async fn test_notification_follows_a_thread_tab_to_another_window(cx: &mut TestAppContext) {
+        let (workspace, window) = setup_workspace(cx).await;
+        let (project, app_state) = workspace.read_with(cx, |workspace, _cx| {
+            (workspace.project().clone(), workspace.app_state().clone())
+        });
+        let target_window = cx.add_window(|window, cx| {
+            let target =
+                cx.new(|cx| Workspace::new(Default::default(), project, app_state, window, cx));
+            MultiWorkspace::new(target, window, cx)
+        });
+        let target_pane = target_window
+            .read_with(cx, |multi_workspace, cx| {
+                multi_workspace.workspace().read(cx).active_pane().clone()
+            })
+            .expect("the window that was just opened is open");
+
+        let cx = &mut VisualTestContext::from_window(window.into(), cx);
+        let panel = setup_panel(&workspace, cx);
+        let moved_view = active_view(&panel, cx);
+        // The second tab keeps the source window from closing with its last tab.
+        for _ in 0..2 {
+            workspace.update_in(cx, |workspace, window, cx| {
+                ThreadItem::open_active_panel_thread(workspace, None, window, cx);
+            });
+            cx.run_until_parked();
+        }
+
+        let thread_view = moved_view.read_with(cx, |view, _cx| {
+            view.active_thread()
+                .cloned()
+                .expect("the stub agent connects at once")
+        });
+        let message_editor = thread_view.read_with(cx, |view, _cx| view.message_editor.clone());
+        message_editor.update_in(cx, |editor, window, cx| {
+            editor.set_text("Hello", window, cx);
+        });
+        thread_view.update_in(cx, |view, window, cx| view.send(window, cx));
+        cx.run_until_parked();
+        let notifications = cx.delivered_system_notifications();
+        assert_eq!(notifications.len(), 1);
+
+        let item_id = thread_items(&workspace, cx)
+            .into_iter()
+            .find(|item| {
+                item.read_with(cx, |item, _cx| {
+                    item.conversation_view().entity_id() == moved_view.entity_id()
+                })
+            })
+            .expect("the thread should be in a tab")
+            .entity_id();
+        workspace.update_in(cx, |workspace, window, cx| {
+            let source_pane = workspace
+                .panes()
+                .iter()
+                .find(|pane| pane.read(cx).items_of_type::<ThreadItem>().next().is_some())
+                .cloned()
+                .expect("the thread tabs should be in a pane");
+            workspace.move_item_to_window(
+                source_pane,
+                item_id,
+                target_window,
+                Some(target_pane.clone()),
+                None,
+                window,
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        assert_eq!(cx.delivered_system_notifications().len(), 1);
+
+        cx.update(|window, _cx| window.activate_window());
+        cx.run_until_parked();
+        assert_eq!(
+            cx.update(|_window, cx| cx.active_window()),
+            Some(window.into())
+        );
+
+        cx.simulate_system_notification_response(gpui::SystemNotificationResponse {
+            tag: notifications[0].tag.clone(),
+            action_id: None,
+        });
+        cx.run_until_parked();
+        assert_eq!(
+            cx.update(|_window, cx| cx.active_window()),
+            Some(target_window.into()),
+            "the window that holds the tab now should come forward"
+        );
+        assert!(cx.delivered_system_notifications().is_empty());
+    }
+
     #[gpui::test]
     async fn test_opening_a_thread_in_a_split_creates_a_second_pane(cx: &mut TestAppContext) {
         let (workspace, window) = setup_workspace(cx).await;

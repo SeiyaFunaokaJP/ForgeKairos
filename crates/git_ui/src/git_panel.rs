@@ -7698,8 +7698,10 @@ impl GitPanel {
 
         if let Some(active_repo) = self.active_repository.as_ref() {
             // A failed check runs again with the next status, so that its error goes away once
-            // the repository can be opened (its worker may have been restarted).
-            if self.git_access_task.is_none() || matches!(self.git_access, Some(Err(_))) {
+            // the repository can be opened (its worker may have been restarted). It never
+            // replaces a check that is still running, or a stream of updates would keep
+            // cancelling it.
+            if self.git_access_task.is_none() {
                 let access = active_repo.read(cx).access(cx);
 
                 self.git_access_task = Some(cx.spawn_in(window, async move |git_panel, cx| {
@@ -7708,6 +7710,9 @@ impl GitPanel {
                     });
                     git_panel
                         .update(cx, |git_panel, cx| {
+                            if access.is_err() {
+                                git_panel.git_access_task = None;
+                            }
                             git_panel.git_access = Some(access);
                             cx.notify();
                         })
@@ -25631,6 +25636,50 @@ mod tests {
                     Path::new(path!("/project/missing")),
                 )))),
             );
+            assert!(
+                panel.git_access_task.is_none(),
+                "a failed check should leave room for the next one"
+            );
+        });
+    }
+
+    #[gpui::test]
+    async fn test_failed_access_check_runs_again_without_being_restarted(cx: &mut TestAppContext) {
+        init_test(cx);
+        let (_, _, _, panel, mut cx) = setup_git_panel_with_changes(
+            cx,
+            json!({
+                ".git": {},
+                "file.txt": "content",
+            }),
+            &[],
+        )
+        .await;
+        cx.run_until_parked();
+
+        let (check_running, mut check_dropped) = futures::channel::oneshot::channel::<()>();
+        panel.update_in(&mut cx, |panel, window, cx| {
+            panel.git_access = Some(Err("not openable yet".into()));
+            panel.git_access_task = Some(cx.background_spawn(async move {
+                let _check_running = check_running;
+                futures::future::pending::<()>().await
+            }));
+            panel.update_visible_entries(window, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(
+            check_dropped.try_recv(),
+            Ok(None),
+            "an update must not cancel the check that is running"
+        );
+
+        panel.update_in(&mut cx, |panel, window, cx| {
+            panel.git_access_task = None;
+            panel.update_visible_entries(window, cx);
+        });
+        cx.run_until_parked();
+        panel.read_with(&cx, |panel, _| {
+            assert_eq!(panel.git_access, Some(Ok(GitAccess::Yes)));
         });
     }
 

@@ -407,6 +407,9 @@ msgstr "你的 Pro 试用包含 GPT Luna $5 额度和无限制编辑预测，有
 msgid "Your Student subscription includes hosted AI access to GPT Luna."
 msgstr "你的 Student 订阅包含托管的 GPT Luna 使用权限。"
 
+msgid "Your organization is on a Delta plan. Create a new organization to subscribe to Zed."
+msgstr "你的组织正在使用 Delta 套餐。要订阅 Zed，请新建一个组织。"
+
 msgid "Zed keeps the earlier account list, which may be out of date. {error}"
 msgstr "ForgeKairos 会继续使用之前获取的列表，该列表可能已过时。{error}"
 

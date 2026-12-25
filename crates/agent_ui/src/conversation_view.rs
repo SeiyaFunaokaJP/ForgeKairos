@@ -6615,11 +6615,16 @@ impl ConversationView {
             return;
         }
         // A tab that just moved gets here while its new workspace is being
-        // updated, and binding reads that workspace.
-        cx.defer_in(window, |this, window, cx| {
-            if this.notification_tag.is_some() {
-                this.bind_notification_subscriptions(window, cx);
-            }
+        // updated, and binding reads that workspace. `cx.defer_in` would run in
+        // the window that last drew this view, which is still the old one.
+        let this = cx.weak_entity();
+        window.defer(cx, move |window, cx| {
+            this.update(cx, |this, cx| {
+                if this.notification_tag.is_some() {
+                    this.bind_notification_subscriptions(window, cx);
+                }
+            })
+            .ok();
         });
     }
 

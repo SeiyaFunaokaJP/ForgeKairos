@@ -1006,7 +1006,7 @@ p12.i23[agent.tool_permissions].link_description	特定のツール入力に対�
 p12.i24[agent.single_file_review].title	単一ファイルでのレビュー
 p12.i24[agent.single_file_review].description	有効にすると、エージェントの編集を単一ファイルのバッファーにも表示してレビューできるようにします。
 p12.i25[agent.notify_when_agent_waiting].title	エージェントの待機時に通知
-p12.i25[agent.notify_when_agent_waiting].description	エージェントが応答を終えたとき、またはツールの実行前に確認が必要なときに、通知をどこに表示するかを設定します。
+p12.i25[agent.notify_when_agent_waiting].description	エージェントが隠れている間に応答を終えたとき、またはツールの実行前に確認が必要になったときに、OS の通知を表示します。
 p12.i26[agent.play_sound_when_agent_done].title	エージェントの完了時に音を鳴らす
 p12.i26[agent.play_sound_when_agent_done].description	エージェントが応答を終えたとき、またはユーザーの入力が必要なときに、音を鳴らすタイミングを設定します。
 p12.i29[agent.expand_edit_card].title	編集カードを展開

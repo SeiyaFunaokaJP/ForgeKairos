@@ -62,6 +62,9 @@ msgstr "제공되는 혜택:"
 msgid "Included for 14 days from when your trial started:"
 msgstr "체험 시작 시점부터 14일 동안 포함되는 항목:"
 
+msgid "Manage Subscription"
+msgstr "구독 관리"
+
 msgid "Network"
 msgstr "네트워크"
 
@@ -133,6 +136,9 @@ msgstr "Zed Pro 체험에 오신 것을 환영합니다"
 
 msgid "Your data"
 msgstr "데이터 처리"
+
+msgid "Your organization is on a Delta plan. Create a new organization to subscribe to Zed."
+msgstr "조직에서 Delta 플랜을 사용 중입니다. Zed를 구독하려면 새 조직을 만드세요."
 
 msgid "Zed AI (External Service)"
 msgstr "Zed AI (외부 서비스)"

@@ -693,16 +693,12 @@ msgid "Cmd Or Ctrl"
 msgstr "Cmd 或 Ctrl"
 
 msgctxt "NotifyWhenAgentWaiting"
-msgid "All Screens"
-msgstr "所有屏幕"
+msgid "Always"
+msgstr "始终"
 
 msgctxt "NotifyWhenAgentWaiting"
 msgid "Never"
 msgstr "从不"
-
-msgctxt "NotifyWhenAgentWaiting"
-msgid "Primary Screen"
-msgstr "主屏幕"
 
 msgctxt "OnLastWindowClosed"
 msgid "Platform Default"
@@ -4457,6 +4453,10 @@ msgid "Show opened editors as preview tabs."
 msgstr "将已打开的编辑器显示为预览标签页。"
 
 msgctxt "settings"
+msgid "Show operating system notifications when a hidden agent has completed its response or needs confirmation before running a tool action."
+msgstr "智能体隐藏时，如果它完成响应或运行工具操作前需要确认，则显示操作系统通知。"
+
+msgctxt "settings"
 msgid "Show padding for zoomed panes."
 msgstr "为已缩放的窗格显示内边距。"
 
@@ -5571,10 +5571,6 @@ msgstr "启用后渲染 Git 追溯的位置。"
 msgctxt "settings"
 msgid "Where to show LSP results that can contain multiple locations (Go to Definition, Go to Implementation, Find All References)."
 msgstr "可能包含多个位置的 LSP 结果的显示位置（转到定义、转到实现、查找所有引用）。"
-
-msgctxt "settings"
-msgid "Where to show notifications when the agent has completed its response or needs confirmation before running a tool action."
-msgstr "智能体完成响应或运行工具操作前需要确认时，显示通知的位置。"
 
 msgctxt "settings"
 msgid "Where to show the minimap in the editor."

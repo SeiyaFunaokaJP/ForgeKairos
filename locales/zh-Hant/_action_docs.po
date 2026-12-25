@@ -211,11 +211,6 @@ msgctxt "action documentation"
 msgid "agent::OpenGlobalAGENTS.mdRules"
 msgstr "開啟使用者全域 AGENTS.md 規則檔案。"
 
-#. Opens the agent onboarding modal.
-msgctxt "action documentation"
-msgid "agent::OpenOnboardingModal"
-msgstr "開啟代理新手導覽對話方塊。"
-
 #. Opens the permission granularity dropdown for the current tool call.
 msgctxt "action documentation"
 msgid "agent::OpenPermissionDropdown"
@@ -2234,11 +2229,6 @@ msgstr "開啟游標處 blame 對應的 Git 提交。"
 msgctxt "action documentation"
 msgid "editor::OpenPermalinkToLine"
 msgstr "開啟目前行或選取範圍的永久連結。"
-
-#. Opens the proposed changes editor.
-msgctxt "action documentation"
-msgid "editor::OpenProposedChangesEditor"
-msgstr "開啟建議變更編輯器。"
 
 #. Opens the file whose name is selected in the editor.
 msgctxt "action documentation"
