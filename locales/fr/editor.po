@@ -260,6 +260,9 @@ msgstr "Atteindre {file_name}"
 msgid "Jumped by name match (no result from the language server)"
 msgstr "Saut par correspondance de nom (aucun résultat du serveur de langage)"
 
+msgid "Jumped by name match (the language server is still working)"
+msgstr "Saut par correspondance de nom (le serveur de langage n'a pas encore répondu)"
+
 msgid "Keyword"
 msgstr "Mot-clé"
 
@@ -301,6 +304,9 @@ msgstr "Aucune définition trouvée dans ce fichier. Ouvrez le dossier qui le co
 
 msgid "No executable code is associated with this line."
 msgstr "Aucun code exécutable n'est associé à cette ligne."
+
+msgid "No matching header or source file found"
+msgstr "Aucun fichier d'en-tête ou source correspondant trouvé"
 
 msgid "No paragraph has a text size set."
 msgstr "Aucun paragraphe n'a de taille de texte définie."
@@ -373,6 +379,9 @@ msgstr "Références"
 
 msgid "References to {target}"
 msgstr "Références à {target}"
+
+msgid "References to {target} (name match)"
+msgstr "Références à {target} (correspondance de nom)"
 
 msgid "Remove Bookmark"
 msgstr "Supprimer le signet"
@@ -463,6 +472,9 @@ msgstr "Indexer le bloc"
 
 msgid "Struct"
 msgstr "Structure"
+
+msgid "Switch Header/Source"
+msgstr "Basculer entre en-tête et source"
 
 msgid "Text"
 msgstr "Texte"

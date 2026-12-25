@@ -1555,8 +1555,8 @@ msgid "How many minutes an external agent's connection is kept once no thread\no
 msgstr "Cuántos minutos se mantiene la conexión de un agente externo una vez que ya no hay ninguna conversación de ese agente abierta. Después, el agente (y el sandbox en el que se ejecuta) se detiene, y al volver a abrir una de sus conversaciones se conecta de nuevo. `0` mantiene todas las conexiones hasta que se cierra la ventana.\n\nValor predeterminado: 5"
 
 msgctxt "settings schema"
-msgid "How many threads clangd uses to build and index files (`-j`). Unset\nleaves clangd's own default. Values over 256 are treated as 256.\nIgnored when `lsp.clangd.binary.arguments` already has `-j`. Read from\nthe user's settings only, not from a project's `.zed/settings.json`.\n\nDefault: null"
-msgstr "Cuántos subprocesos usa clangd para compilar e indexar archivos (`-j`). Sin establecer, se mantiene el valor predeterminado de clangd. Los valores superiores a 256 se tratan como 256.\nSe ignora si `lsp.clangd.binary.arguments` ya incluye `-j`. Solo se lee de la configuración de usuario, no del `.zed/settings.json` de un proyecto.\n\nValor predeterminado: null"
+msgid "How many threads clangd uses to build and index files (`-j`). Unset\nuses half of the CPU's threads, but at least 4. Values over 256 are\ntreated as 256. Ignored when `lsp.clangd.binary.arguments` already has\n`-j`. Read from the user's settings only, not from a project's\n`.zed/settings.json`.\n\nDefault: null"
+msgstr "Cuántos subprocesos usa clangd para compilar e indexar archivos (`-j`). Sin establecer, se usa la mitad de los subprocesos de la CPU, con un mínimo de 4. Los valores superiores a 256 se tratan como 256.\nSe ignora si `lsp.clangd.binary.arguments` ya incluye `-j`. Solo se lee de la configuración de usuario, no del `.zed/settings.json` de un proyecto.\n\nValor predeterminado: null"
 
 msgctxt "settings schema"
 msgid "How much memory clangd, the C and C++ language server, may use."

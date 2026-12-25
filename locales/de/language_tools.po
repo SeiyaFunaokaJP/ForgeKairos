@@ -119,8 +119,8 @@ msgstr "Sprachserver bleiben im eingeschränkten Modus oder gestoppt, bis Sie pr
 msgid "Last Keystroke"
 msgstr "Letzter Tastenanschlag"
 
-msgid "Light mode saves the most memory by not indexing the whole project; references and renames then only cover the open files."
-msgstr "Der Leichtmodus spart am meisten Speicher, da nicht das gesamte Projekt indiziert wird; Referenzen und Umbenennungen umfassen dann nur die geöffneten Dateien."
+msgid "Light mode saves the most memory by not indexing the whole project; references, renames and the call hierarchy then only cover the open files."
+msgstr "Der Leichtmodus spart am meisten Speicher, da nicht das gesamte Projekt indiziert wird; Referenzen, Umbenennungen und die Aufrufhierarchie umfassen dann nur die geöffneten Dateien."
 
 msgid "Log"
 msgstr "Protokoll"
@@ -325,6 +325,9 @@ msgstr "clangd hat für {file_name} weder compile_commands.json noch compile_fla
 
 msgid "clangd is using {used} of memory, over its limit of {limit}. It was restarted less than 10 minutes ago, so it is left running."
 msgstr "clangd verwendet {used} Speicher und überschreitet damit sein Limit von {limit}. Es wurde vor weniger als 10 Minuten neu gestartet und läuft daher weiter."
+
+msgid "clangd is using {used} of the machine's {total} of memory."
+msgstr "clangd verwendet {used} von insgesamt {total} Arbeitsspeicher des Computers."
 
 msgid "clangd was using {used} of memory, over its limit of {limit}, and was restarted."
 msgstr "clangd hat {used} Speicher verwendet, sein Limit von {limit} überschritten und wurde neu gestartet."

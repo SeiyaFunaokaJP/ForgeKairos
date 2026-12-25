@@ -119,8 +119,8 @@ msgstr "在您檢閱並繼續執行之前，語言伺服器會保持在受限模
 msgid "Last Keystroke"
 msgstr "最後的按鍵輸入"
 
-msgid "Light mode saves the most memory by not indexing the whole project; references and renames then only cover the open files."
-msgstr "輕量模式不會為整個專案建立索引，因此最能節省記憶體；但尋找參考和重新命名只會涵蓋已開啟的檔案。"
+msgid "Light mode saves the most memory by not indexing the whole project; references, renames and the call hierarchy then only cover the open files."
+msgstr "輕量模式不會為整個專案建立索引，因此最能節省記憶體；但尋找參考、重新命名和呼叫階層只會涵蓋已開啟的檔案。"
 
 msgid "Log"
 msgstr "記錄"
@@ -325,6 +325,9 @@ msgstr "clangd 找不到 {file_name} 對應的 compile_commands.json 或 compile
 
 msgid "clangd is using {used} of memory, over its limit of {limit}. It was restarted less than 10 minutes ago, so it is left running."
 msgstr "clangd 正在使用 {used} 的記憶體，超過其上限 {limit}。由於上次重新啟動距今不到 10 分鐘，因此讓它繼續執行。"
+
+msgid "clangd is using {used} of the machine's {total} of memory."
+msgstr "clangd 正在使用電腦 {total} 記憶體中的 {used}。"
 
 msgid "clangd was using {used} of memory, over its limit of {limit}, and was restarted."
 msgstr "clangd 曾使用 {used} 的記憶體，超過其上限 {limit}，已重新啟動。"

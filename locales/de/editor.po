@@ -260,6 +260,9 @@ msgstr "Zu {file_name} springen"
 msgid "Jumped by name match (no result from the language server)"
 msgstr "Per Namensübereinstimmung gesprungen (kein Ergebnis vom Sprachserver)"
 
+msgid "Jumped by name match (the language server is still working)"
+msgstr "Per Namensübereinstimmung gesprungen (der Sprachserver arbeitet noch)"
+
 msgid "Keyword"
 msgstr "Schlüsselwort"
 
@@ -301,6 +304,9 @@ msgstr "In dieser Datei wurde keine Definition gefunden. Öffnen Sie den Ordner,
 
 msgid "No executable code is associated with this line."
 msgstr "Mit dieser Zeile ist kein ausführbarer Code verknüpft."
+
+msgid "No matching header or source file found"
+msgstr "Keine zugehörige Header- oder Quelldatei gefunden"
 
 msgid "No paragraph has a text size set."
 msgstr "Kein Absatz hat eine festgelegte Textgröße."
@@ -373,6 +379,9 @@ msgstr "Referenzen"
 
 msgid "References to {target}"
 msgstr "Referenzen auf {target}"
+
+msgid "References to {target} (name match)"
+msgstr "Referenzen auf {target} (Namensübereinstimmung)"
 
 msgid "Remove Bookmark"
 msgstr "Lesezeichen entfernen"
@@ -463,6 +472,9 @@ msgstr "Hunk stagen"
 
 msgid "Struct"
 msgstr "Struktur"
+
+msgid "Switch Header/Source"
+msgstr "Zwischen Header und Quelle wechseln"
 
 msgid "Text"
 msgstr "Text"

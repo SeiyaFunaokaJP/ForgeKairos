@@ -144,14 +144,12 @@ fn default_workers_argument() -> String {
 }
 
 #[gpui::test]
-async fn test_clangd_starts_with_half_of_the_processors_by_default(cx: &mut TestAppContext) {
+async fn test_clangd_starts_with_the_default_worker_count(cx: &mut TestAppContext) {
     init_test(cx);
     let OpenedC { server, .. } = open_c_file(cx).await;
-    let processors = std::thread::available_parallelism().map_or(2, |count| count.get());
-    assert_eq!(
-        arguments(&server),
-        [format!("-j={}", (processors / 2).clamp(1, 256))]
-    );
+    let processors = std::thread::available_parallelism().map_or(1, |count| count.get());
+    let workers = (processors / 2).max(4).min(processors).min(256);
+    assert_eq!(arguments(&server), [format!("-j={workers}")]);
 }
 
 #[gpui::test]

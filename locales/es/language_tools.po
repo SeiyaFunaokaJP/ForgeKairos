@@ -119,8 +119,8 @@ msgstr "Los servidores de lenguaje permanecen en modo restringido o detenidos ha
 msgid "Last Keystroke"
 msgstr "Última pulsación"
 
-msgid "Light mode saves the most memory by not indexing the whole project; references and renames then only cover the open files."
-msgstr "El modo ligero es el que más memoria ahorra, porque no indexa todo el proyecto; en ese caso, las referencias y los cambios de nombre solo abarcan los archivos abiertos."
+msgid "Light mode saves the most memory by not indexing the whole project; references, renames and the call hierarchy then only cover the open files."
+msgstr "El modo ligero es el que más memoria ahorra, porque no indexa todo el proyecto; en ese caso, las referencias, los cambios de nombre y la jerarquía de llamadas solo abarcan los archivos abiertos."
 
 msgid "Log"
 msgstr "Registro"
@@ -325,6 +325,9 @@ msgstr "clangd no encontró compile_commands.json ni compile_flags.txt para {fil
 
 msgid "clangd is using {used} of memory, over its limit of {limit}. It was restarted less than 10 minutes ago, so it is left running."
 msgstr "clangd está usando {used} de memoria, por encima de su límite de {limit}. Se reinició hace menos de 10 minutos, así que se deja en ejecución."
+
+msgid "clangd is using {used} of the machine's {total} of memory."
+msgstr "clangd está usando {used} de los {total} de memoria del equipo."
 
 msgid "clangd was using {used} of memory, over its limit of {limit}, and was restarted."
 msgstr "clangd estaba usando {used} de memoria, por encima de su límite de {limit}, y se reinició."

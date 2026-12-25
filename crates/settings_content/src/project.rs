@@ -112,9 +112,10 @@ pub struct ClangdSettingsContent {
     pub index_mode: Option<ClangdIndexMode>,
 
     /// How many threads clangd uses to build and index files (`-j`). Unset
-    /// uses half of the CPU cores. Values over 256 are treated as 256.
-    /// Ignored when `lsp.clangd.binary.arguments` already has `-j`. Read from
-    /// the user's settings only, not from a project's `.zed/settings.json`.
+    /// uses half of the CPU's threads, but at least 4. Values over 256 are
+    /// treated as 256. Ignored when `lsp.clangd.binary.arguments` already has
+    /// `-j`. Read from the user's settings only, not from a project's
+    /// `.zed/settings.json`.
     ///
     /// Default: null
     pub max_workers: Option<u32>,

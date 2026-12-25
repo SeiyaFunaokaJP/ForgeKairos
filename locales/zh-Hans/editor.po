@@ -260,6 +260,9 @@ msgstr "跳转到 {file_name}"
 msgid "Jumped by name match (no result from the language server)"
 msgstr "已按名称匹配跳转（语言服务器未返回结果）"
 
+msgid "Jumped by name match (the language server is still working)"
+msgstr "已按名称匹配跳转（语言服务器仍在处理）"
+
 msgid "Keyword"
 msgstr "关键字"
 
@@ -301,6 +304,9 @@ msgstr "在此文件中找不到定义。打开包含此文件的文件夹即可
 
 msgid "No executable code is associated with this line."
 msgstr "此行没有关联的可执行代码。"
+
+msgid "No matching header or source file found"
+msgstr "找不到对应的头文件或源文件"
 
 msgid "No paragraph has a text size set."
 msgstr "没有设置了文本大小的段落。"
@@ -373,6 +379,9 @@ msgstr "引用"
 
 msgid "References to {target}"
 msgstr "{target} 的引用"
+
+msgid "References to {target} (name match)"
+msgstr "{target} 的引用（名称匹配）"
 
 msgid "Remove Bookmark"
 msgstr "移除书签"
@@ -463,6 +472,9 @@ msgstr "暂存差异块"
 
 msgid "Struct"
 msgstr "结构体"
+
+msgid "Switch Header/Source"
+msgstr "切换头文件/源文件"
 
 msgid "Text"
 msgstr "文本"

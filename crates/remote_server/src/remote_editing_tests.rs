@@ -8895,6 +8895,8 @@ async fn test_remote_external_agent_sandbox_is_placed_on_the_host(
 ) {
     use project::agent_sandbox::{AgentSandboxHosts, AgentSandboxState};
 
+    cx.executor().allow_parking();
+    server_cx.executor().allow_parking();
     let home = tempfile::tempdir().expect("a home for the test");
     let project_dir = tempfile::tempdir().expect("a project for the test");
     std::fs::write(project_dir.path().join("main.rs"), "fn main() {}\n").expect("a file");
@@ -8944,7 +8946,7 @@ async fn test_remote_external_agent_sandbox_is_placed_on_the_host(
     };
 
     let command = get_command(cx).await.unwrap();
-    let sandbox = command.sandbox.expect("the host placed the agent");
+    let sandbox = command.command.sandbox.expect("the host placed the agent");
     let AgentSandboxState::Resolved { config_dir, hosts } = &sandbox.state else {
         panic!("expected the agent to be placed, got {:?}", sandbox.state);
     };
@@ -8981,7 +8983,10 @@ async fn test_remote_external_agent_sandbox_is_placed_on_the_host(
     std::os::unix::fs::symlink(project_dir.path(), &projects).expect("a link in its place");
 
     let command = get_command(cx).await.unwrap();
-    let sandbox = command.sandbox.expect("the host reported why it could not");
+    let sandbox = command
+        .command
+        .sandbox
+        .expect("the host reported why it could not");
     assert!(
         matches!(sandbox.state, AgentSandboxState::Unavailable { .. }),
         "expected a reason, got {:?}",

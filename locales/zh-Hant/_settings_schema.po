@@ -1555,8 +1555,8 @@ msgid "How many minutes an external agent's connection is kept once no thread\no
 msgstr "外部代理的會話全部關閉後，其連線保留多少分鐘。之後會停止該代理（及其執行所在的沙箱），再次開啟其會話時會重新連線。`0` 表示保留所有連線直到視窗關閉。\n\n預設值：5"
 
 msgctxt "settings schema"
-msgid "How many threads clangd uses to build and index files (`-j`). Unset\nleaves clangd's own default. Values over 256 are treated as 256.\nIgnored when `lsp.clangd.binary.arguments` already has `-j`. Read from\nthe user's settings only, not from a project's `.zed/settings.json`.\n\nDefault: null"
-msgstr "clangd 建置與索引檔案時使用的執行緒數（`-j`）。未設定時使用 clangd 本身的預設值。大於 256 的值會視為 256。若 `lsp.clangd.binary.arguments` 已包含 `-j` 則會忽略。只從使用者的設定讀取，不會從專案的 `.zed/settings.json` 讀取。\n\n預設值：null"
+msgid "How many threads clangd uses to build and index files (`-j`). Unset\nuses half of the CPU's threads, but at least 4. Values over 256 are\ntreated as 256. Ignored when `lsp.clangd.binary.arguments` already has\n`-j`. Read from the user's settings only, not from a project's\n`.zed/settings.json`.\n\nDefault: null"
+msgstr "clangd 建置與索引檔案時使用的執行緒數（`-j`）。未設定時使用 CPU 執行緒數的一半，但至少為 4。大於 256 的值會視為 256。若 `lsp.clangd.binary.arguments` 已包含 `-j` 則會忽略。只從使用者的設定讀取，不會從專案的 `.zed/settings.json` 讀取。\n\n預設值：null"
 
 msgctxt "settings schema"
 msgid "How much memory clangd, the C and C++ language server, may use."

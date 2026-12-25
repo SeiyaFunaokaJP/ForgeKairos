@@ -44,6 +44,10 @@ pub const MIN_RESTART_INTERVAL: Duration = Duration::from_secs(10 * 60);
 /// machine's memory is pointed out.
 const HIGH_MEMORY_DIVISOR: u64 = 4;
 
+/// The default worker count goes below this only on a machine with fewer
+/// processors.
+const MIN_DEFAULT_WORKERS: usize = 4;
+
 /// How long the menu waits for clangd, and for a remote host, to report. A
 /// remote server of an older build drops the request it does not know
 /// without answering, and the general LSP request timeout is minutes.
@@ -73,13 +77,18 @@ impl From<&ClangdSettings> for ClangdLaunchOptions {
 
 /// The worker count of a clangd for which the user set none. clangd's own
 /// default is up to one per logical processor (ADR-F109), and each worker holds
-/// a whole translation unit while it indexes.
+/// a whole translation unit while it indexes. Half of the processors is too few
+/// for a small machine without SMT, whose index would take twice as long.
 ///
 /// On a remote host, `remote.max_cpu_cores` limits the processors the server
 /// may run on, which is what is counted here.
 pub fn default_workers() -> u32 {
-    let processors = std::thread::available_parallelism().map_or(2, |count| count.get());
-    u32::try_from(processors / 2)
+    workers_for(std::thread::available_parallelism().map_or(1, |count| count.get()))
+}
+
+fn workers_for(processors: usize) -> u32 {
+    let workers = (processors / 2).max(MIN_DEFAULT_WORKERS).min(processors);
+    u32::try_from(workers)
         .unwrap_or(CLANGD_MAX_WORKERS)
         .clamp(1, CLANGD_MAX_WORKERS)
 }
@@ -1238,6 +1247,23 @@ mod tests {
 
     fn resident_bytes(process_id: u32) -> Option<u64> {
         tree_resident_bytes(process_id, &process_table())
+    }
+
+    #[test]
+    fn the_default_worker_count_is_half_of_the_processors_but_at_least_four() {
+        for (processors, workers) in [
+            (1, 1),
+            (2, 2),
+            (3, 3),
+            (4, 4),
+            (6, 4),
+            (8, 4),
+            (10, 5),
+            (16, 8),
+            (1024, CLANGD_MAX_WORKERS),
+        ] {
+            assert_eq!(workers_for(processors), workers, "of {processors}");
+        }
     }
 
     #[test]

@@ -260,6 +260,9 @@ msgstr "{file_name}(으)로 이동"
 msgid "Jumped by name match (no result from the language server)"
 msgstr "이름 일치로 이동했습니다 (언어 서버에서 결과 없음)"
 
+msgid "Jumped by name match (the language server is still working)"
+msgstr "이름 일치로 이동했습니다 (언어 서버가 아직 처리 중)"
+
 msgid "Keyword"
 msgstr "키워드"
 
@@ -301,6 +304,9 @@ msgstr "이 파일에서 정의를 찾을 수 없습니다. 폴더 전체를 검
 
 msgid "No executable code is associated with this line."
 msgstr "이 줄에 연결된 실행 가능한 코드가 없습니다."
+
+msgid "No matching header or source file found"
+msgstr "대응하는 헤더 파일이나 소스 파일을 찾을 수 없습니다"
 
 msgid "No paragraph has a text size set."
 msgstr "텍스트 크기가 설정된 단락이 없습니다."
@@ -373,6 +379,9 @@ msgstr "참조"
 
 msgid "References to {target}"
 msgstr "{target}에 대한 참조"
+
+msgid "References to {target} (name match)"
+msgstr "{target}에 대한 참조 (이름 일치)"
 
 msgid "Remove Bookmark"
 msgstr "북마크 제거"
@@ -463,6 +472,9 @@ msgstr "변경 단위 스테이징"
 
 msgid "Struct"
 msgstr "구조체"
+
+msgid "Switch Header/Source"
+msgstr "헤더/소스 전환"
 
 msgid "Text"
 msgstr "텍스트"

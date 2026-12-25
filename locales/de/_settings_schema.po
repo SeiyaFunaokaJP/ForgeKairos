@@ -1555,8 +1555,8 @@ msgid "How many minutes an external agent's connection is kept once no thread\no
 msgstr "Wie viele Minuten die Verbindung eines externen Agenten erhalten bleibt, wenn kein Thread dieses Agenten mehr geöffnet ist. Danach wird der Agent (und die Sandbox, in der er läuft) beendet, und beim erneuten Öffnen eines seiner Threads wird neu verbunden. `0` hält jede Verbindung, bis das Fenster geschlossen wird.\n\nStandard: 5"
 
 msgctxt "settings schema"
-msgid "How many threads clangd uses to build and index files (`-j`). Unset\nleaves clangd's own default. Values over 256 are treated as 256.\nIgnored when `lsp.clangd.binary.arguments` already has `-j`. Read from\nthe user's settings only, not from a project's `.zed/settings.json`.\n\nDefault: null"
-msgstr "Wie viele Threads clangd zum Erstellen und Indizieren von Dateien verwendet (`-j`). Nicht gesetzt behält den eigenen Standard von clangd bei. Werte über 256 werden als 256 behandelt.\nWird ignoriert, wenn `lsp.clangd.binary.arguments` bereits `-j` enthält. Wird nur aus den Benutzereinstellungen gelesen, nicht aus der `.zed/settings.json` eines Projekts.\n\nStandard: null"
+msgid "How many threads clangd uses to build and index files (`-j`). Unset\nuses half of the CPU's threads, but at least 4. Values over 256 are\ntreated as 256. Ignored when `lsp.clangd.binary.arguments` already has\n`-j`. Read from the user's settings only, not from a project's\n`.zed/settings.json`.\n\nDefault: null"
+msgstr "Wie viele Threads clangd zum Erstellen und Indizieren von Dateien verwendet (`-j`). Ohne Angabe wird die Hälfte der CPU-Threads verwendet, mindestens aber 4. Werte über 256 werden als 256 behandelt.\nWird ignoriert, wenn `lsp.clangd.binary.arguments` bereits `-j` enthält. Wird nur aus den Benutzereinstellungen gelesen, nicht aus der `.zed/settings.json` eines Projekts.\n\nStandard: null"
 
 msgctxt "settings schema"
 msgid "How much memory clangd, the C and C++ language server, may use."

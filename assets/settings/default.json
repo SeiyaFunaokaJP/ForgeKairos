@@ -3331,7 +3331,7 @@
     // only cover the files that are open.
     "index_mode": "full",
     // How many threads clangd builds and indexes files with (`-j`).
-    // 0 uses half of the CPU cores.
+    // 0 uses half of the CPU's threads, but at least 4.
     "max_workers": 0,
     // Restart clangd when its resident memory, checked every 30 seconds, goes
     // over this many megabytes; at most once every 10 minutes, and after that
