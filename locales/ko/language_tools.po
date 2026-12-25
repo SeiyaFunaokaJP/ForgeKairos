@@ -119,8 +119,8 @@ msgstr "검토하고 재개할 때까지 언어 서버는 제한 모드 또는 �
 msgid "Last Keystroke"
 msgstr "마지막 키 입력"
 
-msgid "Light mode saves the most memory by not indexing the whole project; references, renames and the call hierarchy then only cover the open files."
-msgstr "경량 모드는 전체 프로젝트를 색인하지 않아 메모리를 가장 많이 절약합니다. 대신 참조 찾기, 이름 변경, 호출 계층은 열린 파일만 대상으로 합니다."
+msgid "Light mode uses the least memory because clangd doesn't index the whole project. References, renames and the call hierarchy then cover only open files."
+msgstr "경량 모드는 clangd가 전체 프로젝트를 색인하지 않아 메모리를 가장 적게 사용합니다. 대신 참조 찾기, 이름 변경, 호출 계층은 열린 파일만 대상으로 합니다."
 
 msgid "Log"
 msgstr "로그"

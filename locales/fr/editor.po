@@ -257,11 +257,11 @@ msgstr "Atteindre la modification"
 msgid "Jump to {file_name}"
 msgstr "Atteindre {file_name}"
 
-msgid "Jumped by name match (no result from the language server)"
-msgstr "Saut par correspondance de nom (aucun résultat du serveur de langage)"
+msgid "Jumped to a name match (no result from the language server)"
+msgstr "Saut vers une correspondance de nom (aucun résultat du serveur de langage)"
 
-msgid "Jumped by name match (the language server is still working)"
-msgstr "Saut par correspondance de nom (le serveur de langage n'a pas encore répondu)"
+msgid "Jumped to a name match (the language server hasn't responded yet)"
+msgstr "Saut vers une correspondance de nom (le serveur de langage n'a pas encore répondu)"
 
 msgid "Keyword"
 msgstr "Mot-clé"

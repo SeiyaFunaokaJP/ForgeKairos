@@ -257,11 +257,11 @@ msgstr "Zur Bearbeitung springen"
 msgid "Jump to {file_name}"
 msgstr "Zu {file_name} springen"
 
-msgid "Jumped by name match (no result from the language server)"
-msgstr "Per Namensübereinstimmung gesprungen (kein Ergebnis vom Sprachserver)"
+msgid "Jumped to a name match (no result from the language server)"
+msgstr "Zu einer Namensübereinstimmung gesprungen (kein Ergebnis vom Sprachserver)"
 
-msgid "Jumped by name match (the language server is still working)"
-msgstr "Per Namensübereinstimmung gesprungen (der Sprachserver arbeitet noch)"
+msgid "Jumped to a name match (the language server hasn't responded yet)"
+msgstr "Zu einer Namensübereinstimmung gesprungen (der Sprachserver hat noch nicht geantwortet)"
 
 msgid "Keyword"
 msgstr "Schlüsselwort"

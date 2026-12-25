@@ -119,8 +119,8 @@ msgstr "Sprachserver bleiben im eingeschränkten Modus oder gestoppt, bis Sie pr
 msgid "Last Keystroke"
 msgstr "Letzter Tastenanschlag"
 
-msgid "Light mode saves the most memory by not indexing the whole project; references, renames and the call hierarchy then only cover the open files."
-msgstr "Der Leichtmodus spart am meisten Speicher, da nicht das gesamte Projekt indiziert wird; Referenzen, Umbenennungen und die Aufrufhierarchie umfassen dann nur die geöffneten Dateien."
+msgid "Light mode uses the least memory because clangd doesn't index the whole project. References, renames and the call hierarchy then cover only open files."
+msgstr "Der Leichtmodus benötigt am wenigsten Speicher, da clangd nicht das gesamte Projekt indiziert. Referenzen, Umbenennungen und die Aufrufhierarchie umfassen dann nur die geöffneten Dateien."
 
 msgid "Log"
 msgstr "Protokoll"

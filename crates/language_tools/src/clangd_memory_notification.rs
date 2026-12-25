@@ -120,7 +120,7 @@ fn show_notification(
     if offer_light_mode {
         message.push(' ');
         message.push_str(&i18n::t!(
-            "Light mode saves the most memory by not indexing the whole project; references, renames and the call hierarchy then only cover the open files."
+            "Light mode uses the least memory because clangd doesn't index the whole project. References, renames and the call hierarchy then cover only open files."
         ));
     }
     if project_chooses_full {

@@ -119,8 +119,8 @@ msgstr "Les serveurs de langage restent en mode restreint ou arrêtés jusqu'à 
 msgid "Last Keystroke"
 msgstr "Dernière frappe"
 
-msgid "Light mode saves the most memory by not indexing the whole project; references, renames and the call hierarchy then only cover the open files."
-msgstr "Le mode léger économise le plus de mémoire en n'indexant pas l'ensemble du projet ; la recherche de références, le renommage et la hiérarchie des appels ne couvrent alors que les fichiers ouverts."
+msgid "Light mode uses the least memory because clangd doesn't index the whole project. References, renames and the call hierarchy then cover only open files."
+msgstr "Le mode léger est celui qui utilise le moins de mémoire, car clangd n'indexe pas l'ensemble du projet. La recherche de références, le renommage et la hiérarchie des appels ne couvrent alors que les fichiers ouverts."
 
 msgid "Log"
 msgstr "Journal"

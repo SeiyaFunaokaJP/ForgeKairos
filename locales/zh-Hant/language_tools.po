@@ -119,8 +119,8 @@ msgstr "在您檢閱並繼續執行之前，語言伺服器會保持在受限模
 msgid "Last Keystroke"
 msgstr "最後的按鍵輸入"
 
-msgid "Light mode saves the most memory by not indexing the whole project; references, renames and the call hierarchy then only cover the open files."
-msgstr "輕量模式不會為整個專案建立索引，因此最能節省記憶體；但尋找參考、重新命名和呼叫階層只會涵蓋已開啟的檔案。"
+msgid "Light mode uses the least memory because clangd doesn't index the whole project. References, renames and the call hierarchy then cover only open files."
+msgstr "在輕量模式下，clangd 不會為整個專案建立索引，因此使用的記憶體最少。但尋找參考、重新命名和呼叫階層只會涵蓋已開啟的檔案。"
 
 msgid "Log"
 msgstr "記錄"

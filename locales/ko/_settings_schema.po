@@ -1555,8 +1555,8 @@ msgid "How many minutes an external agent's connection is kept once no thread\no
 msgstr "외부 에이전트의 스레드가 더 이상 열려 있지 않게 된 후 해당 에이전트의 연결을 유지할 시간(분)입니다. 그 후에는 에이전트(와 에이전트가 실행되는 샌드박스)가 중지되며, 스레드를 다시 열면 새로 연결합니다. `0`이면 창을 닫을 때까지 모든 연결을 유지합니다.\n\n기본값: 5"
 
 msgctxt "settings schema"
-msgid "How many threads clangd uses to build and index files (`-j`). Unset\nuses half of the CPU's threads, but at least 4. Values over 256 are\ntreated as 256. Ignored when `lsp.clangd.binary.arguments` already has\n`-j`. Read from the user's settings only, not from a project's\n`.zed/settings.json`.\n\nDefault: null"
-msgstr "clangd가 파일을 빌드하고 색인하는 데 사용하는 스레드 수(`-j`)입니다. 설정하지 않으면 CPU 스레드 수의 절반을 사용하며, 최솟값은 4입니다. 256을 초과하는 값은 256으로 처리됩니다.\n`lsp.clangd.binary.arguments`에 이미 `-j`가 있으면 무시됩니다. 프로젝트의 `.zed/settings.json`이 아닌 사용자 설정에서만 읽습니다.\n\n기본값: null"
+msgid "How many threads clangd uses to build and index files (`-j`). When\nunset, clangd uses half of the CPU's threads, but at least 4. Values\nover 256 are treated as 256. Ignored when\n`lsp.clangd.binary.arguments` already has `-j`. Read from the user's\nsettings only, not from a project's `.zed/settings.json`.\n\nDefault: null"
+msgstr "clangd가 파일을 빌드하고 색인하는 데 사용하는 스레드 수(`-j`)입니다. 설정하지 않으면 CPU 스레드 수의 절반(최소 4개)을 사용합니다. 256을 초과하는 값은 256으로 처리됩니다.\n`lsp.clangd.binary.arguments`에 이미 `-j`가 있으면 무시됩니다. 프로젝트의 `.zed/settings.json`이 아닌 사용자 설정에서만 읽습니다.\n\n기본값: null"
 
 msgctxt "settings schema"
 msgid "How much memory clangd, the C and C++ language server, may use."

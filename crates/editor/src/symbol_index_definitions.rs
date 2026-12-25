@@ -538,11 +538,11 @@ pub(crate) fn note_name_match_jump(
 fn name_match_notice(reason: NameMatchReason) -> Option<Cow<'static, str>> {
     match reason {
         NameMatchReason::NoAnswer => {
-            Some(i18n::t!("Jumped by name match (no result from the language server)").into())
+            Some(i18n::t!("Jumped to a name match (no result from the language server)").into())
         }
-        NameMatchReason::NoAnswerYet => {
-            Some(i18n::t!("Jumped by name match (the language server is still working)").into())
-        }
+        NameMatchReason::NoAnswerYet => Some(
+            i18n::t!("Jumped to a name match (the language server hasn't responded yet)").into(),
+        ),
         NameMatchReason::OnlyDeclarations | NameMatchReason::Local => None,
     }
 }
@@ -2535,11 +2535,11 @@ mod tests {
         }
         assert_eq!(
             super::name_match_notice(NameMatchReason::NoAnswerYet).as_deref(),
-            Some("Jumped by name match (the language server is still working)")
+            Some("Jumped to a name match (the language server hasn't responded yet)")
         );
         assert_eq!(
             super::name_match_notice(NameMatchReason::NoAnswer).as_deref(),
-            Some("Jumped by name match (no result from the language server)")
+            Some("Jumped to a name match (no result from the language server)")
         );
         assert_eq!(super::name_match_notice(NameMatchReason::Local), None);
     }

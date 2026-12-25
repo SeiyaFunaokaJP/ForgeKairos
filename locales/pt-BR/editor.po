@@ -257,11 +257,11 @@ msgstr "Ir para a edição"
 msgid "Jump to {file_name}"
 msgstr "Ir para {file_name}"
 
-msgid "Jumped by name match (no result from the language server)"
-msgstr "Salto por correspondência de nome (sem resultado do servidor de linguagem)"
+msgid "Jumped to a name match (no result from the language server)"
+msgstr "Salto para uma correspondência de nome (sem resultado do servidor de linguagem)"
 
-msgid "Jumped by name match (the language server is still working)"
-msgstr "Salto por correspondência de nome (o servidor de linguagem ainda está trabalhando)"
+msgid "Jumped to a name match (the language server hasn't responded yet)"
+msgstr "Salto para uma correspondência de nome (o servidor de linguagem ainda não respondeu)"
 
 msgid "Keyword"
 msgstr "Palavra-chave"

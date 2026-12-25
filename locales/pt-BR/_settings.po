@@ -3065,7 +3065,7 @@ msgid "How many lines to expand the multibuffer excerpts by default."
 msgstr "Define quantas linhas expandir os trechos de multibuffer por padrão."
 
 msgctxt "settings"
-msgid "How many threads clangd builds and indexes files with (`-j`). Fewer threads use less memory at once but index more slowly. 0 uses half of the CPU's threads, but at least 4. Ignored when `lsp.clangd.binary.arguments` already has `-j`. Changing it restarts clangd. This setting only takes effect in your user settings."
+msgid "How many threads clangd uses to build and index files (`-j`). Fewer threads use less memory at once but index more slowly. 0 uses half of the CPU's threads, but at least 4. Ignored when `lsp.clangd.binary.arguments` already has `-j`. Changing it restarts clangd. This setting only takes effect in your user settings."
 msgstr "Quantas threads o clangd usa para compilar e indexar arquivos (`-j`). Menos threads usam menos memória ao mesmo tempo, mas indexam mais devagar. Com 0, é usada metade das threads da CPU, com um mínimo de 4. Ignorado quando `lsp.clangd.binary.arguments` já tem `-j`. Alterá-lo reinicia o clangd. Esta configuração só tem efeito nas suas configurações de usuário."
 
 msgctxt "settings"

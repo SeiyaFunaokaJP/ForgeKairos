@@ -3062,7 +3062,7 @@ msgid "How many lines to expand the multibuffer excerpts by default."
 msgstr "マルチバッファーの抜粋を既定で何行分展開するかを設定します。"
 
 msgctxt "settings"
-msgid "How many threads clangd builds and indexes files with (`-j`). Fewer threads use less memory at once but index more slowly. 0 uses half of the CPU's threads, but at least 4. Ignored when `lsp.clangd.binary.arguments` already has `-j`. Changing it restarts clangd. This setting only takes effect in your user settings."
+msgid "How many threads clangd uses to build and index files (`-j`). Fewer threads use less memory at once but index more slowly. 0 uses half of the CPU's threads, but at least 4. Ignored when `lsp.clangd.binary.arguments` already has `-j`. Changing it restarts clangd. This setting only takes effect in your user settings."
 msgstr "clangd がファイルの解析と索引作りに使うスレッド数 (`-j`)。少ないほど同時に使うメモリは減りますが、索引作りは遅くなります。0 のときは CPU のスレッド数の半分 (最低 4) を使います。`lsp.clangd.binary.arguments` に `-j` があるときは無視されます。変更すると clangd を再起動します。この項目はユーザー設定でのみ有効です。"
 
 msgctxt "settings"

@@ -1555,7 +1555,7 @@ msgid "How many minutes an external agent's connection is kept once no thread\no
 msgstr "外部智能体的所有会话均已关闭后，其连接保持多少分钟。超过后智能体（及其运行所在的沙盒）将停止，再次打开其会话时会重新连接。`0` 表示保持所有连接直到窗口关闭。\n\n默认值：5"
 
 msgctxt "settings schema"
-msgid "How many threads clangd uses to build and index files (`-j`). Unset\nuses half of the CPU's threads, but at least 4. Values over 256 are\ntreated as 256. Ignored when `lsp.clangd.binary.arguments` already has\n`-j`. Read from the user's settings only, not from a project's\n`.zed/settings.json`.\n\nDefault: null"
+msgid "How many threads clangd uses to build and index files (`-j`). When\nunset, clangd uses half of the CPU's threads, but at least 4. Values\nover 256 are treated as 256. Ignored when\n`lsp.clangd.binary.arguments` already has `-j`. Read from the user's\nsettings only, not from a project's `.zed/settings.json`.\n\nDefault: null"
 msgstr "clangd 构建和索引文件所用的线程数（`-j`）。未设置时使用 CPU 线程数的一半，但至少为 4。大于 256 的值按 256 处理。当 `lsp.clangd.binary.arguments` 中已有 `-j` 时忽略此项。仅从用户设置中读取，不从项目的 `.zed/settings.json` 中读取。\n\n默认值：null"
 
 msgctxt "settings schema"

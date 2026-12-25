@@ -254,11 +254,11 @@ msgstr "編集箇所へ移動"
 msgid "Jump to {file_name}"
 msgstr "{file_name} へ移動"
 
-msgid "Jumped by name match (no result from the language server)"
-msgstr "名前一致でジャンプしました (言語サーバーからは結果がありませんでした)"
+msgid "Jumped to a name match (no result from the language server)"
+msgstr "名前が一致する場所にジャンプしました (言語サーバーからは結果がありませんでした)"
 
-msgid "Jumped by name match (the language server is still working)"
-msgstr "名前一致でジャンプしました (言語サーバーはまだ処理中です)"
+msgid "Jumped to a name match (the language server hasn't responded yet)"
+msgstr "名前が一致する場所にジャンプしました (言語サーバーはまだ応答していません)"
 
 msgid "Keyword"
 msgstr "キーワード"

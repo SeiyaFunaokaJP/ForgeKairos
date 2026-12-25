@@ -257,11 +257,11 @@ msgstr "跳转到编辑位置"
 msgid "Jump to {file_name}"
 msgstr "跳转到 {file_name}"
 
-msgid "Jumped by name match (no result from the language server)"
-msgstr "已按名称匹配跳转（语言服务器未返回结果）"
+msgid "Jumped to a name match (no result from the language server)"
+msgstr "已跳转到名称匹配的位置（语言服务器未返回结果）"
 
-msgid "Jumped by name match (the language server is still working)"
-msgstr "已按名称匹配跳转（语言服务器仍在处理）"
+msgid "Jumped to a name match (the language server hasn't responded yet)"
+msgstr "已跳转到名称匹配的位置（语言服务器尚未响应）"
 
 msgid "Keyword"
 msgstr "关键字"

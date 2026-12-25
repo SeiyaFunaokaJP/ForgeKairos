@@ -257,11 +257,11 @@ msgstr "편집 위치로 이동"
 msgid "Jump to {file_name}"
 msgstr "{file_name}(으)로 이동"
 
-msgid "Jumped by name match (no result from the language server)"
-msgstr "이름 일치로 이동했습니다 (언어 서버에서 결과 없음)"
+msgid "Jumped to a name match (no result from the language server)"
+msgstr "이름이 일치하는 위치로 이동했습니다 (언어 서버에서 결과 없음)"
 
-msgid "Jumped by name match (the language server is still working)"
-msgstr "이름 일치로 이동했습니다 (언어 서버가 아직 처리 중)"
+msgid "Jumped to a name match (the language server hasn't responded yet)"
+msgstr "이름이 일치하는 위치로 이동했습니다 (언어 서버가 아직 응답하지 않음)"
 
 msgid "Keyword"
 msgstr "키워드"
