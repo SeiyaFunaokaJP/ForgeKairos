@@ -207,6 +207,20 @@ impl WindowsWindowState {
         !self.is_fullscreen() && unsafe { IsZoomed(self.hwnd) }.as_bool()
     }
 
+    /// See [`Callbacks::detach`]. `restore_from_minimized` parks the frame
+    /// callback for the duration of a minimize, so a window removed while
+    /// minimized holds one there instead of in `callbacks`.
+    pub(crate) fn detach_callbacks(&self) {
+        self.callbacks.detach();
+        self.restore_from_minimized.take();
+    }
+
+    /// [`Self::detach_callbacks`], and the `close` callback with them.
+    pub(crate) fn take_all_callbacks(&self) {
+        self.callbacks.close.take();
+        self.detach_callbacks();
+    }
+
     fn bounds(&self) -> Bounds<Pixels> {
         Bounds {
             origin: self.origin.get(),
@@ -419,6 +433,34 @@ pub(crate) struct Callbacks {
     pub(crate) appearance_changed: Cell<Option<Box<dyn FnMut()>>>,
 }
 
+impl Callbacks {
+    /// Drops every callback except `close`.
+    ///
+    /// Each of them owns a handle to a gpui `Window`, so once that window has
+    /// been removed from the app calling one can only fail with "window not
+    /// found". Messages keep arriving in the gap between the removal and
+    /// `WM_DESTROY`: the vsync thread invalidates every HWND still in the
+    /// platform's list, and `WM_ACTIVATE` dispatches its callback through the
+    /// foreground executor rather than inline.
+    ///
+    /// `close` stays: it is the one callback that expects to run for a window
+    /// that is already gone (it takes the window out of the app when the user
+    /// closed it, and tells [`SystemWindowTabController`] about it either way),
+    /// it runs at most once, and it reports failure without logging.
+    pub(crate) fn detach(&self) {
+        self.request_frame.take();
+        self.input.take();
+        self.active_status_change.take();
+        self.visibility_change.take();
+        self.hovered_status_change.take();
+        self.resize.take();
+        self.moved.take();
+        self.should_close.take();
+        self.hit_test_window_control.take();
+        self.appearance_changed.take();
+    }
+}
+
 struct WindowCreateContext {
     inner: Option<Result<Rc<WindowsWindowInner>>>,
     handle: AnyWindowHandle,
@@ -622,14 +664,20 @@ impl rwh::HasDisplayHandle for WindowsWindow {
 
 impl Drop for WindowsWindow {
     fn drop(&mut self) {
+        // `DestroyWindow` has to be deferred (running it here would re-enter
+        // this window's procedure while the `App` is borrowed, and it also waits
+        // for an open dialog to close), so this HWND keeps receiving messages
+        // for at least one turn of the foreground executor. The gpui `Window`
+        // the callbacks were bound to is gone by now - this drop is part of
+        // removing it - so detach them here as well as in
+        // `PlatformWindow::detach_callbacks`, which covers the paths that drop a
+        // window without going through `App::update_window_id`. That includes
+        // the activation and visibility reports that hiding the HWND causes.
+        self.inner.state.detach_callbacks();
         if self.inner.destroyed.get() {
             return;
         }
         self.inner.unregister();
-        // Hiding the HWND can report deactivation and visibility changes after
-        // the GPUI window is gone.
-        self.inner.state.callbacks.active_status_change.take();
-        self.inner.state.callbacks.visibility_change.take();
         self.inner.dialog_owner.close();
         unsafe { ShowWindowAsync(self.inner.hwnd, SW_HIDE).ok().log_err() };
         // clone this `Rc` to prevent early release of the pointer
@@ -711,14 +759,10 @@ impl PlatformWindow for WindowsWindow {
 
     fn mouse_position(&self) -> Point<Pixels> {
         let scale_factor = self.scale_factor();
-        let point = unsafe {
-            let mut point: POINT = std::mem::zeroed();
-            GetCursorPos(&mut point)
-                .context("unable to get cursor position")
-                .log_err();
-            ScreenToClient(self.inner.hwnd, &mut point).ok().log_err();
-            point
-        };
+        let mut point = cursor_position().unwrap_or_default();
+        unsafe { ScreenToClient(self.inner.hwnd, &mut point) }
+            .ok()
+            .log_err();
         logical_point(point.x as f32, point.y as f32, scale_factor)
     }
 
@@ -749,6 +793,7 @@ impl PlatformWindow for WindowsWindow {
         let msg = msg.to_string();
         let detail_string = detail.map(|detail| detail.to_string());
         let answers = answers.to_vec();
+        let title = level.title();
         let dialog = crate::dialog::show_dialog(
             Some(self.inner.dialog_owner.clone()),
             &self.inner.executor,
@@ -758,23 +803,13 @@ impl PlatformWindow for WindowsWindow {
                     config.cbSize = std::mem::size_of::<TASKDIALOGCONFIG>() as _;
                     config.hwndParent = handle;
                     config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION;
-                    let title;
-                    let main_icon;
-                    match level {
-                        PromptLevel::Info => {
-                            title = windows::core::w!("Info");
-                            main_icon = TD_INFORMATION_ICON;
-                        }
-                        PromptLevel::Warning => {
-                            title = windows::core::w!("Warning");
-                            main_icon = TD_WARNING_ICON;
-                        }
-                        PromptLevel::Critical => {
-                            title = windows::core::w!("Critical");
-                            main_icon = TD_ERROR_ICON;
-                        }
+                    let main_icon = match level {
+                        PromptLevel::Info => TD_INFORMATION_ICON,
+                        PromptLevel::Warning => TD_WARNING_ICON,
+                        PromptLevel::Critical => TD_ERROR_ICON,
                     };
-                    config.pszWindowTitle = title;
+                    let title = HSTRING::from(title.as_ref());
+                    config.pszWindowTitle = PCWSTR::from_raw(title.as_ptr());
                     config.Anonymous1.pszMainIcon = main_icon;
                     let instruction = HSTRING::from(msg);
                     config.pszMainInstruction = PCWSTR::from_raw(instruction.as_ptr());
@@ -830,6 +865,35 @@ impl PlatformWindow for WindowsWindow {
             .detach();
 
         Some(done_rx)
+    }
+
+    fn prompt_for_paths(
+        &self,
+        options: &PathPromptOptions,
+    ) -> Option<Receiver<Result<Option<Vec<PathBuf>>>>> {
+        let options = options.clone();
+        // Owned by this window rather than by whichever window happens to be
+        // active. A window that has closed in the meantime turns the request
+        // into an error instead of a dialog without its owner.
+        Some(crate::dialog::show_dialog(
+            Some(self.inner.dialog_owner.clone()),
+            &self.inner.executor,
+            move |owner| file_open_dialog(options, Some(owner)),
+        ))
+    }
+
+    fn prompt_for_new_path(
+        &self,
+        directory: &std::path::Path,
+        suggested_name: Option<&str>,
+    ) -> Option<Receiver<Result<Option<PathBuf>>>> {
+        let directory = directory.to_owned();
+        let suggested_name = suggested_name.map(ToOwned::to_owned);
+        Some(crate::dialog::show_dialog(
+            Some(self.inner.dialog_owner.clone()),
+            &self.inner.executor,
+            move |owner| file_save_dialog(directory, suggested_name, Some(owner)),
+        ))
     }
 
     fn activate(&self) {
@@ -1043,6 +1107,10 @@ impl PlatformWindow for WindowsWindow {
 
     fn on_close(&self, callback: Box<dyn FnOnce()>) {
         self.state.callbacks.close.set(Some(callback));
+    }
+
+    fn detach_callbacks(&self) {
+        self.state.detach_callbacks();
     }
 
     fn on_hit_test_window_control(&self, callback: Box<dyn FnMut() -> Option<WindowControlArea>>) {
@@ -1752,9 +1820,55 @@ fn is_cloaked(hwnd: HWND) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::ClickState;
-    use gpui::{DevicePixels, MouseButton, point};
+    use super::{Callbacks, ClickState};
+    use gpui::{DevicePixels, DispatchEventResult, MouseButton, point};
     use std::time::Duration;
+
+    /// Once gpui has removed a window, everything the platform can still deliver
+    /// to its HWND - the vsync thread's redraw, an asynchronously dispatched
+    /// `WM_ACTIVATE`, messages already queued - reaches a callback holding a
+    /// handle to a `Window` that is gone, and can only log "window not found".
+    /// `close` is the exception: it expects to run for a window that is already
+    /// gone, exactly once, on `WM_DESTROY`.
+    #[test]
+    fn test_detach_keeps_only_the_close_callback() {
+        let callbacks = Callbacks::default();
+        callbacks.request_frame.set(Some(Box::new(|_| {})));
+        callbacks
+            .input
+            .set(Some(Box::new(|_| DispatchEventResult::default())));
+        callbacks.active_status_change.set(Some(Box::new(|_| {})));
+        callbacks.visibility_change.set(Some(Box::new(|_| {})));
+        callbacks.hovered_status_change.set(Some(Box::new(|_| {})));
+        callbacks.resize.set(Some(Box::new(|_, _| {})));
+        callbacks.moved.set(Some(Box::new(|| {})));
+        callbacks.should_close.set(Some(Box::new(|| true)));
+        callbacks.close.set(Some(Box::new(|| {})));
+        callbacks
+            .hit_test_window_control
+            .set(Some(Box::new(|| None)));
+        callbacks.appearance_changed.set(Some(Box::new(|| {})));
+
+        callbacks.detach();
+
+        assert!(
+            callbacks.request_frame.take().is_none(),
+            "the frame callback is what logged `window not found` on every vsync"
+        );
+        assert!(callbacks.input.take().is_none());
+        assert!(callbacks.active_status_change.take().is_none());
+        assert!(callbacks.visibility_change.take().is_none());
+        assert!(callbacks.hovered_status_change.take().is_none());
+        assert!(callbacks.resize.take().is_none());
+        assert!(callbacks.moved.take().is_none());
+        assert!(callbacks.should_close.take().is_none());
+        assert!(callbacks.hit_test_window_control.take().is_none());
+        assert!(callbacks.appearance_changed.take().is_none());
+        assert!(
+            callbacks.close.take().is_some(),
+            "`close` still has to run once on WM_DESTROY"
+        );
+    }
 
     #[test]
     fn test_double_click_interval() {

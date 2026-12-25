@@ -47,6 +47,10 @@ refineable = { path = "crates/refineable" }
 scheduler = { path = "crates/scheduler" }
 sum_tree = { path = "crates/sum_tree" }
 
+# ForgeKairos: the fork's own crates, outside this subtree.
+branding = { path = "../../crates/branding" }
+i18n = { path = "../../crates/i18n" }
+
 font-kit = { git = "https://github.com/zed-industries/font-kit", rev = "94b0f28166665e8fd2f53ff6d268a14955c82269", package = "zed-font-kit", version = "0.14.1-zed", default-features = false }
 scap = { git = "https://github.com/zed-industries/scap", rev = "b5c86ec58dd4b6b7732bf6ac8be03d6b1f190a82", default-features = false, package = "zed-scap", version = "0.0.8-zed" }
 wasm_thread = { git = "https://github.com/zed-industries/wasm_thread", rev = "0cf96c7708dfb97ccf3da50347e25edcf75d6937", version = "0.3", features = ["es_modules"] }

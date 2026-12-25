@@ -1727,6 +1727,18 @@ impl App {
         self.platform.window_stack()
     }
 
+    /// Returns the window of this application that the mouse cursor is over,
+    /// together with the cursor's position in that window's logical
+    /// coordinates.
+    ///
+    /// The platform keeps delivering a drag to the window it started in, so
+    /// this is the only way to tell that a drop landed on another one of this
+    /// application's windows. Returns `None` when the cursor is not over one of
+    /// them, and on platforms that do not implement this yet.
+    pub fn window_under_cursor(&self) -> Option<(AnyWindowHandle, Point<Pixels>)> {
+        self.platform.window_under_cursor()
+    }
+
     /// Returns a handle to the window that is currently focused at the platform level, if one exists.
     pub fn active_window(&self) -> Option<AnyWindowHandle> {
         self.platform.active_window()
@@ -3265,6 +3277,22 @@ impl App {
         self.active_drag.is_some()
     }
 
+    /// Is the value currently being dragged a `T`? Elements that only make
+    /// sense while a particular drag is in flight - a drop target drawn over
+    /// the whole window, say - can only be left out of the tree entirely when
+    /// they can ask what is being dragged, since `drag_over` needs a hitbox
+    /// that is already there.
+    pub fn active_drag_is<T: 'static>(&self) -> bool {
+        self.active_drag_value::<T>().is_some()
+    }
+
+    /// The value currently being dragged, if it is a `T`.
+    pub fn active_drag_value<T: 'static>(&self) -> Option<&T> {
+        self.active_drag
+            .as_ref()
+            .and_then(|drag| drag.value.downcast_ref::<T>())
+    }
+
     /// Gets the cursor style of the currently active drag operation.
     pub fn active_drag_cursor_style(&self) -> Option<CursorStyle> {
         self.active_drag.as_ref().and_then(|drag| drag.cursor_style)
@@ -3560,6 +3588,14 @@ impl App {
             }
             fn trail(window_id: WindowId, window: Box<Window>, cx: &mut App) -> Option<()> {
                 if window.removed {
+                    // Everything below can pump the platform's event loop
+                    // (`quit` alone runs the app-quit futures), and the window
+                    // is already out of `cx.windows` by then, so any platform
+                    // callback still bound to it would only log "window not
+                    // found". Detaching first is what keeps a frame request
+                    // arriving mid-teardown - Windows keeps redrawing a live
+                    // `HWND` until `DestroyWindow` lands - from doing that.
+                    window.platform_window.detach_callbacks();
                     cx.end_platform_drag(window_id);
                     cx.window_handles.remove(&window_id);
                     cx.windows.remove(window_id);

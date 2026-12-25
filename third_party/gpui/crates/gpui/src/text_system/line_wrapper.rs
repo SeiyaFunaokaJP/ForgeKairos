@@ -512,9 +512,89 @@ impl LineWrapper {
     }
 
     /// The byte offsets in `text` at which a line break is allowed.
+    ///
+    /// On top of UAX #14, a Korean word is kept whole (Korean separates words with spaces),
+    /// and the kinsoku rules of [`Self::is_kinsoku_prohibited_break`] always hold.
     pub(crate) fn break_indices(text: &str) -> impl Iterator<Item = usize> {
         icu_segmenter::LineSegmenter::new_for_non_complex_scripts(Default::default())
             .segment_str(text)
+            .filter(move |index| {
+                let previous = text
+                    .get(..*index)
+                    .and_then(|before| before.chars().next_back());
+                let next = text.get(*index..).and_then(|after| after.chars().next());
+                let (Some(previous), Some(next)) = (previous, next) else {
+                    return true;
+                };
+                !(is_hangul(previous) && is_hangul(next))
+                    && !Self::is_kinsoku_prohibited_break(previous, next)
+            })
+    }
+
+    /// Simple kinsoku shori for CJK text: a break between `prev_c` and `c` is not allowed
+    /// when it would start a line with closing punctuation (or a small kana / prolonged
+    /// sound mark) or end a line with an opening bracket. The wrapper then falls back to
+    /// the previous candidate, i.e. it breaks one character earlier.
+    #[inline(always)]
+    pub(crate) fn is_kinsoku_prohibited_break(prev_c: char, c: char) -> bool {
+        matches!(
+            c,
+            '、' | '。'
+                | '，'
+                | '．'
+                | '：'
+                | '；'
+                | '！'
+                | '？'
+                | '）'
+                | '］'
+                | '｝'
+                | '」'
+                | '』'
+                | '】'
+                | '〕'
+                | '〉'
+                | '》'
+                | '〙'
+                | '〗'
+                | '…'
+                | '‥'
+                | '・'
+                | '〜'
+                | '々'
+                | 'ー'
+                | 'ぁ'
+                | 'ぃ'
+                | 'ぅ'
+                | 'ぇ'
+                | 'ぉ'
+                | 'っ'
+                | 'ゃ'
+                | 'ゅ'
+                | 'ょ'
+                | 'ゎ'
+                | 'ゕ'
+                | 'ゖ'
+                | 'ァ'
+                | 'ィ'
+                | 'ゥ'
+                | 'ェ'
+                | 'ォ'
+                | 'ッ'
+                | 'ャ'
+                | 'ュ'
+                | 'ョ'
+                | 'ヮ'
+                | 'ヵ'
+                | 'ヶ'
+                | 'ゝ'
+                | 'ゞ'
+                | 'ヽ'
+                | 'ヾ'
+        ) || matches!(
+            prev_c,
+            '（' | '［' | '｛' | '「' | '『' | '【' | '〔' | '〈' | '《' | '〘' | '〖'
+        )
     }
 
     #[inline(always)]
@@ -547,6 +627,18 @@ fn trim_truncation_end(text: &str) -> &str {
         })
         .map_or(0, |(index, grapheme)| index + grapheme.len());
     &text[..end]
+}
+
+/// Hangul Jamo, Compatibility Jamo, Jamo Extended-A, Syllables and Jamo Extended-B.
+fn is_hangul(c: char) -> bool {
+    matches!(
+        c,
+        '\u{1100}'..='\u{11FF}'
+            | '\u{3130}'..='\u{318F}'
+            | '\u{A960}'..='\u{A97F}'
+            | '\u{AC00}'..='\u{D7AF}'
+            | '\u{D7B0}'..='\u{D7FF}'
+    )
 }
 
 #[inline(always)]
@@ -1503,6 +1595,101 @@ mod tests {
                 ..single_run
             }],
         );
+    }
+
+    #[test]
+    fn test_wrap_line_hangul_and_kinsoku() {
+        let mut wrapper = build_wrapper();
+        let mut wrap = |text: &str| {
+            wrapper
+                .wrap_line(
+                    &[LineFragment::text(text)],
+                    px(72.),
+                    IndentAdjustment::default(),
+                )
+                .collect::<Vec<_>>()
+        };
+
+        // Korean breaks at the space, not between syllables of a word.
+        assert_eq!(wrap("가나다 라마바사 아자"), &[Boundary::new(10, 0)]);
+        // A Hangul word wider than the line still has to break inside.
+        assert_eq!(wrap("가나다라마바사아자차"), &[Boundary::new(21, 0)]);
+
+        // Closing punctuation does not start a line: break one character earlier.
+        assert_eq!(wrap("あいうえおかき。く"), &[Boundary::new(18, 0)]);
+        assert_eq!(wrap("あいうえおかき，No"), &[Boundary::new(18, 0)]);
+        assert_eq!(wrap("あいうえおかきー"), &[Boundary::new(18, 0)]);
+        // An opening bracket does not end a line.
+        assert_eq!(wrap("あいうえおい「かき」"), &[Boundary::new(18, 0)]);
+        // Ordinary CJK text still breaks between any two characters.
+        assert_eq!(wrap("あいうえおかきく"), &[Boundary::new(21, 0)]);
+    }
+
+    #[test]
+    fn test_break_indices_keep_every_kinsoku_rule() {
+        let closing = "、。，．：；！？）］｝」』】〕〉》〙〗…‥・〜々ーぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶゝゞヽヾ";
+        for character in closing.chars() {
+            let text = format!("あ{character}");
+            assert!(
+                !LineWrapper::break_indices(&text).any(|index| index == 'あ'.len_utf8()),
+                "{character:?} must not start a line"
+            );
+        }
+        for character in "（［｛「『【〔〈《〘〖".chars() {
+            let text = format!("{character}あ");
+            assert!(
+                !LineWrapper::break_indices(&text).any(|index| index == character.len_utf8()),
+                "{character:?} must not end a line"
+            );
+        }
+    }
+
+    #[test]
+    fn test_wrap_line_japanese_runs_and_embedded_words() {
+        let mut wrapper = build_wrapper();
+        for (text, fitting_prefix, expected) in [
+            // A long run of kana and kanji wraps at every line, not only the first.
+            (
+                "あいうえおかきくけこさしすせそたちつてと",
+                "あいうえおかき",
+                &[21, 42][..],
+            ),
+            // A small kana does not start a line.
+            ("あいうえおかきっと", "あいうえおかき", &[18][..]),
+            // An ASCII word inside Japanese text moves to the next line whole.
+            ("あいうえおかabcdef", "あいうえおかabc", &[18][..]),
+        ] {
+            let wrap_width = fitting_prefix
+                .chars()
+                .map(|character| wrapper.width_for_char(character))
+                .sum();
+            let boundaries = wrapper
+                .wrap_line(
+                    &[LineFragment::text(text)],
+                    wrap_width,
+                    IndentAdjustment::default(),
+                )
+                .map(|boundary| boundary.ix)
+                .collect::<Vec<_>>();
+            assert_eq!(boundaries, expected, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn test_truncate_wrapped_line_kinsoku() {
+        let mut wrapper = build_wrapper();
+        let text = "あいうえおかき。くけこさしすせそたちつてと";
+        let (result, _) = wrapper.truncate_wrapped_line(
+            text.into(),
+            px(72.),
+            2,
+            "…",
+            &generate_test_runs(&[text.len()]),
+            TruncateFrom::End,
+        );
+        // The first line ends before `き` so `。` does not start the second line,
+        // which then holds `き。くけこさ` plus the ellipsis.
+        assert_eq!(result.as_ref(), "あいうえおかき。くけこさ…");
     }
 
     // For compatibility with the test macro

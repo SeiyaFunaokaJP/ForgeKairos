@@ -4570,9 +4570,9 @@ impl ScrollHandle {
 mod tests {
     use super::*;
     use crate::{
-        AnyWindowHandle, AppContext as _, Context, GestureTuning, InputEvent, IntoElement,
-        Keystroke, MouseMoveEvent, ScrollDelta, TestAppContext, TouchEvent, TouchId, canvas,
-        util::FluentBuilder as _,
+        AnyWindowHandle, AppContext as _, Context, GestureTuning, GridColumnWidth, InputEvent,
+        IntoElement, Keystroke, MouseMoveEvent, ScrollDelta, TestAppContext, TouchEvent, TouchId,
+        canvas, util::FluentBuilder as _,
     };
     use std::{cell::Cell, rc::Weak};
 
@@ -6015,5 +6015,161 @@ mod tests {
         assert_eq!(bounds("cell-0").origin.x, px(0.));
         assert_eq!(bounds("cell-1").origin.x, px(100.));
         assert_eq!(bounds("cell-2").origin.x, px(300.));
+    }
+
+    struct NarrowGrid {
+        min_widths: Option<Vec<Pixels>>,
+    }
+
+    impl Render for NarrowGrid {
+        fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+            let widths = [px(100.), px(200.), px(50.)];
+            div().size_full().child(
+                div()
+                    .w(px(120.))
+                    .overflow_hidden()
+                    .grid()
+                    .map(|this| match self.min_widths.clone() {
+                        Some(min_widths) => this.grid_cols_min_widths(min_widths),
+                        None => this.grid_cols_max_content(widths.len() as u16),
+                    })
+                    .children(widths.into_iter().enumerate().map(|(index, width)| {
+                        div()
+                            .debug_selector(move || format!("narrow-cell-{index}"))
+                            .w(width)
+                            .h(px(10.))
+                    })),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn grid_cols_min_widths_keep_columns_above_their_minimum(cx: &mut TestAppContext) {
+        let mut column_origins = |min_widths: Option<Vec<Pixels>>| {
+            let window = cx.add_window(|_, _| NarrowGrid { min_widths });
+            cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+            cx.update_window(window.into(), |_, window, _| {
+                (0..3)
+                    .map(|index| {
+                        window
+                            .rendered_frame
+                            .debug_bounds
+                            .get(&format!("narrow-cell-{index}"))
+                            .copied()
+                            .unwrap_or_else(|| panic!("narrow-cell-{index} was not rendered"))
+                            .origin
+                            .x
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap()
+        };
+
+        // `minmax(0, max-content)` squeezes every track down to an equal share of the
+        // grid's own box when that box is narrower than the content.
+        assert_eq!(column_origins(None), vec![px(0.), px(40.), px(80.)]);
+        // Per-column minimums hold the first two columns open and let the grid overflow
+        // its box, while the last column still grows past its minimum to fit its content.
+        assert_eq!(
+            column_origins(Some(vec![px(60.), px(80.), px(10.)])),
+            vec![px(0.), px(60.), px(140.)]
+        );
+    }
+
+    struct FractionGrid {
+        widths: Vec<GridColumnWidth>,
+        cell_widths: [Pixels; 3],
+    }
+
+    impl Render for FractionGrid {
+        fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(
+                div()
+                    .w(px(400.))
+                    .grid()
+                    .grid_cols_widths(self.widths.clone())
+                    .children(
+                        self.cell_widths
+                            .into_iter()
+                            .enumerate()
+                            .map(|(index, width)| {
+                                div()
+                                    .debug_selector(move || format!("fraction-cell-{index}"))
+                                    .min_w(width)
+                                    .h(px(10.))
+                            }),
+                    ),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn grid_cols_widths_give_fractions_of_the_grid_and_share_out_the_rest(cx: &mut TestAppContext) {
+        let mut column_origins = |widths: Vec<GridColumnWidth>, cell_widths: [Pixels; 3]| {
+            let window = cx.add_window(|_, _| FractionGrid {
+                widths,
+                cell_widths,
+            });
+            cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+            cx.update_window(window.into(), |_, window, _| {
+                (0..3)
+                    .map(|index| {
+                        window
+                            .rendered_frame
+                            .debug_bounds
+                            .get(&format!("fraction-cell-{index}"))
+                            .copied()
+                            .unwrap_or_else(|| panic!("fraction-cell-{index} was not rendered"))
+                            .origin
+                            .x
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap()
+        };
+
+        let widths = vec![
+            GridColumnWidth::Fraction(0.5),
+            GridColumnWidth::Remainder { min: px(0.) },
+            GridColumnWidth::Remainder { min: px(0.) },
+        ];
+        // Half of the grid's 400px for the first column, the rest shared out.
+        assert_eq!(
+            column_origins(widths.clone(), [px(10.), px(10.), px(10.)]),
+            vec![px(0.), px(200.), px(300.)]
+        );
+        // Content that cannot be narrower than the fraction widens its column.
+        assert_eq!(
+            column_origins(widths, [px(250.), px(10.), px(10.)]),
+            vec![px(0.), px(250.), px(325.)]
+        );
+        // A column sized to its content keeps its size beside a fraction.
+        assert_eq!(
+            column_origins(
+                vec![
+                    GridColumnWidth::Fraction(0.25),
+                    GridColumnWidth::Content { min: px(0.) },
+                    GridColumnWidth::Remainder { min: px(0.) },
+                ],
+                [px(10.), px(30.), px(10.)]
+            ),
+            vec![px(0.), px(100.), px(130.)]
+        );
+        // Percentages that take the whole grid still leave the other columns
+        // their content, rather than squeezing them to nothing on top of each
+        // other.
+        assert_eq!(
+            column_origins(
+                vec![
+                    GridColumnWidth::Fraction(1.0),
+                    GridColumnWidth::Remainder { min: px(0.) },
+                    GridColumnWidth::Remainder { min: px(0.) },
+                ],
+                [px(10.), px(50.), px(50.)]
+            ),
+            vec![px(0.), px(300.), px(350.)]
+        );
     }
 }

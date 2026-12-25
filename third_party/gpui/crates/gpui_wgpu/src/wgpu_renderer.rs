@@ -1562,6 +1562,10 @@ impl WgpuRendererCore {
                     PrimitiveBatch::Surfaces(_surfaces) => {}
                     // Native views are only composited by the Metal renderer.
                     PrimitiveBatch::NativeViews(_) => {}
+                    // Punch-throughs uncover a child window that the platform
+                    // compositor draws behind gpui's surface, which only the
+                    // DirectX renderer hosts.
+                    PrimitiveBatch::PunchThroughs(_punch_throughs) => {}
                 }
             }
             if let Some(queries) = queries {

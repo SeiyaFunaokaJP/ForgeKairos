@@ -1,4 +1,7 @@
-use std::sync::OnceLock;
+use std::sync::{
+    OnceLock,
+    atomic::{AtomicBool, Ordering},
+};
 
 use gpui_util::ResultExt;
 use windows::{
@@ -99,6 +102,7 @@ pub(crate) fn load_cursor(style: CursorStyle) -> Option<HCURSOR> {
     static SIZENWSE: OnceLock<SafeCursor> = OnceLock::new();
     static SIZENESW: OnceLock<SafeCursor> = OnceLock::new();
     static NO: OnceLock<SafeCursor> = OnceLock::new();
+    static SIZEALL: OnceLock<SafeCursor> = OnceLock::new();
     let (lock, name) = match style {
         CursorStyle::IBeam | CursorStyle::IBeamCursorForVerticalLayout => (&IBEAM, IDC_IBEAM),
         CursorStyle::Crosshair => (&CROSS, IDC_CROSS),
@@ -114,6 +118,12 @@ pub(crate) fn load_cursor(style: CursorStyle) -> Option<HCURSOR> {
         CursorStyle::ResizeUpLeftDownRight => (&SIZENWSE, IDC_SIZENWSE),
         CursorStyle::ResizeUpRightDownLeft => (&SIZENESW, IDC_SIZENESW),
         CursorStyle::OperationNotAllowed => (&NO, IDC_NO),
+        // Windows ships no open or closed hand, and falling through to the
+        // arrow would leave the places that can be picked up and dragged -
+        // the band along a spreadsheet selection, an image being panned -
+        // looking like anything else. The four way arrow is what Windows
+        // itself shows for "this can be moved".
+        CursorStyle::OpenHand | CursorStyle::ClosedHand => (&SIZEALL, IDC_SIZEALL),
         _ => (&ARROW, IDC_ARROW),
     };
     Some(
@@ -154,6 +164,30 @@ pub(crate) fn logical_point(x: f32, y: f32, scale_factor: f32) -> Point<Pixels> 
     }
 }
 
+/// `GetCursorPos` is denied for as long as the session's desktop is not the
+/// one taking input - a locked workstation, a disconnected remote desktop -
+/// and every resize, move and activation of a window asks for the cursor, so
+/// only the first failure of such a stretch is worth a warning.
+static CURSOR_POSITION_UNAVAILABLE: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn cursor_position() -> Option<POINT> {
+    let mut position = POINT::default();
+    match unsafe { GetCursorPos(&mut position) } {
+        Ok(()) => {
+            CURSOR_POSITION_UNAVAILABLE.store(false, Ordering::Relaxed);
+            Some(position)
+        }
+        Err(error) => {
+            if CURSOR_POSITION_UNAVAILABLE.swap(true, Ordering::Relaxed) {
+                log::debug!("unable to get cursor position: {error}");
+            } else {
+                log::warn!("unable to get cursor position: {error}");
+            }
+            None
+        }
+    }
+}
+
 // https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/apply-windows-themes
 #[inline]
 pub(crate) fn system_appearance() -> Result<WindowAppearance> {
@@ -187,4 +221,35 @@ pub(crate) fn windows_build_number() -> u32 {
         return 0;
     }
     version.dwBuildNumber
+}
+
+#[cfg(test)]
+mod tests {
+    use super::load_cursor;
+    use gpui::CursorStyle;
+
+    /// A style that has no cursor of its own falls through to the plain arrow,
+    /// which tells the user nothing: the band along a spreadsheet selection,
+    /// which is there to be picked up and dragged, would look like every other
+    /// part of the grid.
+    #[test]
+    fn a_hand_that_grabs_gets_a_cursor_of_its_own() {
+        let arrow = load_cursor(CursorStyle::Arrow).expect("the arrow is always loadable");
+        let open_hand = load_cursor(CursorStyle::OpenHand).expect("an open hand needs a cursor");
+        assert_ne!(
+            Some(arrow),
+            Some(open_hand),
+            "an open hand must not fall through to the default arrow"
+        );
+        assert_eq!(
+            load_cursor(CursorStyle::ClosedHand),
+            Some(open_hand),
+            "holding the thing being dragged shows the same cursor as hovering it"
+        );
+        assert_ne!(
+            load_cursor(CursorStyle::PointingHand),
+            Some(open_hand),
+            "grabbing something is not the same gesture as following a link"
+        );
+    }
 }

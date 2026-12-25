@@ -813,6 +813,7 @@ impl CosmicTextSystemState {
             } else {
                 runs.push(ShapedRun {
                     font_id,
+                    font_size: None,
                     glyphs: gpui::ShapedGlyphs::from_vec(vec![shaped_glyph]),
                 });
             }

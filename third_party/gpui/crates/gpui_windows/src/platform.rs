@@ -37,7 +37,7 @@ use windows::{
 use crate::graphics::{GraphicsSession, WINDOWING_REQUIRES_D3D11};
 use crate::*;
 use gpui::*;
-use windows::Win32::Graphics::Gdi::{RDW_INVALIDATE, RedrawWindow};
+use windows::Win32::Graphics::Gdi::{RDW_INVALIDATE, RedrawWindow, ScreenToClient};
 
 struct TrackedWindow {
     handle: SafeHwnd,
@@ -252,8 +252,20 @@ impl WindowsPlatform {
             .context("CreateWindowExW did not run correctly")?;
         let handle = result?;
 
-        let disable_direct_composition = std::env::var("GPUI_DISABLE_DIRECT_COMPOSITION")
-            .is_ok_and(|value| value == "true" || value == "1");
+        // ForgeKairos (ADR-F19): DirectComposition composes gpui's swap chain above
+        // every child HWND, and the browser panel depends on it - gpui clears the
+        // rectangle the WebView2 child occupies to transparent
+        // (`Window::paint_punch_through`), so the page shows through while every
+        // tooltip, popover and modal painted afterwards lands in front of it.
+        // `GPUI_DISABLE_DIRECT_COMPOSITION=1` binds the swap chain straight to the
+        // HWND instead; the child window is then in front of everything gpui draws and
+        // the panel has to cut overlays out of it with `SetWindowRgn`.
+        // `GPUI_ENABLE_DIRECT_COMPOSITION=1` overrides that, for anyone who set the
+        // disable flag while the fork still defaulted to the plain path.
+        let env_flag =
+            |name: &str| std::env::var(name).is_ok_and(|value| value == "true" || value == "1");
+        let disable_direct_composition = env_flag("GPUI_DISABLE_DIRECT_COMPOSITION")
+            && !env_flag("GPUI_ENABLE_DIRECT_COMPOSITION");
         let background_executor = BackgroundExecutor::new(dispatcher.clone());
         let foreground_executor = ForegroundExecutor::new(dispatcher);
         let system_notifications = SystemNotificationState::new(&foreground_executor);
@@ -772,6 +784,36 @@ impl Platform for WindowsPlatform {
             .map(|inner| inner.handle)
     }
 
+    fn window_under_cursor(&self) -> Option<(AnyWindowHandle, Point<Pixels>)> {
+        let cursor = cursor_position()?;
+        // `WindowFromPoint` reports the deepest child window at the point, and
+        // a hosted WebView2 covers most of a browser tab with child windows of
+        // its own, so the top-level window it belongs to is what we want.
+        let hwnd = unsafe { GetAncestor(WindowFromPoint(cursor), GA_ROOT) };
+        if hwnd.is_invalid() {
+            return None;
+        }
+        // A window showing a modal dialog is disabled (`EnableWindow(parent,
+        // false)` in `WindowsWindow::new`) and takes no input, so reporting it
+        // would hand the caller a window that cannot accept a drop. Callers
+        // treat `None` as "no window of ours here" and fall back accordingly.
+        if !unsafe { IsWindowEnabled(hwnd) }.as_bool() {
+            return None;
+        }
+        let inner = self.window_from_hwnd(hwnd)?;
+        let mut client_position = cursor;
+        unsafe { ScreenToClient(hwnd, &mut client_position) }
+            .ok()
+            .context("unable to map the cursor position into the window under it")
+            .log_err()?;
+        let position = logical_point(
+            client_position.x as f32,
+            client_position.y as f32,
+            inner.state.scale_factor.get(),
+        );
+        Some((inner.handle, position))
+    }
+
     fn open_window(
         &self,
         handle: AnyWindowHandle,
@@ -1213,8 +1255,9 @@ impl WindowsPlatformInner {
             return false;
         }
 
-        self.window_from_hwnd(msg.hwnd)
-            .is_some_and(|window| window.handle_keydown_msg(msg.wParam, msg.lParam) == Some(0))
+        self.window_from_hwnd(msg.hwnd).is_some_and(|window| {
+            window.handle_keydown_msg(msg.hwnd, msg.wParam, msg.lParam) == Some(0)
+        })
     }
 
     /// Calls `project` to project to the corresponding callback field, removes it from callbacks, calls `f` with the callback and then puts the callback back.
@@ -1636,7 +1679,7 @@ fn open_target_in_explorer(target: &Path) -> Result<()> {
     })
 }
 
-fn file_open_dialog(
+pub(crate) fn file_open_dialog(
     options: PathPromptOptions,
     window: Option<HWND>,
 ) -> Result<Option<Vec<PathBuf>>> {
@@ -1657,6 +1700,17 @@ fn file_open_dialog(
         if let Some(prompt) = options.prompt {
             let prompt: &str = &prompt;
             folder_dialog.SetOkButtonLabel(&HSTRING::from(prompt))?;
+        }
+
+        if let Some(folder) = options
+            .starting_directory
+            .as_deref()
+            .and_then(existing_folder_item)
+        {
+            folder_dialog
+                .SetFolder(&folder)
+                .context("failed to set dialog folder")
+                .log_err();
         }
 
         if let Err(error) = folder_dialog.Show(window) {
@@ -1683,7 +1737,32 @@ fn file_open_dialog(
     Ok(Some(paths))
 }
 
-fn file_save_dialog(
+/// The shell item for `directory` when it is a folder on this machine that
+/// exists. Otherwise the dialog is left to open wherever Windows would open it
+/// anyway.
+fn existing_folder_item(directory: &Path) -> Option<IShellItem> {
+    let directory = existing_directory(directory)?;
+    let item: windows::core::Result<IShellItem> =
+        unsafe { SHCreateItemFromParsingName(&HSTRING::from(directory.as_path()), None) };
+    item.context("failed to create a shell item for the dialog folder")
+        .log_err()
+}
+
+fn existing_directory(directory: &Path) -> Option<PathBuf> {
+    // Made absolute without touching the file system. Canonicalizing would
+    // follow junctions and turn `subst` and mapped drives into their targets,
+    // so the path picked in the dialog would no longer start with the folder
+    // the caller named.
+    let directory = std::path::absolute(directory).ok()?;
+    if !gpui_util::is_local_absolute_path(&directory) {
+        return None;
+    }
+    // The shell parses plain paths, not the verbatim `\\?\` form.
+    let directory = dunce::simplified(&directory).to_path_buf();
+    directory.is_dir().then_some(directory)
+}
+
+pub(crate) fn file_save_dialog(
     directory: PathBuf,
     suggested_name: Option<String>,
     window: Option<HWND>,
@@ -1922,7 +2001,34 @@ mod tests {
     };
     use windows::core::{PCWSTR, PWSTR};
 
-    use super::{encode_restart_arguments, username_and_password};
+    use std::path::{Path, PathBuf};
+
+    use super::{encode_restart_arguments, existing_directory, username_and_password};
+
+    #[test]
+    fn test_dialog_folder_must_be_an_existing_local_directory() {
+        let temp_directory = std::env::temp_dir();
+        let resolved = existing_directory(&temp_directory).expect("the temp folder exists");
+        assert_eq!(
+            resolved,
+            std::path::absolute(&temp_directory).expect("the temp folder has an absolute path"),
+            "the folder is kept as named, not resolved"
+        );
+
+        let verbatim = PathBuf::from(format!(r"\\?\{}", resolved.display()));
+        assert_eq!(existing_directory(&verbatim), Some(resolved));
+
+        let current_directory = std::env::current_dir().expect("the test has a current folder");
+        assert_eq!(
+            existing_directory(Path::new(".")),
+            Some(current_directory),
+            "a relative folder is taken from the current one"
+        );
+
+        assert!(existing_directory(&temp_directory.join("gpui-no-such-folder-5e1f")).is_none());
+        let executable = std::env::current_exe().expect("the test binary has a path");
+        assert!(existing_directory(&executable).is_none());
+    }
 
     #[cfg(not(feature = "d3d11"))]
     #[test]

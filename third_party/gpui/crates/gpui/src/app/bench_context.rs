@@ -1608,6 +1608,7 @@ mod tests {
 
     #[test]
     fn foreground_work_reports_long_task_without_window_draw() {
+        let _trace_test_guard = crate::profiler::TraceTestGuard::new();
         let (journal, _journal_guard) = install_test_foreground_journal(1024, 64);
         let dispatcher = Arc::new(ThreadedDispatcher::new());
         let foreground_executor = ForegroundExecutor::new(dispatcher);
@@ -1654,6 +1655,7 @@ mod tests {
 
     #[test]
     fn foreground_work_excludes_setup_before_trace_scope_starts() {
+        let _trace_test_guard = crate::profiler::TraceTestGuard::new();
         let (journal, _journal_guard) = install_test_foreground_journal(1024, 64);
         let dispatcher = Arc::new(ThreadedDispatcher::new());
         let foreground_executor = ForegroundExecutor::new(dispatcher);
@@ -1694,6 +1696,7 @@ mod tests {
 
     #[test]
     fn bench_task_reports_long_task_without_window() {
+        let _trace_test_guard = crate::profiler::TraceTestGuard::new();
         let platform = bench_platform(None, Arc::new(crate::NoopTextSystem::new()));
         let report = BenchReport::default();
         let name = "bench_task_reports_long_task_without_window";
@@ -1790,6 +1793,7 @@ mod tests {
 
     #[test]
     fn bench_renderer_records_gpu_stats_and_excludes_setup_frames() {
+        let _trace_test_guard = crate::profiler::TraceTestGuard::new();
         let platform = bench_platform(
             Some(Box::new(|| {
                 // Setup frame reports an unmistakable 500ms GPU duration that must be discarded.
@@ -1839,6 +1843,7 @@ mod tests {
 
     #[test]
     fn bench_batched_task_records_gpu_stats_before_output_closes_window() {
+        let _trace_test_guard = crate::profiler::TraceTestGuard::new();
         struct ClosingWindow(crate::AsyncWindowContext);
 
         impl Drop for ClosingWindow {
@@ -1913,6 +1918,7 @@ mod tests {
 
     #[test]
     fn bench_renderer_skips_unsupported_gpu_stats_without_failing() {
+        let _trace_test_guard = crate::profiler::TraceTestGuard::new();
         struct UnsupportedRenderer {
             atlas: Arc<dyn crate::PlatformAtlas>,
         }

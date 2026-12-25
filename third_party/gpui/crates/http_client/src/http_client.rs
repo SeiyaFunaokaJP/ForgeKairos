@@ -1,7 +1,22 @@
 mod async_body;
+mod egress;
+mod proxy_relay;
 
 use anyhow::Result;
 pub use async_body::{AsyncBody, Inner, Json};
+pub use egress::{
+    AllowlistedHttpClient, BUILTIN_ALLOWLIST, BuiltinAllow, EGRESS_DENIED_MARKER, EgressDenied,
+    EgressLane, EgressPolicy, EgressPolicyHandle, HostPattern, HostPatternError, LaneHttpClient,
+    RequestHost, UPDATE_REPO, apply_child_process_proxy_env, child_process_proxy,
+    egress_denied_from_message, egress_denied_hosts, egress_denied_marker_line,
+    endpoint_is_loopback, env_overrides_child_process_proxy, hosts_required_to_download, ide_lane,
+    ide_lane_with_url, set_child_process_proxy,
+};
+pub use proxy_relay::{
+    PROXY_HTTP_CHUNK_SIZE, ProxyHttpFrame, ProxyHttpFrames, ProxyHttpRelayError,
+    ProxyHttpRelayRequest, ProxyHttpTransport, RemoteProxyHttpClient,
+};
+
 pub use http::{self, Method, Request, Response, StatusCode, Uri, request::Builder};
 use http::{HeaderName, HeaderValue};
 
@@ -165,6 +180,18 @@ pub trait HttpClient: 'static + Send + Sync {
         }
     }
 
+    /// The egress allowlist gating this client, if this instance is (or
+    /// wraps) an [`AllowlistedHttpClient`]. Lets code that only receives an
+    /// `Arc<dyn HttpClient>` — e.g. `remote_server`, which builds the process
+    /// HTTP client once at startup — reach the same handle to update it
+    /// later (once the connecting IDE pushes its allowlist; see
+    /// `.forgekairos-docs/DESIGN.md` ADR-F11), without every `HttpClient`
+    /// construction site having to thread a separate `EgressPolicyHandle`
+    /// through by hand.
+    fn egress_policy(&self) -> Option<&EgressPolicyHandle> {
+        None
+    }
+
     #[cfg(feature = "test-support")]
     fn as_fake(&self) -> &FakeHttpClient {
         panic!("called as_fake on {}", type_name::<Self>())
@@ -219,6 +246,10 @@ impl HttpClient for HttpClientWithProxy {
         self.proxy.as_ref()
     }
 
+    fn egress_policy(&self) -> Option<&EgressPolicyHandle> {
+        self.client.egress_policy()
+    }
+
     #[cfg(feature = "test-support")]
     fn as_fake(&self) -> &FakeHttpClient {
         self.client.as_fake()
@@ -227,7 +258,11 @@ impl HttpClient for HttpClientWithProxy {
 
 /// An [`HttpClient`] that has a base URL.
 pub struct HttpClientWithUrl {
-    base_url: Mutex<String>,
+    /// Shared so that [`HttpClientWithUrl::with_transport`] can hand out a
+    /// second handle onto the *same* base URL — `set_base_url` is called at
+    /// runtime when the `server_url` setting changes, and a copy would go
+    /// stale.
+    base_url: Arc<Mutex<String>>,
     client: HttpClientWithProxy,
 }
 
@@ -241,7 +276,7 @@ impl HttpClientWithUrl {
         let client = HttpClientWithProxy::new(client, proxy_url);
 
         Self {
-            base_url: Mutex::new(base_url.into()),
+            base_url: Arc::new(Mutex::new(base_url.into())),
             client,
         }
     }
@@ -254,8 +289,22 @@ impl HttpClientWithUrl {
         let client = HttpClientWithProxy::new_url(client, proxy_url);
 
         Self {
-            base_url: Mutex::new(base_url.into()),
+            base_url: Arc::new(Mutex::new(base_url.into())),
             client,
+        }
+    }
+
+    /// Another handle onto the same base URL and proxy whose requests go
+    /// through `client`. Used to re-wrap the process client for a different
+    /// [`EgressLane`] (ADR-F38) without losing `build_zed_api_url` and
+    /// friends.
+    pub fn with_transport(&self, client: Arc<dyn HttpClient>) -> Self {
+        Self {
+            base_url: self.base_url.clone(),
+            client: HttpClientWithProxy {
+                client,
+                proxy: self.client.proxy.clone(),
+            },
         }
     }
 
@@ -359,6 +408,13 @@ impl HttpClient for HttpClientWithUrl {
         self.client.proxy.as_ref()
     }
 
+    // Without this the trait's `None` default would win over the `Deref` to
+    // `HttpClientWithProxy`, and the process-wide client — which every caller
+    // reaches as an `HttpClientWithUrl` — would report no allowlist at all.
+    fn egress_policy(&self) -> Option<&EgressPolicyHandle> {
+        self.client.egress_policy()
+    }
+
     #[cfg(feature = "test-support")]
     fn as_fake(&self) -> &FakeHttpClient {
         self.client.as_fake()
@@ -445,7 +501,7 @@ impl FakeHttpClient {
         F: Fn(Request<AsyncBody>) -> Fut + Send + Sync + 'static,
     {
         Arc::new(HttpClientWithUrl {
-            base_url: Mutex::new("http://test.example".into()),
+            base_url: Arc::new(Mutex::new("http://test.example".into())),
             client: HttpClientWithProxy {
                 client: Arc::new(Self {
                     handler: Mutex::new(Some(Arc::new(move |req| Box::pin(handler(req))))),

@@ -5,7 +5,10 @@ cbuffer GlobalParams: register(b0) {
     float subpixel_enhanced_contrast;
     uint is_bgr;
     float depth_scale;
-    uint2 global_pad;
+    // Quads from this index on are painted after a punch-through, so the
+    // ordered quad pass draws them even when they are opaque.
+    uint opaque_quad_end;
+    uint global_pad;
 };
 
 cbuffer BatchParams: register(b1) {
@@ -519,8 +522,9 @@ struct QuadFragmentInput {
 };
 
 // Opaque rectangles are drawn by the opaque pass instead of the quad pass.
-bool is_opaque_rectangle(Quad quad) {
-    return quad.background.tag == 0u
+bool is_opaque_rectangle(Quad quad, uint quad_id) {
+    return quad_id < opaque_quad_end
+        && quad.background.tag == 0u
         && quad.background.solid.a >= 1.0
         && !has_rounded_corners(quad.corner_radii)
         && !has_border(quad.border_widths);
@@ -532,7 +536,7 @@ QuadFragmentInput quad_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_
     uint quad_id = batch_start_index + instance_id;
     Quad quad = quads[quad_id];
 
-    if (is_opaque_rectangle(quad)) {
+    if (is_opaque_rectangle(quad, quad_id)) {
         QuadFragmentInput culled = (QuadFragmentInput)0;
         culled.position = CULLED_POSITION;
         return culled;
@@ -849,7 +853,7 @@ OpaqueQuadFragmentInput opaque_quad_vertex(uint vertex_id: SV_VertexID, uint ins
     Quad quad = quads[quad_id];
 
     OpaqueQuadFragmentInput output;
-    if (!is_opaque_rectangle(quad)) {
+    if (!is_opaque_rectangle(quad, quad_id)) {
         output.position = CULLED_POSITION;
         output.color = float4(0.0, 0.0, 0.0, 0.0);
         return output;

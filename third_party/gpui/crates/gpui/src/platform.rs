@@ -434,6 +434,20 @@ pub trait Platform: 'static {
         None
     }
 
+    /// The window of this application that the mouse cursor is over right now,
+    /// together with the cursor's position in that window's logical
+    /// coordinates.
+    ///
+    /// A drag is delivered to the window that started it for as long as the
+    /// button is held, even once the pointer has left that window, so a drop
+    /// onto another one of this application's windows can only be recognized by
+    /// asking the platform what is under the cursor. Returns `None` when the
+    /// cursor is over something that is not one of this application's windows,
+    /// and on platforms that do not implement this.
+    fn window_under_cursor(&self) -> Option<(AnyWindowHandle, Point<Pixels>)> {
+        None
+    }
+
     fn is_screen_capture_supported(&self) -> bool {
         false
     }
@@ -1336,6 +1350,25 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
         detail: Option<&str>,
         answers: &[PromptButton],
     ) -> Option<oneshot::Receiver<usize>>;
+    /// Shows the platform's "Open" dialog attached to this window. Returns
+    /// `None` where the platform can only show it for the whole application,
+    /// and [`Platform::prompt_for_paths`] is used instead.
+    fn prompt_for_paths(
+        &self,
+        _options: &PathPromptOptions,
+    ) -> Option<oneshot::Receiver<Result<Option<Vec<PathBuf>>>>> {
+        None
+    }
+    /// Shows the platform's "Save" dialog attached to this window. Returns
+    /// `None` where the platform can only show it for the whole application,
+    /// and [`Platform::prompt_for_new_path`] is used instead.
+    fn prompt_for_new_path(
+        &self,
+        _directory: &Path,
+        _suggested_name: Option<&str>,
+    ) -> Option<oneshot::Receiver<Result<Option<PathBuf>>>> {
+        None
+    }
     fn activate(&self);
     /// Requests that the operating system draw attention to this window.
     fn request_attention(&self) {}
@@ -1375,6 +1408,19 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn on_should_close(&self, callback: Box<dyn FnMut() -> bool>);
     fn on_hit_test_window_control(&self, callback: Box<dyn FnMut() -> Option<WindowControlArea>>);
     fn on_close(&self, callback: Box<dyn FnOnce()>);
+    /// Drops the callbacks registered above, `on_close` excepted, because the
+    /// [`Window`](crate::Window) they were bound to has just been removed from
+    /// the app and they can no longer do anything but fail.
+    ///
+    /// Called the moment the window leaves `App::windows`, which is before the
+    /// platform window itself is dropped and long before the platform has
+    /// finished tearing the native window down. A platform that keeps
+    /// delivering events in that gap - Windows redraws every live `HWND` from
+    /// its vsync thread and dispatches `WM_ACTIVATE` asynchronously - must
+    /// implement this or those events reach callbacks that only log "window not
+    /// found". `on_close` is left registered: it is what tells the platform's
+    /// own bookkeeping the window is gone, and it runs at most once.
+    fn detach_callbacks(&self) {}
 
     /// Adds a platform view beneath the window's rendered content, hidden
     /// until a drawn scene contains a [`PaintNativeView`](crate::PaintNativeView)
@@ -1813,6 +1859,7 @@ impl PlatformTextSystem for NoopTextSystem {
         if !glyphs.is_empty() {
             runs.push(ShapedRun {
                 font_id: FontId(0),
+                font_size: None,
                 glyphs,
             });
         } else {
@@ -3172,6 +3219,11 @@ pub struct PathPromptOptions {
     pub multiple: bool,
     /// The prompt to show to a user when selecting a path
     pub prompt: Option<SharedString>,
+    /// The folder the dialog opens in. When this is `None`, or the folder does
+    /// not exist, the platform picks the folder the way it always does. On
+    /// Windows only a folder behind a drive letter is used, because looking up
+    /// a UNC path makes Windows connect to that host.
+    pub starting_directory: Option<PathBuf>,
 }
 
 /// What kind of prompt styling to show
@@ -3185,6 +3237,30 @@ pub enum PromptLevel {
 
     /// A prompt that is shown when a critical problem has occurred
     Critical,
+}
+
+static PROMPT_TITLE_PROVIDER: parking_lot::RwLock<Option<fn(PromptLevel) -> SharedString>> =
+    parking_lot::RwLock::new(None);
+
+impl PromptLevel {
+    /// Sets the title that native dialogs with a title bar show for each level. GPUI
+    /// does not know the application's UI language, so the application supplies it.
+    pub fn set_title_provider(provider: fn(PromptLevel) -> SharedString) {
+        *PROMPT_TITLE_PROVIDER.write() = Some(provider);
+    }
+
+    /// The title bar text of a native dialog at this level: the provider's, or else
+    /// the level's English name.
+    pub fn title(self) -> SharedString {
+        if let Some(provider) = *PROMPT_TITLE_PROVIDER.read() {
+            return provider(self);
+        }
+        match self {
+            PromptLevel::Info => "Info".into(),
+            PromptLevel::Warning => "Warning".into(),
+            PromptLevel::Critical => "Critical".into(),
+        }
+    }
 }
 
 /// Prompt Button
@@ -3232,11 +3308,69 @@ impl PromptButton {
 
 impl From<&str> for PromptButton {
     fn from(value: &str) -> Self {
-        match value.to_lowercase().as_str() {
+        let lowercase = value.to_lowercase();
+        match lowercase.as_str() {
             "ok" => PromptButton::Ok("OK".into()),
             "cancel" => PromptButton::Cancel("Cancel".into()),
+            // ForgeKairos (DESIGN.md §3): callers pass `t!("Cancel")`, so in a translated
+            // UI the label would otherwise fall to `Other`, and Escape and the native
+            // dialog's close box would have no cancel button to answer with. Only the
+            // translation without a msgctxt counts: a translation of "Cancel" under some
+            // context may equal a destructive answer elsewhere ("Abort"), which Escape
+            // must never pick. Callers with such a label use `PromptButton::cancel`.
+            _ if i18n::tr("Cancel").to_lowercase() == lowercase => {
+                PromptButton::Cancel(SharedString::from(value.to_owned()))
+            }
             _ => PromptButton::Other(SharedString::from(value.to_owned())),
         }
+    }
+}
+
+#[cfg(test)]
+mod prompt_button_tests {
+    use super::PromptButton;
+
+    struct GermanCatalog;
+
+    impl i18n::Catalog for GermanCatalog {
+        fn locale(&self) -> &str {
+            "de"
+        }
+
+        fn lookup(&self, context: Option<&str>, msgid: &str) -> Option<&'static str> {
+            match (context, msgid) {
+                (None, "Cancel") => Some("Abbrechen"),
+                (Some("bookmark"), "Cancel") => Some("Verwerfen"),
+                (None, "Delete") => Some("Löschen"),
+                _ => None,
+            }
+        }
+
+        fn lookup_plural(
+            &self,
+            context: Option<&str>,
+            msgid: &str,
+            _msgid_plural: &str,
+            _count: u64,
+        ) -> Option<&'static str> {
+            self.lookup(context, msgid)
+        }
+    }
+
+    #[test]
+    fn the_translation_of_cancel_in_the_current_language_is_cancel() {
+        static GERMAN: GermanCatalog = GermanCatalog;
+        assert!(!PromptButton::from("Abbrechen").is_cancel());
+
+        let _german = i18n::test_support::LocaleOverride::new(Some(&GERMAN));
+        for cancel in ["Abbrechen", "abbrechen", "Cancel", "cancel"] {
+            assert!(PromptButton::from(cancel).is_cancel(), "{cancel}");
+        }
+        assert_eq!(PromptButton::from("Abbrechen").label(), "Abbrechen");
+        for other in ["Löschen", "Verwerfen", "キャンセル"] {
+            assert!(!PromptButton::from(other).is_cancel(), "{other}");
+        }
+        assert!(matches!(PromptButton::from("OK"), PromptButton::Ok(_)));
     }
 }
 

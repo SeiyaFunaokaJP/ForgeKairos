@@ -296,7 +296,10 @@ impl MacPlatform {
                 menu_item.setSubmenu(Some(&menu));
                 application_menu.addItem(&menu_item);
 
-                if menu_config.name == "Window" {
+                // Zed translates menu names before handing them to the platform.
+                if menu_config.name == "Window"
+                    || menu_config.name == i18n::tr_ctx(i18n::context::MENU, "Window")
+                {
                     let app: *mut AnyObject = msg_send![APP_CLASS, sharedApplication];
                     let _: () = msg_send![app, setWindowsMenu: &*menu];
                 }
@@ -869,53 +872,11 @@ impl Platform for MacPlatform {
         &self,
         options: PathPromptOptions,
     ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
+        let marker = self.1;
         let (done_tx, done_rx) = oneshot::channel();
         self.foreground_executor()
             .spawn(async move {
-                // AppKit can return nil despite the nonnull annotation used by objc2's
-                // generated binding. This runs on the main thread via the foreground executor.
-                // TODO: Switch back to NSOpenPanel::openPanel when objc2-app-kit 0.4
-                // is published and adopted; it fixes the return type to be nullable:
-                // https://github.com/madsmtm/objc2/commit/b92857df57aa85dc41e9887534b1ccfa3fe902e4
-                let panel: Option<Retained<NSOpenPanel>> =
-                    unsafe { msg_send![class!(NSOpenPanel), openPanel] };
-                let Some(panel) = panel else {
-                    // The receiver may have been dropped while the panel was being created.
-                    _ = done_tx.send(Err(anyhow!("macOS could not create the open dialog")));
-                    return;
-                };
-                panel.setCanChooseDirectories(options.directories);
-                panel.setCanChooseFiles(options.files);
-                panel.setAllowsMultipleSelection(options.multiple);
-
-                panel.setCanCreateDirectories(true);
-                panel.setResolvesAliases(false);
-
-                let done_tx = Cell::new(Some(done_tx));
-                let handler = RcBlock::new({
-                    let panel = panel.clone();
-                    move |response: NSModalResponse| {
-                        let Some(done_tx) = done_tx.take() else {
-                            return;
-                        };
-
-                        let result = (response == NSModalResponseOK).then(|| {
-                            panel
-                                .URLs()
-                                .iter()
-                                .filter(|url| url.isFileURL())
-                                .filter_map(|url| url.to_file_path())
-                                .collect::<Vec<_>>()
-                        });
-                        _ = done_tx.send(Ok(result));
-                    }
-                });
-
-                if let Some(prompt) = options.prompt {
-                    panel.setPrompt(Some(&NSString::from_str(prompt.as_str())));
-                }
-
-                panel.beginWithCompletionHandler(&handler);
+                unsafe { begin_open_panel(marker, options, None, done_tx) };
             })
             .detach();
         done_rx
@@ -926,76 +887,15 @@ impl Platform for MacPlatform {
         directory: &Path,
         suggested_name: Option<&str>,
     ) -> oneshot::Receiver<Result<Option<PathBuf>>> {
-        let url = NSURL::from_directory_path(directory);
-        let suggested_name = suggested_name.map(NSString::from_str);
+        let directory = directory.to_owned();
+        let suggested_name = suggested_name.map(ToOwned::to_owned);
+        let marker = self.1;
         let (done_tx, done_rx) = oneshot::channel();
         self.foreground_executor()
             .spawn(async move {
-                // Like openPanel, savePanel may return nil despite its nonnull annotation.
-                // The foreground executor ensures this call runs on the main thread.
-                // TODO: Switch back to NSSavePanel::savePanel when objc2-app-kit 0.4
-                // is published and adopted; it fixes the return type to be nullable:
-                // https://github.com/madsmtm/objc2/commit/b92857df57aa85dc41e9887534b1ccfa3fe902e4
-                let panel: Option<Retained<NSSavePanel>> =
-                    unsafe { msg_send![class!(NSSavePanel), savePanel] };
-                let Some(panel) = panel else {
-                    // The receiver may have been dropped while the panel was being created.
-                    _ = done_tx.send(Err(anyhow!("macOS could not create the save dialog")));
-                    return;
+                unsafe {
+                    begin_save_panel(marker, &directory, suggested_name.as_deref(), None, done_tx)
                 };
-                panel.setDirectoryURL(url.as_deref());
-
-                if let Some(suggested_name) = suggested_name {
-                    panel.setNameFieldStringValue(&suggested_name);
-                }
-
-                let done_tx = Cell::new(Some(done_tx));
-                let handler = RcBlock::new({
-                    let panel = panel.clone();
-                    move |response: NSModalResponse| {
-                        let Some(done_tx) = done_tx.take() else {
-                            return;
-                        };
-
-                        let result = if response == NSModalResponseOK {
-                            panel
-                                .URL()
-                                .filter(|url| url.isFileURL())
-                                .and_then(|url| url.to_file_path())
-                                .map(|mut path| {
-                                    let Some(filename) = path.file_name() else {
-                                        return path;
-                                    };
-                                    let chunks = filename
-                                        .as_bytes()
-                                        .split(|&b| b == b'.')
-                                        .collect::<Vec<_>>();
-
-                                    // https://github.com/zed-industries/zed/issues/16969
-                                    // Workaround a bug in macOS Sequoia that adds an extra file-extension
-                                    // sometimes. e.g. `a.sql` becomes `a.sql.s` or `a.txtx` becomes `a.txtx.txt`
-                                    //
-                                    // This is conditional on OS version because I'd like to get rid of it, so that
-                                    // you can manually create a file called `a.sql.s`. That said it seems better
-                                    // to break that use-case than breaking `a.sql`.
-                                    if let &[_, second, third] = chunks.as_slice()
-                                        && second.starts_with(third)
-                                        && Self::os_version() >= Version::new(15, 0, 0)
-                                    {
-                                        path.set_extension("");
-                                    }
-
-                                    path
-                                })
-                        } else {
-                            None
-                        };
-
-                        _ = done_tx.send(Ok(result));
-                    }
-                });
-
-                panel.beginWithCompletionHandler(&handler);
             })
             .detach();
 
@@ -1629,6 +1529,167 @@ extern "C-unwind" fn handle_dock_menu(
         state.dock_menu.as_ref().map_or(ptr::null_mut(), |menu| {
             Retained::as_ptr(menu).cast_mut().cast::<AnyObject>()
         })
+    }
+}
+
+/// Shows an `NSOpenPanel`, as a sheet on `parent_window` when one is given.
+///
+/// # Safety
+///
+/// `parent_window` must be an open `NSWindow`.
+pub(crate) unsafe fn begin_open_panel(
+    _marker: MainThreadMarker,
+    options: PathPromptOptions,
+    parent_window: Option<*mut AnyObject>,
+    done_tx: oneshot::Sender<Result<Option<Vec<PathBuf>>>>,
+) {
+    // AppKit can return nil despite the nonnull annotation used by objc2's
+    // generated binding. `_marker` proves this runs on the main thread.
+    // TODO: Switch back to NSOpenPanel::openPanel when objc2-app-kit 0.4
+    // is published and adopted; it fixes the return type to be nullable:
+    // https://github.com/madsmtm/objc2/commit/b92857df57aa85dc41e9887534b1ccfa3fe902e4
+    let panel: Option<Retained<NSOpenPanel>> = unsafe { msg_send![class!(NSOpenPanel), openPanel] };
+    let Some(panel) = panel else {
+        // The receiver may have been dropped while the panel was being created.
+        done_tx
+            .send(Err(anyhow!("macOS could not create the open dialog")))
+            .ok();
+        return;
+    };
+    panel.setCanChooseDirectories(options.directories);
+    panel.setCanChooseFiles(options.files);
+    panel.setAllowsMultipleSelection(options.multiple);
+
+    panel.setCanCreateDirectories(true);
+    panel.setResolvesAliases(false);
+    if let Some(directory) = &options.starting_directory {
+        panel.setDirectoryURL(NSURL::from_directory_path(directory).as_deref());
+    }
+
+    let done_tx = Cell::new(Some(done_tx));
+    let handler = RcBlock::new({
+        let panel = panel.clone();
+        move |response: NSModalResponse| {
+            let Some(done_tx) = done_tx.take() else {
+                return;
+            };
+
+            let result = (response == NSModalResponseOK).then(|| {
+                panel
+                    .URLs()
+                    .iter()
+                    .filter(|url| url.isFileURL())
+                    .filter_map(|url| url.to_file_path())
+                    .collect::<Vec<_>>()
+            });
+            done_tx.send(Ok(result)).ok();
+        }
+    });
+
+    if let Some(prompt) = options.prompt {
+        panel.setPrompt(Some(&NSString::from_str(prompt.as_str())));
+    }
+
+    unsafe { begin_panel(&panel, parent_window, &handler) };
+}
+
+/// Shows an `NSSavePanel` opened in `directory`, as a sheet on `parent_window`
+/// when one is given.
+///
+/// # Safety
+///
+/// `parent_window` must be an open `NSWindow`.
+pub(crate) unsafe fn begin_save_panel(
+    _marker: MainThreadMarker,
+    directory: &Path,
+    suggested_name: Option<&str>,
+    parent_window: Option<*mut AnyObject>,
+    done_tx: oneshot::Sender<Result<Option<PathBuf>>>,
+) {
+    // Like openPanel, savePanel may return nil despite its nonnull annotation.
+    // `_marker` proves this runs on the main thread.
+    // TODO: Switch back to NSSavePanel::savePanel when objc2-app-kit 0.4
+    // is published and adopted; it fixes the return type to be nullable:
+    // https://github.com/madsmtm/objc2/commit/b92857df57aa85dc41e9887534b1ccfa3fe902e4
+    let panel: Option<Retained<NSSavePanel>> = unsafe { msg_send![class!(NSSavePanel), savePanel] };
+    let Some(panel) = panel else {
+        // The receiver may have been dropped while the panel was being created.
+        done_tx
+            .send(Err(anyhow!("macOS could not create the save dialog")))
+            .ok();
+        return;
+    };
+    panel.setDirectoryURL(NSURL::from_directory_path(directory).as_deref());
+
+    if let Some(suggested_name) = suggested_name {
+        panel.setNameFieldStringValue(&NSString::from_str(suggested_name));
+    }
+
+    let done_tx = Cell::new(Some(done_tx));
+    let handler = RcBlock::new({
+        let panel = panel.clone();
+        move |response: NSModalResponse| {
+            let Some(done_tx) = done_tx.take() else {
+                return;
+            };
+
+            let result = if response == NSModalResponseOK {
+                panel
+                    .URL()
+                    .filter(|url| url.isFileURL())
+                    .and_then(|url| url.to_file_path())
+                    .map(|mut path| {
+                        let Some(filename) = path.file_name() else {
+                            return path;
+                        };
+                        let chunks = filename
+                            .as_bytes()
+                            .split(|&b| b == b'.')
+                            .collect::<Vec<_>>();
+
+                        // https://github.com/zed-industries/zed/issues/16969
+                        // Workaround a bug in macOS Sequoia that adds an extra file-extension
+                        // sometimes. e.g. `a.sql` becomes `a.sql.s` or `a.txtx` becomes `a.txtx.txt`
+                        //
+                        // This is conditional on OS version because I'd like to get rid of it, so that
+                        // you can manually create a file called `a.sql.s`. That said it seems better
+                        // to break that use-case than breaking `a.sql`.
+                        if let &[_, second, third] = chunks.as_slice()
+                            && second.starts_with(third)
+                            && MacPlatform::os_version() >= Version::new(15, 0, 0)
+                        {
+                            path.set_extension("");
+                        }
+
+                        path
+                    })
+            } else {
+                None
+            };
+
+            done_tx.send(Ok(result)).ok();
+        }
+    });
+
+    unsafe { begin_panel(&panel, parent_window, &handler) };
+}
+
+/// # Safety
+///
+/// `parent_window` must be an open `NSWindow`.
+unsafe fn begin_panel(
+    panel: &NSSavePanel,
+    parent_window: Option<*mut AnyObject>,
+    handler: &block2::DynBlock<dyn Fn(NSModalResponse)>,
+) {
+    match parent_window {
+        Some(parent_window) => {
+            // SAFETY: the caller guarantees `parent_window` is an open
+            // Objective-C `NSWindow`; bridge it into objc2.
+            let parent_window = unsafe { &*parent_window.cast::<objc2_app_kit::NSWindow>() };
+            panel.beginSheetModalForWindow_completionHandler(parent_window, handler);
+        }
+        None => panel.beginWithCompletionHandler(handler),
     }
 }
 

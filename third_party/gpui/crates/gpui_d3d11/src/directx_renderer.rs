@@ -10,8 +10,9 @@ use std::{
 use anyhow::{Context, Result};
 use gpui::{
     AtlasTextureId, DevicePixels, GpuSpecs, MonochromeSprite, PaintSurface, PaintedPath, PathCurve,
-    PathPaint, PathTile, PlatformAtlas, PolychromeSprite, PrimitiveBatch, Quad, Scene, Shadow,
-    Size, SubpixelSprite, Underline, WindowBackgroundAppearance, quad_depth, quad_depth_scale,
+    PathPaint, PathTile, PlatformAtlas, PolychromeSprite, PrimitiveBatch, PunchThrough, Quad,
+    Scene, Shadow, Size, SubpixelSprite, Underline, WindowBackgroundAppearance, quad_depth,
+    quad_depth_scale,
 };
 use gpui_util::ResultExt;
 #[cfg(feature = "test-support")]
@@ -22,7 +23,7 @@ use windows::Win32::Graphics::Direct3D11::{
 use windows::Win32::Graphics::Direct3D11::{D3D11_RLDO_DETAIL, ID3D11Debug};
 use windows::{
     Win32::{
-        Foundation::HWND,
+        Foundation::{HWND, RECT},
         Graphics::{
             Direct3D::{D3D_PRIMITIVE_TOPOLOGY, D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP},
             Direct3D11::{
@@ -100,6 +101,8 @@ pub(crate) struct DirectXRendererDevices {
     pub(crate) dxgi_factory: IDXGIFactory6,
     pub(crate) device: ID3D11Device,
     pub(crate) device_context: ID3D11DeviceContext,
+    /// Also used for `ClearView`, which is how a punch-through erases a
+    /// rectangle of the render target without going through the blend state.
     device_context1: Option<ID3D11DeviceContext1>,
     dxgi_device: Option<IDXGIDevice>,
     annotation: Option<ID3DUserDefinedAnnotation>,
@@ -174,7 +177,12 @@ impl DirectXRendererDevices {
             Some(device.cast().context("Creating DXGI device")?)
         };
         let annotation = device_context.cast().ok();
-        let device_context1 = device_context.cast().ok();
+        let device_context1 = device_context
+            .cast::<ID3D11DeviceContext1>()
+            .context(
+                "Getting ID3D11DeviceContext1; punch-through rectangles will not be transparent",
+            )
+            .log_err();
 
         Ok(Self {
             adapter: adapter.clone(),
@@ -243,7 +251,12 @@ impl D3D11Renderer {
         self.atlas.clone()
     }
 
-    fn pre_draw(&self, clear_color: &[f32; 4], depth_scale: f32) -> Result<()> {
+    fn pre_draw(
+        &self,
+        clear_color: &[f32; 4],
+        depth_scale: f32,
+        opaque_quad_end: usize,
+    ) -> Result<()> {
         let resources = self.resources.as_ref().expect("resources missing");
         let device_context = &self
             .devices
@@ -266,7 +279,8 @@ impl D3D11Renderer {
                 subpixel_enhanced_contrast,
                 is_bgr: is_bgr as u32,
                 depth_scale,
-                _pad: [0; 2],
+                opaque_quad_end: opaque_quad_end as u32,
+                _pad: 0,
             }],
         )?;
         unsafe {
@@ -421,12 +435,25 @@ impl D3D11Renderer {
         background_appearance: WindowBackgroundAppearance,
     ) -> Result<()> {
         let depth_scale = quad_depth_scale(scene.quads.len());
+        // The opaque pass draws ahead of every batch, so a punch-through would
+        // erase the opaque quads painted after it (popovers and modals over the
+        // browser panel). Those quads go through the ordered quad pass instead.
+        let opaque_quad_end =
+            scene
+                .punch_throughs
+                .first()
+                .map_or(scene.quads.len(), |punch_through| {
+                    scene
+                        .quads
+                        .partition_point(|quad| quad.order <= punch_through.order)
+                });
         self.pre_draw(
             &match background_appearance {
                 WindowBackgroundAppearance::Opaque => [1.0f32; 4],
                 _ => [0.0f32; 4],
             },
             depth_scale,
+            opaque_quad_end,
         )?;
         self.upload_scene_buffers(scene)?;
 
@@ -436,14 +463,14 @@ impl D3D11Renderer {
             .and_then(|devices| devices.annotation.clone())
             .filter(|annotation| unsafe { annotation.GetStatus().as_bool() });
 
-        if !scene.quads.is_empty() {
+        if opaque_quad_end > 0 {
             let _annotation = annotation.as_ref().map(|annotation| {
                 Annotation::new(
                     annotation,
-                    HSTRING::from(format!("opaque quads ({})", scene.quads.len())),
+                    HSTRING::from(format!("opaque quads ({opaque_quad_end})")),
                 )
             });
-            self.draw_opaque_quads(scene.quads.len())?;
+            self.draw_opaque_quads(opaque_quad_end)?;
         }
 
         let mut quad_cursor: u32 = 0;
@@ -489,6 +516,9 @@ impl D3D11Renderer {
                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range]),
                 // Native views are only composited on macOS.
                 PrimitiveBatch::NativeViews(_) => Ok(()),
+                PrimitiveBatch::PunchThroughs(range) => {
+                    self.draw_punch_throughs(&scene.punch_throughs[range])
+                }
             }
             .with_context(|| {
                 format!(
@@ -788,6 +818,61 @@ impl D3D11Renderer {
             start as u32,
             len as u32,
         )
+    }
+
+    /// Replaces each rectangle with transparent black so that the desktop
+    /// compositor shows what it draws behind gpui's visual - the browser
+    /// panel's WebView2 child window (ADR-F19).
+    ///
+    /// `ClearView` writes the render target directly, so it neither disturbs
+    /// the pipeline state the surrounding batches set up nor blends with what
+    /// is already there; it just has to be issued in the order the scene put it
+    /// in, which is what the batch iterator guarantees.
+    fn draw_punch_throughs(&mut self, punch_throughs: &[PunchThrough]) -> Result<()> {
+        // Without DirectComposition the swap chain is bound straight to the
+        // HWND with `DXGI_ALPHA_MODE_IGNORE`: nothing is composited behind it,
+        // and clearing would paint the rectangle black instead of transparent.
+        if punch_throughs.is_empty() || self.direct_composition.is_none() {
+            return Ok(());
+        }
+        let devices = self.devices.as_ref().context("devices missing")?;
+        let Some(device_context1) = devices.device_context1.as_ref() else {
+            return Ok(());
+        };
+        let render_target_view = self
+            .resources
+            .as_ref()
+            .context("resources missing")?
+            .render_target_view
+            .as_ref()
+            .context("missing render target view")?;
+
+        // Rounded inwards, like the bounds gpui already snapped: a hole that is
+        // a pixel too large uncovers whatever is behind the window itself.
+        let rectangles = punch_throughs
+            .iter()
+            .filter_map(|punch_through| {
+                let bounds = punch_through
+                    .bounds
+                    .intersect(&punch_through.content_mask.bounds);
+                let rectangle = RECT {
+                    left: bounds.left().0.ceil() as i32,
+                    top: bounds.top().0.ceil() as i32,
+                    right: bounds.right().0.floor() as i32,
+                    bottom: bounds.bottom().0.floor() as i32,
+                };
+                (rectangle.left < rectangle.right && rectangle.top < rectangle.bottom)
+                    .then_some(rectangle)
+            })
+            .collect::<Vec<_>>();
+        if rectangles.is_empty() {
+            return Ok(());
+        }
+
+        unsafe {
+            device_context1.ClearView(render_target_view, &[0.0; 4], Some(&rectangles));
+        }
+        Ok(())
     }
 
     fn draw_paths(&mut self, tile_range: Range<usize>) -> Result<()> {
@@ -1142,7 +1227,8 @@ struct GlobalParams {
     subpixel_enhanced_contrast: f32,
     is_bgr: u32,
     depth_scale: f32,
-    _pad: [u32; 2],
+    opaque_quad_end: u32,
+    _pad: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]

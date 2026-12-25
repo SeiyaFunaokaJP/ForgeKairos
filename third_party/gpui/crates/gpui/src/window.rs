@@ -15,17 +15,17 @@ use crate::{
     GlyphId, GpuSpecs, Hsla, ImageId, InputHandler, InputPreference, IsZero, KeyBinding,
     KeyContext, KeyDownEvent, KeyEvent, Keystroke, KeystrokeEvent, LayoutId, LineLayoutIndex,
     Modifiers, ModifiersChangedEvent, MonochromeSprite, MouseButton, MouseEvent, MouseMoveEvent,
-    MouseUpEvent, PaintedPath, Path, PathHash, Pixels, PlatformAtlas, PlatformDisplay,
-    PlatformInput, PlatformInputHandler, PlatformWindow, Point, PolychromeSprite, Priority,
-    PromptButton, PromptLevel, Quad, Render, RenderGlyphParams, RenderImage, RenderImageParams,
-    RenderSvgParams, Replay, ResizeEdge, SMOOTH_SVG_SCALE_FACTOR, SUBPIXEL_VARIANTS_X,
-    SUBPIXEL_VARIANTS_Y, ScaledPixels, Scene, Shadow, SharedString, Size, SpriteAnimation,
-    SpriteAnimationId, StrikethroughStyle, Style, SubpixelSprite, Subscription, SystemWindowTab,
-    SystemWindowTabController, TabStopMap, Task, TextInputConfiguration, TextInputStateChange,
-    TextRenderingMode, TextStyle, TextStyleRefinement, ThermalState, TransformationMatrix,
-    Underline, UnderlineStyle, WindowAppearance, WindowBackgroundAppearance, WindowBounds,
-    WindowControls, WindowDecorations, WindowInsets, WindowOptions, WindowParams, WindowTextSystem,
-    WindowVisibility, point, prelude::*, px, rems, size, transparent_black,
+    MouseUpEvent, PaintedPath, Path, PathHash, PathPromptOptions, Pixels, PlatformAtlas,
+    PlatformDisplay, PlatformInput, PlatformInputHandler, PlatformWindow, Point, PolychromeSprite,
+    Priority, PromptButton, PromptLevel, Quad, Render, RenderGlyphParams, RenderImage,
+    RenderImageParams, RenderSvgParams, Replay, ResizeEdge, SMOOTH_SVG_SCALE_FACTOR,
+    SUBPIXEL_VARIANTS_X, SUBPIXEL_VARIANTS_Y, ScaledPixels, Scene, Shadow, SharedString, Size,
+    SpriteAnimation, SpriteAnimationId, StrikethroughStyle, Style, SubpixelSprite, Subscription,
+    SystemWindowTab, SystemWindowTabController, TabStopMap, Task, TextInputConfiguration,
+    TextInputStateChange, TextRenderingMode, TextStyle, TextStyleRefinement, ThermalState,
+    TransformationMatrix, Underline, UnderlineStyle, WindowAppearance, WindowBackgroundAppearance,
+    WindowBounds, WindowControls, WindowDecorations, WindowInsets, WindowOptions, WindowParams,
+    WindowTextSystem, WindowVisibility, point, prelude::*, px, rems, size, transparent_black,
 };
 
 use crate::gestures::{GestureTuning, RecognizedTouchGesture, TouchGestureRecognizer};
@@ -1555,6 +1555,11 @@ pub struct Window {
     next_native_view_id: u64,
     pub(crate) next_tooltip_id: TooltipId,
     pub(crate) tooltip_bounds: Option<TooltipBounds>,
+    /// Index into `next_frame.hitboxes` of the first hitbox belonging to an
+    /// overlay - a deferred draw, a prompt, the drag preview or the tooltip -
+    /// rather than to the regular element tree. `usize::MAX` until the current
+    /// frame has reached the point where overlays are prepainted.
+    overlay_hitboxes_start: usize,
     pub(crate) next_frame_callbacks: Rc<RefCell<Vec<FrameCallback>>>,
     pub(crate) dirty_views: FxHashSet<EntityId>,
     focus_listeners: SingleSubscriberSet<AnyWindowFocusListener>,
@@ -2760,6 +2765,7 @@ impl Window {
             next_native_view_id: 0,
             next_tooltip_id: TooltipId::default(),
             tooltip_bounds: None,
+            overlay_hitboxes_start: usize::MAX,
             dirty_views: FxHashSet::default(),
             focus_listeners: SingleSubscriberSet::new(),
             focus_lost_listeners: SingleSubscriberSet::new(),
@@ -4065,6 +4071,20 @@ impl Window {
         )
     }
 
+    /// Ceils the near edge and floors the far edge, producing a strict subset of the raw region.
+    #[inline]
+    fn inset_bounds(&self, bounds: Bounds<Pixels>) -> Bounds<ScaledPixels> {
+        let scale_factor = self.scale_factor();
+        let left = ceil_to_device_pixel(bounds.left().0, scale_factor);
+        let top = ceil_to_device_pixel(bounds.top().0, scale_factor);
+        let right = floor_to_device_pixel(bounds.right().0, scale_factor).max(left);
+        let bottom = floor_to_device_pixel(bounds.bottom().0, scale_factor).max(top);
+        Bounds::from_corners(
+            point(ScaledPixels(left), ScaledPixels(top)),
+            point(ScaledPixels(right), ScaledPixels(bottom)),
+        )
+    }
+
     #[inline]
     fn snapped_content_mask(&self) -> ContentMask<ScaledPixels> {
         ContentMask {
@@ -4452,9 +4472,39 @@ impl Window {
         self.refresh();
     }
 
+    /// Bounds, in window coordinates, of the overlays the current frame draws
+    /// on top of the element tree: deferred draws (context menus, popovers,
+    /// dropdowns), a prompt, the drag preview, and the tooltip.
+    ///
+    /// Overlays are prepainted after the element tree but before anything is
+    /// painted, so this is only populated from the paint phase onwards; during
+    /// prepaint of the element tree it is empty.
+    ///
+    /// Exists for the Windows browser panel (ADR-F19): its WebView2 lives in a
+    /// child HWND, and the panel cuts these rectangles out of that window. With
+    /// DirectComposition that is what lets the mouse reach an overlay drawn over
+    /// the page - a child HWND hit-tests its whole rectangle even when nothing
+    /// of it is visible - and without it (`GPUI_DISABLE_DIRECT_COMPOSITION=1`)
+    /// the child is in front of everything gpui draws, so the cut is also what
+    /// makes the overlay visible at all.
+    pub fn overlay_bounds(&self) -> Vec<Bounds<Pixels>> {
+        let mut overlays = Vec::new();
+        if let Some(hitboxes) = self.next_frame.hitboxes.get(self.overlay_hitboxes_start..) {
+            overlays.extend(hitboxes.iter().filter_map(|hitbox| {
+                let visible = hitbox.bounds.intersect(&hitbox.content_mask.bounds);
+                (!visible.is_empty()).then_some(visible)
+            }));
+        }
+        if let Some(tooltip_bounds) = self.tooltip_bounds.as_ref() {
+            overlays.push(tooltip_bounds.bounds);
+        }
+        overlays
+    }
+
     fn draw_roots(&mut self, cx: &mut App) {
         self.invalidator.set_phase(DrawPhase::Prepaint);
         self.tooltip_bounds.take();
+        self.overlay_hitboxes_start = usize::MAX;
 
         self.a11y.sync_active_flag();
         if self.a11y.is_active() {
@@ -4498,6 +4548,9 @@ impl Window {
         #[cfg(any(feature = "inspector", debug_assertions))]
         let inspector_element = self.prepaint_inspector(_inspector_width, cx);
 
+        // Everything prepainted from here on is drawn on top of the element
+        // tree, which is what `overlay_bounds` reports.
+        self.overlay_hitboxes_start = self.next_frame.hitboxes.len();
         self.prepaint_deferred_draws(cx);
 
         let mut prompt_element = None;
@@ -4599,8 +4652,19 @@ impl Window {
             let mouse_position = tooltip_request.tooltip.mouse_position;
             let tooltip_size = element.layout_as_root(AvailableSpace::min_size(), self, cx);
 
-            let mut tooltip_bounds =
-                Bounds::new(mouse_position + point(px(1.), px(1.)), tooltip_size);
+            // The gap that keeps a tooltip clear of the mouse cursor is applied
+            // here rather than as transparent padding inside the tooltip
+            // element: `overlay_bounds` reports `tooltip_bounds` verbatim, and
+            // the Windows browser panel cuts it out of its WebView2 child
+            // window (ADR-F19), so a rectangle larger than what is drawn leaves
+            // the surface underneath showing around the tooltip. The values
+            // match the padding `ui::tooltip_container` used to add.
+            let rem_size = self.rem_size();
+            let cursor_offset = point(
+                rems(0.5).to_pixels(rem_size) + px(1.),
+                rems(0.625).to_pixels(rem_size) + px(1.),
+            );
+            let mut tooltip_bounds = Bounds::new(mouse_position + cursor_offset, tooltip_size);
             let window_bounds = Bounds {
                 origin: Point::default(),
                 size: self.viewport_size(),
@@ -6048,6 +6112,40 @@ impl Window {
             bounds,
             content_mask,
             image_buffer,
+        });
+    }
+
+    /// Paint a punch-through into the scene for the next frame at the current
+    /// z-index: `bounds` is replaced with transparent black instead of being
+    /// blended into, so whatever the platform composites behind the window's
+    /// own drawing shows through. Anything painted afterwards covers it again.
+    ///
+    /// Exists for the Windows browser panel (ADR-F19 / ADR-F32), whose WebView2 lives in
+    /// a child HWND that the desktop compositor draws *underneath* gpui's
+    /// DirectComposition visual: gpui has to stop covering the child for the
+    /// page to be visible, and tooltips, popovers and modals then land on top
+    /// of it simply by being painted later. Renderers that composite the window
+    /// against nothing ignore this primitive.
+    ///
+    /// The rectangle is rounded *inwards* to whole device pixels so that it
+    /// never uncovers a pixel just outside `bounds`, where there may be nothing
+    /// to show but the desktop.
+    ///
+    /// This method should only be called as part of the paint phase of element
+    /// drawing.
+    pub fn paint_punch_through(&mut self, bounds: Bounds<Pixels>) {
+        use crate::PunchThrough;
+
+        self.invalidator.debug_assert_paint();
+
+        let bounds = self.inset_bounds(bounds);
+        let content_mask = ContentMask {
+            bounds: self.inset_bounds(self.content_mask().bounds),
+        };
+        self.next_frame.scene.insert_primitive(PunchThrough {
+            order: 0,
+            bounds,
+            content_mask,
         });
     }
 
@@ -7761,6 +7859,39 @@ impl Window {
         self.prompt.is_some()
     }
 
+    /// Displays the platform's "Open" dialog attached to this window where the
+    /// platform supports that, and otherwise the application-wide one that
+    /// [`App::prompt_for_paths`] shows.
+    ///
+    /// The selected paths are relayed through the returned channel, or `None`
+    /// if the dialog is dismissed.
+    pub fn prompt_for_paths(
+        &self,
+        options: PathPromptOptions,
+        cx: &App,
+    ) -> oneshot::Receiver<Result<Option<Vec<std::path::PathBuf>>>> {
+        self.platform_window
+            .prompt_for_paths(&options)
+            .unwrap_or_else(|| cx.prompt_for_paths(options))
+    }
+
+    /// Displays the platform's "Save" dialog, opened in `directory`, attached to
+    /// this window where the platform supports that, and otherwise the
+    /// application-wide one that [`App::prompt_for_new_path`] shows.
+    ///
+    /// The chosen path is relayed through the returned channel, or `None` if
+    /// the dialog is dismissed.
+    pub fn prompt_for_new_path(
+        &self,
+        directory: &std::path::Path,
+        suggested_name: Option<&str>,
+        cx: &App,
+    ) -> oneshot::Receiver<Result<Option<std::path::PathBuf>>> {
+        self.platform_window
+            .prompt_for_new_path(directory, suggested_name)
+            .unwrap_or_else(|| cx.prompt_for_new_path(directory, suggested_name))
+    }
+
     /// Returns the current context stack.
     pub fn context_stack(&self) -> Vec<KeyContext> {
         let node_id = self.focus_node_id_in_rendered_frame(self.focus);
@@ -8928,7 +9059,7 @@ mod tests {
         RenderGlyphParams, RenderImage, RenderSvgParams, RequestFrameOptions, ScaledPixels,
         SharedString, StatefulInteractiveElement as _, Styled, TestAppContext, ThermalState,
         TouchDragEvent, TouchEvent, TouchId, TouchPhase, Underline, UnderlineStyle, Window,
-        WindowAppearance, WindowBounds, WindowOptions, canvas, div, hsla, point,
+        WindowAppearance, WindowBounds, WindowOptions, canvas, deferred, div, hsla, point,
         prelude::FluentBuilder as _, px, size,
     };
 
@@ -9852,6 +9983,199 @@ mod tests {
         fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
             div()
         }
+    }
+
+    struct ReportsOverlayBounds {
+        captured: Rc<RefCell<Vec<Bounds<Pixels>>>>,
+    }
+
+    impl Render for ReportsOverlayBounds {
+        fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+            let captured = self.captured.clone();
+            div()
+                .relative()
+                .size_full()
+                // An occluding element in the regular tree, which must not be
+                // reported as an overlay.
+                .child(
+                    div()
+                        .occlude()
+                        .absolute()
+                        .left(px(0.))
+                        .top(px(0.))
+                        .w(px(5.))
+                        .h(px(5.)),
+                )
+                .child(deferred(
+                    div()
+                        .occlude()
+                        .absolute()
+                        .left(px(10.))
+                        .top(px(20.))
+                        .w(px(30.))
+                        .h(px(40.)),
+                ))
+                .child(canvas(
+                    |_, _, _| {},
+                    move |_, _, window, _| {
+                        *captured.borrow_mut() = window.overlay_bounds();
+                    },
+                ))
+        }
+    }
+
+    /// Deferred draws are what gpui paints over the element tree, and the
+    /// Windows browser panel has to cut them out of the child window hosting
+    /// WebView2 (ADR-F19). They have to be visible from the paint phase, and
+    /// hitboxes from the regular tree must not be mistaken for them.
+    #[test]
+    fn test_overlay_bounds_reports_deferred_draws_during_paint() {
+        let mut cx = TestAppContext::single();
+
+        let captured: Rc<RefCell<Vec<Bounds<Pixels>>>> = Rc::default();
+        cx.add_window({
+            let captured = captured.clone();
+            move |_, _| ReportsOverlayBounds { captured }
+        });
+
+        assert_eq!(
+            captured.borrow().as_slice(),
+            [Bounds::new(point(px(10.), px(20.)), size(px(30.), px(40.)))]
+        );
+    }
+
+    struct PaintsPunchThrough {
+        captured: Rc<RefCell<Option<(f32, crate::PunchThrough)>>>,
+    }
+
+    impl Render for PaintsPunchThrough {
+        fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+            let captured = self.captured.clone();
+            div().relative().size_full().child(canvas(
+                |_, _, _| {},
+                move |_, _, window, _| {
+                    window.paint_punch_through(Bounds::new(
+                        point(px(10.25), px(20.25)),
+                        size(px(30.1), px(40.1)),
+                    ));
+                    *captured.borrow_mut() = window
+                        .next_frame
+                        .scene
+                        .punch_throughs
+                        .last()
+                        .map(|punch_through| (window.scale_factor(), *punch_through));
+                },
+            ))
+        }
+    }
+
+    /// The rectangle has to end up inside what the caller asked for: the
+    /// Windows browser panel positions its WebView2 child window from the same
+    /// bounds, and a punch-through that reaches a pixel further uncovers the
+    /// desktop rather than the page (ADR-F19).
+    #[test]
+    fn test_paint_punch_through_rounds_inwards_to_device_pixels() {
+        let mut cx = TestAppContext::single();
+
+        let captured: Rc<RefCell<Option<(f32, crate::PunchThrough)>>> = Rc::default();
+        cx.add_window({
+            let captured = captured.clone();
+            move |_, _| PaintsPunchThrough { captured }
+        });
+
+        let (scale_factor, punch_through) = captured.borrow().expect("nothing was painted");
+        assert_eq!(scale_factor, 2.);
+        // (10.25, 20.25)-(40.35, 60.35) logical is (20.5, 40.5)-(80.7, 120.7)
+        // in device pixels; every edge moves towards the middle.
+        assert_eq!(punch_through.bounds.left().0, 21.);
+        assert_eq!(punch_through.bounds.top().0, 41.);
+        assert_eq!(punch_through.bounds.right().0, 80.);
+        assert_eq!(punch_through.bounds.bottom().0, 120.);
+    }
+
+    struct FixedSizeTooltip;
+
+    impl Render for FixedSizeTooltip {
+        fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+            div().w(px(20.)).h(px(30.))
+        }
+    }
+
+    struct ShowsTooltip {
+        captured: Rc<RefCell<Vec<Bounds<Pixels>>>>,
+    }
+
+    impl Render for ShowsTooltip {
+        fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+            let captured = self.captured.clone();
+            div()
+                .relative()
+                .size_full()
+                .child(
+                    div()
+                        .id("tooltip-source")
+                        .absolute()
+                        .left(px(0.))
+                        .top(px(0.))
+                        .w(px(50.))
+                        .h(px(50.))
+                        .tooltip(|_, cx| cx.new(|_| FixedSizeTooltip).into()),
+                )
+                .child(canvas(
+                    |_, _, _| {},
+                    move |_, _, window, _| {
+                        *captured.borrow_mut() = window.overlay_bounds();
+                    },
+                ))
+        }
+    }
+
+    /// The gap that keeps a tooltip clear of the mouse cursor is part of where
+    /// the tooltip is placed, not transparent padding inside it: the Windows
+    /// browser panel cuts `overlay_bounds` out of the child window hosting
+    /// WebView2 (ADR-F19), so a reported rectangle bigger than the tooltip it
+    /// draws leaves the panel's background showing around the tooltip.
+    #[test]
+    fn test_tooltip_overlay_bounds_are_the_bounds_the_tooltip_draws() {
+        let mut cx = TestAppContext::single();
+
+        let captured: Rc<RefCell<Vec<Bounds<Pixels>>>> = Rc::default();
+        let window = cx.add_window({
+            let captured = captured.clone();
+            move |_, _| ShowsTooltip { captured }
+        });
+        let window = AnyWindowHandle::from(window);
+
+        cx.update_window(window, |_, window, cx| {
+            window.dispatch_event(
+                MouseMoveEvent {
+                    position: point(px(10.), px(10.)),
+                    modifiers: Default::default(),
+                    pressed_button: None,
+                }
+                .to_platform_input(),
+                cx,
+            );
+        })
+        .unwrap();
+
+        // Comfortably past the tooltip show delay.
+        cx.dispatcher.advance_clock(Duration::from_secs(2));
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| {
+            window.draw(cx).clear(cx);
+        })
+        .unwrap();
+
+        // The tooltip is placed 0.5rem right and 0.625rem below the cursor,
+        // plus the one pixel that keeps it off the cursor itself.
+        let expected = Bounds::new(point(px(19.), px(21.)), size(px(20.), px(30.)));
+        let overlays = captured.borrow().clone();
+        assert!(!overlays.is_empty(), "the tooltip reported no overlay");
+        assert!(
+            overlays.iter().all(|bounds| *bounds == expected),
+            "{overlays:?}"
+        );
     }
 
     struct OpensWindowOnPaint {

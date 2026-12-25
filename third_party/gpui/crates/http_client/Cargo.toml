@@ -14,11 +14,11 @@ test-support = ["dep:log"]
 
 [lib]
 path = "src/http_client.rs"
-test = false
 doctest = false
 
 [dependencies]
 anyhow.workspace = true
+branding.workspace = true
 bytes.workspace = true
 futures.workspace = true
 http-body.workspace = true
@@ -29,3 +29,6 @@ serde.workspace = true
 serde_json.workspace = true
 serde_urlencoded.workspace = true
 url.workspace = true
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+log.workspace = true

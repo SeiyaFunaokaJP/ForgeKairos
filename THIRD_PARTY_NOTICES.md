@@ -53,6 +53,27 @@ the fork's message exactly and its placeholders agreed; the taken entries were t
 reviewed against the English and changed to each language's terms, style and product
 name. The other entries are the fork's own translations.
 
+### GPUI (modified)
+
+| | |
+|---|---|
+| Used for | The UI framework, its platform and renderer crates, and the small crates that moved with it (`http_client`, `sum_tree`, `refineable`, `scheduler` and others), as upstream Zed uses them from v1.33.0 on |
+| Version | Commit `72729192efec27c9f1072f5fba3c272dc38ee2fa` (2026-12-09), the commit Zed v1.33.0 pins |
+| Source | <https://github.com/zed-industries/gpui> |
+| License | Apache-2.0 |
+| Copyright | Copyright 2022 - 2025 Zed Industries, Inc. |
+| Location | `third_party/gpui/`, a git subtree with the project's full history |
+| License text | `third_party/gpui/LICENSE-APACHE` |
+| Material by others inside it | Used only by GPUI's own examples and not part of the application: IBM Plex Sans (`assets/fonts/ibm-plex-sans/license.txt`), Lilex (`assets/fonts/lilex/OFL.txt`) and an icon of an example (`crates/gpui/examples/image/color.svg.LICENSE`), under the licenses in those files |
+
+Changed by this fork: the changes the fork had made to these crates while they were
+part of Zed's own repository. They cover the control over outgoing connections and
+the proxy relay (`crates/http_client/src/egress.rs`, `proxy_relay.rs`), holes in the
+scene for native child views, a font size per text run, Japanese line breaking, grid
+column widths, window and input fixes on Windows, macOS and Linux, and translated
+text. `git log --no-merges -- third_party/gpui` lists the fork's commits. The changes are
+not submitted to the GPUI project.
+
 ## Used for development only, not distributed
 
 ### Mermaid

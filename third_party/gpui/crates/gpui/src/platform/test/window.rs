@@ -1,11 +1,12 @@
 use crate::{
     AnyWindowHandle, Bounds, Decorations, DevicePixels, DispatchEventResult, DisplayId, GpuSpecs,
-    HeadlessAtlas, KeyDownEvent, NativeViewId, Pixels, Platform, PlatformAtlas, PlatformDisplay,
-    PlatformHeadlessRenderer, PlatformInput, PlatformInputHandler, PlatformWindow, Point,
-    PromptButton, RequestFrameOptions, Scene, Size, TestDisplay, TestPlatform,
+    HeadlessAtlas, KeyDownEvent, NativeViewId, PathPromptOptions, Pixels, Platform, PlatformAtlas,
+    PlatformDisplay, PlatformHeadlessRenderer, PlatformInput, PlatformInputHandler, PlatformWindow,
+    Point, PromptButton, RequestFrameOptions, Scene, Size, TestDisplay, TestPlatform,
     TextInputConfiguration, TextInputStateChange, WindowAppearance, WindowBackgroundAppearance,
     WindowBounds, WindowControlArea, WindowInsets, WindowParams, WindowVisibility,
 };
+use futures::channel::oneshot;
 use gpui_util::ResultExt as _;
 #[cfg(any(test, feature = "test-support"))]
 use image::RgbaImage;
@@ -13,7 +14,7 @@ use parking_lot::Mutex;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use std::{
     cell::Cell,
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::{Rc, Weak},
     sync::{self, Arc},
 };
@@ -507,6 +508,25 @@ impl PlatformWindow for TestWindow {
                 .expect("platform dropped")
                 .prompt(msg, detail, answers),
         )
+    }
+
+    fn prompt_for_paths(
+        &self,
+        options: &PathPromptOptions,
+    ) -> Option<oneshot::Receiver<anyhow::Result<Option<Vec<PathBuf>>>>> {
+        let state = self.0.lock();
+        let platform = state.platform.upgrade().expect("platform dropped");
+        Some(platform.push_paths_prompt(options.clone(), Some(state.handle)))
+    }
+
+    fn prompt_for_new_path(
+        &self,
+        directory: &Path,
+        _suggested_name: Option<&str>,
+    ) -> Option<oneshot::Receiver<anyhow::Result<Option<PathBuf>>>> {
+        let state = self.0.lock();
+        let platform = state.platform.upgrade().expect("platform dropped");
+        Some(platform.push_new_path_prompt(directory, Some(state.handle)))
     }
 
     fn activate(&self) {

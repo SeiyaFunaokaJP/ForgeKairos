@@ -64,6 +64,7 @@ pub struct Scene {
     pub polychrome_sprites: Vec<PolychromeSprite>,
     pub surfaces: Vec<PaintSurface>,
     pub native_views: Vec<PaintNativeView>,
+    pub punch_throughs: Vec<PunchThrough>,
     animations: Vec<SpriteAnimation>,
 }
 
@@ -83,6 +84,7 @@ impl Scene {
         self.polychrome_sprites.clear();
         self.surfaces.clear();
         self.native_views.clear();
+        self.punch_throughs.clear();
         self.animations.clear();
     }
 
@@ -138,7 +140,7 @@ impl Scene {
             primitives: SmallVec::new(),
             bounds: Bounds::default(),
             max_kind: PrimitiveKind::Shadow,
-            max_shared_kind: PrimitiveKind::NativeView,
+            max_shared_kind: PrimitiveKind::PunchThrough,
             has_native_view: false,
         });
         self.paint_operations.push(PaintOperation::StartLayer);
@@ -202,7 +204,7 @@ impl Scene {
         };
         let mut bounds = first.clipped_bounds();
         let mut max_kind = PrimitiveKind::Shadow;
-        let mut max_shared_kind = PrimitiveKind::NativeView;
+        let mut max_shared_kind = PrimitiveKind::PunchThrough;
         for primitive in &primitives {
             let kind = primitive.kind();
             bounds = bounds.join(&primitive.clipped_bounds());
@@ -280,6 +282,10 @@ impl Scene {
                 order,
                 ..native_view
             }),
+            Primitive::PunchThrough(punch_through) => self.punch_throughs.push(PunchThrough {
+                order,
+                ..punch_through
+            }),
         }
     }
 
@@ -323,6 +329,8 @@ impl Scene {
         self.native_views
             .sort_by_key(|native_view| native_view.order);
         self.keep_first_painted_native_views();
+        self.punch_throughs
+            .sort_by_key(|punch_through| punch_through.order);
 
         // Sorting moved the sprites, so animations learn where theirs ended up.
         if !self.animations.is_empty() {
@@ -389,6 +397,8 @@ impl Scene {
             surfaces_iter: self.surfaces.iter().peekable(),
             native_views_start: 0,
             native_views_iter: self.native_views.iter().peekable(),
+            punch_throughs_start: 0,
+            punch_throughs_iter: self.punch_throughs.iter().peekable(),
         }
     }
 }
@@ -463,6 +473,10 @@ pub(crate) enum PrimitiveKind {
     PolychromeSprite,
     Surface,
     NativeView,
+    /// Last on purpose: primitives that share a draw order are drawn in the
+    /// order of this enum, and a punch-through has to erase what the rest of
+    /// its layer painted rather than be painted over by it.
+    PunchThrough,
 }
 
 impl PrimitiveKind {
@@ -500,6 +514,7 @@ pub enum Primitive {
     PolychromeSprite(PolychromeSprite),
     Surface(PaintSurface),
     NativeView(PaintNativeView),
+    PunchThrough(PunchThrough),
 }
 
 #[expect(missing_docs)]
@@ -515,6 +530,7 @@ impl Primitive {
             Primitive::PolychromeSprite(_) => PrimitiveKind::PolychromeSprite,
             Primitive::Surface(_) => PrimitiveKind::Surface,
             Primitive::NativeView(_) => PrimitiveKind::NativeView,
+            Primitive::PunchThrough(_) => PrimitiveKind::PunchThrough,
         }
     }
 
@@ -529,6 +545,7 @@ impl Primitive {
             Primitive::PolychromeSprite(sprite) => &sprite.bounds,
             Primitive::Surface(surface) => &surface.bounds,
             Primitive::NativeView(native_view) => &native_view.bounds,
+            Primitive::PunchThrough(punch_through) => &punch_through.bounds,
         }
     }
 
@@ -557,6 +574,7 @@ impl Primitive {
             Primitive::PolychromeSprite(sprite) => &sprite.content_mask,
             Primitive::Surface(surface) => &surface.content_mask,
             Primitive::NativeView(native_view) => &native_view.content_mask,
+            Primitive::PunchThrough(punch_through) => &punch_through.content_mask,
         }
     }
 }
@@ -587,6 +605,8 @@ struct BatchIterator<'a> {
     surfaces_iter: Peekable<slice::Iter<'a, PaintSurface>>,
     native_views_start: usize,
     native_views_iter: Peekable<slice::Iter<'a, PaintNativeView>>,
+    punch_throughs_start: usize,
+    punch_throughs_iter: Peekable<slice::Iter<'a, PunchThrough>>,
 }
 
 impl<'a> Iterator for BatchIterator<'a> {
@@ -628,6 +648,10 @@ impl<'a> Iterator for BatchIterator<'a> {
                     .peek()
                     .map(|native_view| native_view.order),
                 PrimitiveKind::NativeView,
+            ),
+            (
+                self.punch_throughs_iter.peek().map(|p| p.order),
+                PrimitiveKind::PunchThrough,
             ),
         ];
         orders_and_kinds.sort_by_key(|(order, kind)| (order.unwrap_or(u32::MAX), *kind));
@@ -790,6 +814,22 @@ impl<'a> Iterator for BatchIterator<'a> {
                     native_views_start..native_views_end,
                 ))
             }
+            PrimitiveKind::PunchThrough => {
+                let punch_throughs_start = self.punch_throughs_start;
+                let mut punch_throughs_end = punch_throughs_start + 1;
+                self.punch_throughs_iter.next();
+                while self
+                    .punch_throughs_iter
+                    .next_if(|punch_through| (punch_through.order, batch_kind) < max_order_and_kind)
+                    .is_some()
+                {
+                    punch_throughs_end += 1;
+                }
+                self.punch_throughs_start = punch_throughs_end;
+                Some(PrimitiveBatch::PunchThroughs(
+                    punch_throughs_start..punch_throughs_end,
+                ))
+            }
         }
     }
 }
@@ -823,6 +863,7 @@ pub enum PrimitiveBatch {
     },
     Surfaces(Range<usize>),
     NativeViews(Range<usize>),
+    PunchThroughs(Range<usize>),
 }
 
 impl PrimitiveBatch {
@@ -856,6 +897,7 @@ impl PrimitiveBatch {
             }
             Self::Surfaces(range) => format!("surfaces ({})", range.len()),
             Self::NativeViews(range) => format!("native views ({})", range.len()),
+            Self::PunchThroughs(range) => format!("punch throughs ({})", range.len()),
         }
     }
 }
@@ -1208,6 +1250,34 @@ impl From<PaintNativeView> for Primitive {
     }
 }
 
+/// A rectangle that replaces the window surface with transparent black instead
+/// of blending into it, so that whatever the platform composites *behind* the
+/// window's own drawing shows through.
+///
+/// Exists for the Windows browser panel (ADR-F19 / ADR-F32): WebView2 renders into a
+/// child HWND, which the desktop compositor draws underneath gpui's
+/// DirectComposition visual, so gpui has to stop covering it. Anything painted
+/// after the punch-through covers it again, which is how tooltips, popovers and
+/// modals end up in front of the browser.
+///
+/// Renderers that do not composite the window against anything (every backend
+/// other than the DirectX one) ignore it.
+#[derive(Default, Debug, Copy, Clone)]
+pub struct PunchThrough {
+    /// Draw order, assigned by [`Scene::insert_primitive`].
+    pub order: DrawOrder,
+    /// The rectangle to clear, in scaled (device) pixels.
+    pub bounds: Bounds<ScaledPixels>,
+    /// The clip rectangle in effect where this was painted.
+    pub content_mask: ContentMask<ScaledPixels>,
+}
+
+impl From<PunchThrough> for Primitive {
+    fn from(punch_through: PunchThrough) -> Self {
+        Primitive::PunchThrough(punch_through)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[repr(C)]
 #[expect(missing_docs)]
@@ -1471,5 +1541,63 @@ mod tests {
         scene.insert_primitive(quad(5.));
         scene.pop_layer();
         assert_eq!(batch_labels(&mut scene), ["underlines (1)", "quads (1)"]);
+    }
+
+    fn scaled(left: f32, top: f32, width: f32, height: f32) -> Bounds<ScaledPixels> {
+        Bounds::new(
+            point(ScaledPixels(left), ScaledPixels(top)),
+            size(ScaledPixels(width), ScaledPixels(height)),
+        )
+    }
+
+    /// A punch-through has to erase what was painted before it and be covered
+    /// again by what is painted after it, which only holds if the batches come
+    /// out in the order the primitives were inserted in.
+    #[test]
+    fn punch_throughs_are_batched_in_paint_order() {
+        let content_mask = ContentMask {
+            bounds: scaled(0., 0., 100., 100.),
+        };
+        let mut scene = Scene::default();
+        scene.insert_primitive(Quad {
+            bounds: scaled(0., 0., 100., 100.),
+            content_mask,
+            ..Default::default()
+        });
+        scene.insert_primitive(PunchThrough {
+            order: 0,
+            bounds: scaled(10., 10., 50., 50.),
+            content_mask,
+        });
+        scene.insert_primitive(Quad {
+            bounds: scaled(20., 20., 10., 10.),
+            content_mask,
+            ..Default::default()
+        });
+        scene.finish();
+
+        let batches = scene
+            .batches()
+            .map(|batch| batch.label())
+            .collect::<Vec<_>>();
+        assert_eq!(batches, ["quads (1)", "punch throughs (1)", "quads (1)"]);
+    }
+
+    /// Clipping matters here more than for anything else: an uncovered pixel
+    /// outside the clip rectangle shows the desktop, not another element.
+    #[test]
+    fn a_punch_through_outside_the_content_mask_is_dropped() {
+        let mut scene = Scene::default();
+        scene.insert_primitive(PunchThrough {
+            order: 0,
+            bounds: scaled(200., 0., 50., 50.),
+            content_mask: ContentMask {
+                bounds: scaled(0., 0., 100., 100.),
+            },
+        });
+        scene.finish();
+
+        assert!(scene.punch_throughs.is_empty());
+        assert_eq!(scene.batches().count(), 0);
     }
 }

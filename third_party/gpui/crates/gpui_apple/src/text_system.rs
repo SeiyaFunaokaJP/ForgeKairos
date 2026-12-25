@@ -680,6 +680,7 @@ impl AppleTextSystemState {
                 _ => {
                     runs.push(ShapedRun {
                         font_id,
+                        font_size: None,
                         glyphs: ShapedGlyphs::with_capacity(
                             run.glyph_count().try_into().unwrap_or(0),
                         ),

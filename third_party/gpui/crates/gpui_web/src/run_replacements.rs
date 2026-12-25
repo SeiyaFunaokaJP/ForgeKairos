@@ -111,6 +111,7 @@ struct Segment {
 enum Run {
     Intact(ShapedRun),
     Edited {
+        font_size: Option<Pixels>,
         glyphs: Vec<ShapedGlyph>,
         segments: SmallVec<[Segment; 4]>,
     },
@@ -152,7 +153,11 @@ pub(crate) fn apply_replacements(layout: &mut LineLayout, replacements: Vec<Repl
             continue;
         }
 
-        let ShapedRun { font_id, glyphs } = run;
+        let ShapedRun {
+            font_id,
+            font_size,
+            glyphs,
+        } = run;
         let mut glyphs = glyphs.into_vec();
         let mut segments: SmallVec<[Segment; 4]> = SmallVec::new();
         glyphs.retain_mut(|glyph| {
@@ -187,7 +192,11 @@ pub(crate) fn apply_replacements(layout: &mut LineLayout, replacements: Vec<Repl
             spare_buffers.push(glyphs);
         } else {
             final_run_count += segments.len();
-            runs.push(Run::Edited { glyphs, segments });
+            runs.push(Run::Edited {
+                font_size,
+                glyphs,
+                segments,
+            });
         }
     }
     layout.width += shift;
@@ -195,12 +204,16 @@ pub(crate) fn apply_replacements(layout: &mut LineLayout, replacements: Vec<Repl
     layout.runs.reserve(final_run_count);
     // Drain suffixes first so each original run's prefix keeps its allocation.
     for run in runs.into_iter().rev() {
-        let (mut glyphs, segments) = match run {
+        let (font_size, mut glyphs, segments) = match run {
             Run::Intact(run) => {
                 layout.runs.push(run);
                 continue;
             }
-            Run::Edited { glyphs, segments } => (glyphs, segments),
+            Run::Edited {
+                font_size,
+                glyphs,
+                segments,
+            } => (font_size, glyphs, segments),
         };
         let Some((prefix, suffixes)) = segments.split_first() else {
             continue;
@@ -211,11 +224,13 @@ pub(crate) fn apply_replacements(layout: &mut LineLayout, replacements: Vec<Repl
             suffix.extend(glyphs.drain(start..));
             layout.runs.push(ShapedRun {
                 font_id,
+                font_size,
                 glyphs: ShapedGlyphs::from_vec(suffix),
             });
         }
         layout.runs.push(ShapedRun {
             font_id: prefix.font_id,
+            font_size,
             glyphs: ShapedGlyphs::from_vec(glyphs),
         });
     }
@@ -397,6 +412,7 @@ mod tests {
                 index += length;
                 ShapedRun {
                     font_id: FontId(font),
+                    font_size: None,
                     glyphs,
                 }
             })
@@ -461,6 +477,7 @@ mod tests {
             } else {
                 layout.runs.push(ShapedRun {
                     font_id,
+                    font_size: None,
                     glyphs: ShapedGlyphs::from_vec(vec![glyph]),
                 });
             }

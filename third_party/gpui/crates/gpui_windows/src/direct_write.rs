@@ -1464,7 +1464,14 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
                 run_left = run_left.min(metrics.left);
             }
             if !glyphs.is_empty() {
-                context.push_run(run_left, ShapedRun { font_id, glyphs });
+                context.push_run(
+                    run_left,
+                    ShapedRun {
+                        font_id,
+                        font_size: None,
+                        glyphs,
+                    },
+                );
             }
         } else {
             let color_font = unsafe { font_face.IsColorFont().as_bool() };
@@ -1547,7 +1554,14 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
                 (baselineoriginx, baselineoriginx + advance)
             };
             context.width = context.width.max(right);
-            context.push_run(left, ShapedRun { font_id, glyphs });
+            context.push_run(
+                left,
+                ShapedRun {
+                    font_id,
+                    font_size: None,
+                    glyphs,
+                },
+            );
         }
         Ok(())
     }
