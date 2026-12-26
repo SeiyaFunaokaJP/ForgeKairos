@@ -1,4 +1,4 @@
-use std::{cmp::Ordering, path::PathBuf, pin::pin, sync::atomic::AtomicBool};
+use std::{cmp::Ordering, path::PathBuf, pin::pin, sync::Arc};
 
 use anyhow::{Result, anyhow};
 use collections::HashMap;
@@ -301,12 +301,12 @@ async fn rank(
             })
             .collect::<Vec<_>>();
         let matches = fuzzy::match_strings(
-            &fuzzy_candidates,
+            Arc::new(fuzzy_candidates),
             &query.compact,
             false,
             true,
             limit,
-            &AtomicBool::new(false),
+            Default::default(),
             executor,
         )
         .await;

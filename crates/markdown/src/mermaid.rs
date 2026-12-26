@@ -1800,21 +1800,23 @@ mod tests {
         assert_eq!(source_offset, 0, "the fence starts the document");
 
         // The raster and the geometry are the ones merman produces, so the
-        // boxes the test clicks in are the ones the user sees.
+        // boxes the test clicks in are the ones the user sees. The test `App`
+        // has a text system without fonts, which would measure every label as
+        // empty.
+        let svg_renderer = mermaid_render::test_svg_renderer();
         let (image, geometry) = markdown.update(cx, |_, cx| {
             let (svg, geometry) = mermaid_render::render_to_svg_with_geometry(
                 &contents.contents,
                 &super::build_mermaid_theme(cx),
-                &cx.svg_renderer(),
+                svg_renderer,
             )
             .expect("the diagram should render");
             let parsed = Arc::new(
-                cx.svg_renderer()
+                svg_renderer
                     .parse_svg(svg.as_bytes())
                     .expect("the SVG should parse"),
             );
-            let image = cx
-                .svg_renderer()
+            let image = svg_renderer
                 .render_parsed(&parsed, 1.0)
                 .expect("the SVG should rasterize");
             (image, Arc::new(geometry))

@@ -5837,8 +5837,8 @@ msgid "Whether to display inline and alongside documentation for items in the co
 msgstr "是否在补全菜单中为条目显示内联及并排文档。"
 
 msgctxt "settings"
-msgid "Whether to enable agent features such as the agent panel, the inline assistant and commit message generation. Disabled by default."
-msgstr "是否启用智能体面板、内联助手和提交消息生成等智能体功能。默认禁用。"
+msgid "Whether to enable agent features such as the agent panel and commit message generation. Disabled by default."
+msgstr "是否启用智能体面板和提交消息生成等智能体功能。默认禁用。"
 
 msgctxt "settings"
 msgid "Whether to enable automatic language detection in unsaved buffers."

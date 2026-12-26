@@ -338,7 +338,7 @@ fn pasted_name(text: &str, prefix: &str, suffix: &str) -> String {
 #[gpui::test]
 async fn pastes_a_lone_image_into_images_next_to_the_document(cx: &mut TestAppContext) {
     let (opened, fs, cx) = open_local("Intro ˇ\nmore\n", cx).await;
-    cx.write_to_clipboard(image_item(gpui::ImageFormat::Png));
+    cx.write_to_clipboard(image_item(gpui::ImageFormat::PNG));
     cx.dispatch_action(Paste);
     cx.run_until_parked();
 
@@ -361,7 +361,7 @@ async fn pastes_a_lone_image_into_images_next_to_the_document(cx: &mut TestAppCo
 #[gpui::test]
 async fn text_on_the_clipboard_wins_over_an_image(cx: &mut TestAppContext) {
     let (opened, fs, cx) = open_local("Intro ˇ\n", cx).await;
-    let mut item = image_item(gpui::ImageFormat::Png);
+    let mut item = image_item(gpui::ImageFormat::PNG);
     item.entries.insert(
         0,
         ClipboardEntry::String(gpui::ClipboardString::new("cells".into())),
@@ -383,7 +383,7 @@ async fn text_on_the_clipboard_wins_over_an_image(cx: &mut TestAppContext) {
 #[gpui::test]
 async fn a_second_paste_waits_for_the_first(cx: &mut TestAppContext) {
     let (opened, fs, cx) = open_local("ˇ\n", cx).await;
-    let item = image_item(gpui::ImageFormat::Jpeg);
+    let item = image_item(gpui::ImageFormat::JPEG);
     paste(&opened, &item, cx);
     paste(&opened, &item, cx);
     cx.run_until_parked();
@@ -425,7 +425,7 @@ async fn an_unsaved_document_gets_a_reason_instead_of_an_image(cx: &mut TestAppC
         workspace: opened.workspace.clone(),
         editor: untitled,
     };
-    paste(&untitled, &image_item(gpui::ImageFormat::Png), cx);
+    paste(&untitled, &image_item(gpui::ImageFormat::PNG), cx);
     cx.run_until_parked();
 
     assert_eq!(text(&untitled, cx), "");
@@ -446,7 +446,7 @@ async fn other_files_paste_images_as_before(cx: &mut TestAppContext) {
     project_tree(&fs, "").await;
     let project = Project::test(fs.clone(), [path!("/project").as_ref()], cx).await;
     let (opened, cx) = open_in_workspace(project, "notes.txt", "noteˇs", cx).await;
-    paste(&opened, &image_item(gpui::ImageFormat::Png), cx);
+    paste(&opened, &image_item(gpui::ImageFormat::PNG), cx);
     cx.run_until_parked();
 
     assert_eq!(text(&opened, cx), "notes");
@@ -812,7 +812,7 @@ async fn pastes_drops_and_completes_in_a_remote_document(
     });
     let (opened, cx) = open_in_workspace(project, "docs/readme.md", "Intro ˇ\n", cx).await;
 
-    paste(&opened, &image_item(gpui::ImageFormat::Png), cx);
+    paste(&opened, &image_item(gpui::ImageFormat::PNG), cx);
     cx.run_until_parked();
     server_cx.run_until_parked();
     cx.run_until_parked();
@@ -887,7 +887,7 @@ async fn a_prompt_box_in_markdown_pastes_as_before(cx: &mut TestAppContext) {
         workspace: opened.workspace,
         editor: prompt,
     };
-    paste(&prompt, &image_item(gpui::ImageFormat::Png), cx);
+    paste(&prompt, &image_item(gpui::ImageFormat::PNG), cx);
     cx.run_until_parked();
 
     assert_eq!(text(&prompt, cx), "\n");
@@ -1225,7 +1225,7 @@ async fn offers_no_paths_inside_a_fenced_code_block(cx: &mut TestAppContext) {
 #[gpui::test]
 async fn a_paste_follows_edits_made_while_the_image_is_stored(cx: &mut TestAppContext) {
     let (opened, fs, cx) = open_local("日本語 ˇ末尾\n二行目ˇ\n", cx).await;
-    paste(&opened, &image_item(gpui::ImageFormat::Png), cx);
+    paste(&opened, &image_item(gpui::ImageFormat::PNG), cx);
     // Typed before the store finishes: the links still go where the cursors
     // were, now further along.
     opened.editor.update_in(cx, |editor, window, cx| {
@@ -1278,7 +1278,7 @@ async fn an_editor_released_while_the_image_is_stored_writes_nothing(cx: &mut Te
         Editor::for_buffer(buffer.clone(), Some(project), window, cx)
     });
     second.update_in(cx, |editor, window, cx| {
-        editor.paste_item(&image_item(gpui::ImageFormat::Png), window, cx)
+        editor.paste_item(&image_item(gpui::ImageFormat::PNG), window, cx)
     });
     let released = second.downgrade();
     drop(second);
@@ -1301,7 +1301,7 @@ async fn an_editor_released_while_the_image_is_stored_writes_nothing(cx: &mut Te
     );
 
     // The document takes images again once the released editor's store ended.
-    paste(&opened, &image_item(gpui::ImageFormat::Png), cx);
+    paste(&opened, &image_item(gpui::ImageFormat::PNG), cx);
     cx.run_until_parked();
     assert_eq!(text(&opened, cx).matches("![").count(), 1);
 }
@@ -1309,7 +1309,7 @@ async fn an_editor_released_while_the_image_is_stored_writes_nothing(cx: &mut Te
 #[gpui::test]
 async fn an_image_whose_link_cannot_go_in_is_taken_away(cx: &mut TestAppContext) {
     let (opened, fs, cx) = open_local("ˇ\n", cx).await;
-    paste(&opened, &image_item(gpui::ImageFormat::Png), cx);
+    paste(&opened, &image_item(gpui::ImageFormat::PNG), cx);
     opened
         .editor
         .update(cx, |editor, _| editor.set_read_only(true));
@@ -1330,7 +1330,7 @@ async fn an_image_whose_link_cannot_go_in_is_taken_away(cx: &mut TestAppContext)
     opened
         .editor
         .update(cx, |editor, _| editor.set_read_only(false));
-    paste(&opened, &image_item(gpui::ImageFormat::Png), cx);
+    paste(&opened, &image_item(gpui::ImageFormat::PNG), cx);
     cx.run_until_parked();
     assert_eq!(
         fs.files()
@@ -1459,13 +1459,13 @@ async fn pasting_inside_a_fenced_code_block_pastes_as_before(cx: &mut TestAppCon
         buffer.set_language(Some(language::markdown_lang()), cx)
     });
     select_marked(&opened.editor, "```rust\nlet x = ˇ;\n```\n", cx);
-    paste(&opened, &image_item(gpui::ImageFormat::Png), cx);
+    paste(&opened, &image_item(gpui::ImageFormat::PNG), cx);
     cx.run_until_parked();
     assert_eq!(text(&opened, cx), "```rust\nlet x = ;\n```\n");
     assert!(!has_notice(&opened, cx));
 
     select_marked(&opened.editor, "```rust\nlet x = ;\n```\nˇ\n", cx);
-    paste(&opened, &image_item(gpui::ImageFormat::Png), cx);
+    paste(&opened, &image_item(gpui::ImageFormat::PNG), cx);
     cx.run_until_parked();
     assert_eq!(
         text(&opened, cx).matches("](images/image-").count(),

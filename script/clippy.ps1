@@ -44,3 +44,6 @@ if ($needAddWorkspace)
 {
     & $Cargo clippy @args --release --all-targets --all-features -- --deny warnings
 }
+
+# A failing native command does not make the script itself fail.
+exit $LASTEXITCODE

@@ -643,7 +643,6 @@ agent::RemoveSelectedThread	エージェント: 選択したスレッドを削�
 agent::RenameSelectedThread	エージェント: 選択したスレッドの名前を変更
 agent::ArchiveSelectedThread	エージェント: 選択したスレッドをアーカイブ
 agent::Follow	エージェント: エージェントをフォロー
-assistant::InlineAssist	エージェント: インラインアシスト
 edit_prediction::ToggleMenu	編集予測: メニューを表示
 edit_prediction::RatePredictions	編集予測: 予測を評価
 repl::Run	REPL: 実行

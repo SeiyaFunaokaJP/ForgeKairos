@@ -1331,7 +1331,7 @@ async fn test_a_retry_of_a_thread_resumed_without_history_resumes_it(cx: &mut Te
                 Rc::new(StubAgentServer::new(ResumeOnlyAgentConnection)),
                 connection_store,
                 Agent::Custom { id: "Test".into() },
-                Some(session.clone()),
+                Some(ExistingSession::ById(session.clone())),
                 None,
                 None,
                 None,
@@ -1348,7 +1348,7 @@ async fn test_a_retry_of_a_thread_resumed_without_history_resumes_it(cx: &mut Te
     cx.run_until_parked();
     let thread_view = thread_view_of(&view, cx);
     assert!(
-        thread_view.read_with(cx, |thread_view, cx| thread_view.resumed_without_history
+        thread_view.read_with(cx, |thread_view, cx| thread_view.history_unavailable
             && thread_view.thread.read(cx).entries().is_empty())
     );
 

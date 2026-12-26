@@ -302,9 +302,6 @@ msgstr "Nom d'hôte / adresse IP"
 msgid "How Branches and Variables Work"
 msgstr "Fonctionnement des branchements et des variables"
 
-msgid "Inline Assist"
-msgstr "Assistance inline"
-
 msgid "Install Claude Code"
 msgstr "Installer Claude Code"
 

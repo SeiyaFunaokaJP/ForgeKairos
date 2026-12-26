@@ -79,16 +79,6 @@ msgctxt "action"
 msgid "agent::CycleModeSelector"
 msgstr "에이전트: 모드 순환"
 
-#. agent: cycle next inline assist
-msgctxt "action"
-msgid "agent::CycleNextInlineAssist"
-msgstr "에이전트: 다음 인라인 어시스트 대안"
-
-#. agent: cycle previous inline assist
-msgctxt "action"
-msgid "agent::CyclePreviousInlineAssist"
-msgstr "에이전트: 이전 인라인 어시스트 대안"
-
 #. agent: cycle response speed
 msgctxt "action"
 msgid "agent::CycleResponseSpeed"
@@ -553,11 +543,6 @@ msgstr "애플리케이션 메뉴: 오른쪽 메뉴로 이동"
 msgctxt "action"
 msgid "app_menu::OpenApplicationMenu"
 msgstr "애플리케이션 메뉴: 메뉴 열기"
-
-#. assistant: inline assist
-msgctxt "action"
-msgid "assistant::InlineAssist"
-msgstr "에이전트: 인라인 어시스트"
 
 #. auto update: check
 msgctxt "action"
@@ -3803,16 +3788,6 @@ msgstr "이미지: 축소"
 msgctxt "action"
 msgid "image_viewer::ZoomToActualSize"
 msgstr "이미지: 실제 크기"
-
-#. inline assistant: thumbs down result
-msgctxt "action"
-msgid "inline_assistant::ThumbsDownResult"
-msgstr "인라인 어시스트: 결과에 싫어요"
-
-#. inline assistant: thumbs up result
-msgctxt "action"
-msgid "inline_assistant::ThumbsUpResult"
-msgstr "인라인 어시스트: 결과에 좋아요"
 
 #. journal: new journal entry
 msgctxt "action"

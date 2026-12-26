@@ -6042,6 +6042,8 @@ See Buffer Font Features
 }
 ```
 
+In a remote project, the program runs on the remote host, so it must be installed there.
+
 ## Terminal: Detect Virtual Environments {#terminal-detect_venv}
 
 - Description: Activate the [Python Virtual Environment](https://docs.python.org/3/library/venv.html), if one is found, in the terminal's working directory (as resolved by the `working_directory` setting), automatically activating the virtual environment.
@@ -7091,7 +7093,6 @@ See [Agent Panel](#agent-panel) for width, flexible sizing, and Threads Sidebar 
 | `auto_compact.enabled`                 | `true`                                          | Summarize earlier messages automatically at the configured context threshold.                                     |
 | `auto_compact.threshold`               | `"90%"`                                         | Percentage of context capacity, positive tokens-used count, or negative tokens-remaining count.                   |
 | `enable_feedback`                      | `true`                                          | Show feedback controls where supported and permitted by organization policy.                                      |
-| `inline_assistant_use_streaming_tools` | `true`                                          | Use streaming tools for inline assists when supported by the selected model.                                      |
 | `commit_message_include_project_rules` | `true`                                          | Include project instruction files when generating Git commit messages.                                            |
 | `notify_when_agent_waiting`            | `"always"`                                      | System notifications when a hidden agent finishes or needs confirmation: `"always"` or `"never"`.                 |
 | `play_sound_when_agent_done`           | `"never"`                                       | Completion and input-required sounds: `"never"`, `"when_hidden"`, or `"always"`.                                  |

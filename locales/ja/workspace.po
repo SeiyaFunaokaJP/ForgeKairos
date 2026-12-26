@@ -131,6 +131,9 @@ msgstr "このリソースに対するこの操作を、要求元を問わず拒
 msgid "Details"
 msgstr "詳細"
 
+msgid "Dev containers from starting"
+msgstr "開発コンテナーの起動"
+
 msgid "Discard Edits"
 msgstr "変更を破棄"
 
@@ -398,8 +401,8 @@ msgstr "初期設定に戻る"
 msgid "Reveal In Project Panel"
 msgstr "プロジェクトパネルで表示"
 
-msgid "Review .zed/settings.json for any extensions or commands configured by this project."
-msgstr "このプロジェクトが設定する拡張機能やコマンドがないか、.zed/settings.json を確認してください。"
+msgid "Review .zed/settings.json and .devcontainer for any extensions or commands configured by this project."
+msgstr "このプロジェクトが設定する拡張機能やコマンドがないか、.zed/settings.json と .devcontainer を確認してください。"
 
 msgid "Right"
 msgstr "右"

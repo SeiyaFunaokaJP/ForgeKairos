@@ -51,7 +51,7 @@ impl AiSettingItemStatus {
 pub enum AiSettingItemSource {
     Extension,
     Custom,
-    Registry,
+    AcpRegistry,
     /// Defined by a project's own settings rather than the user's.
     Project,
 }
@@ -61,7 +61,7 @@ impl AiSettingItemSource {
         match self {
             Self::Extension => IconName::ZedSrcExtension,
             Self::Custom => IconName::ZedSrcCustom,
-            Self::Registry => IconName::AcpRegistry,
+            Self::AcpRegistry => IconName::AcpRegistry,
             Self::Project => IconName::Folder,
         }
     }
@@ -69,7 +69,7 @@ impl AiSettingItemSource {
     fn tooltip_text(&self, label: &str) -> String {
         match self {
             Self::Extension => i18n::t!("{label} was installed from an extension."),
-            Self::Registry => i18n::t!("{label} was installed from the ACP registry."),
+            Self::AcpRegistry => i18n::t!("{label} was installed from the ACP registry."),
             Self::Custom => i18n::t!("{label} was configured manually."),
             Self::Project => i18n::t!("{label} is defined in the project's settings."),
         }
@@ -413,7 +413,7 @@ impl Component for AiSettingItem {
                             "reg-agent",
                             "Devin Agent",
                             AiSettingItemStatus::Starting,
-                            AiSettingItemSource::Registry,
+                            AiSettingItemSource::AcpRegistry,
                         )
                         .icon(
                             Icon::new(IconName::ZedAssistant)

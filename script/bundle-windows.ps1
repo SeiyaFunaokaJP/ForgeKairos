@@ -94,6 +94,93 @@ if ($ReleaseTag) {
     $env:FORGEKAIROS_RELEASE_TAG = $ReleaseTag
 }
 
+# branding::CURRENT.executable_stem; auto_update_helper moves this file.
+$appExeName = "ForgeKairos"
+# Must match auto_update's asset_name() exactly (all lowercase):
+# forgekairos-windows-x86_64-setup.exe. OutputBaseFilename in zed.iss uses this.
+$appSetupName = "forgekairos-windows-$Architecture-setup"
+switch ($channel) {
+    "stable" {
+        # Fork-only AppId, distinct from upstream Zed's {2DB0DA96-...} so this
+        # installer never overwrites or uninstalls an official Zed install on
+        # the same machine. Once shipped this GUID must never change (it keys
+        # the uninstall entry and in-place upgrades).
+        $appId = "{{9924BCC9-2563-4389-B8F4-37F62D0954C7}"
+        $appIconName = "app-icon"
+        $appName = "ForgeKairos"
+        # Must match the runtime mutex in crates\zed\src\zed\windows_only_instance.rs,
+        # which is "{app_identifier()}-Instance-Mutex"; app_identifier() comes from
+        # branding::CURRENT.app_identifiers.
+        $appMutex = "ForgeKairos-Editor-Stable-Instance-Mutex"
+        # The mutex a build from before the rename holds, so a manual install
+        # over it still waits for it to close.
+        $appLegacyMutex = "Zed-JP-Enhance-Editor-Stable-Instance-Mutex"
+        # Fork-specific ProgId prefix so file associations do not clobber an
+        # official Zed install's HKCU entries. Must also match CONTEXT_MENU_KEY in
+        # crates\explorer_command, which reads "{regValueName}ContextMenu".
+        $regValueName = "ForgeKairos"
+        # The ProgId prefix the build from before the rename registered. Only
+        # the stable channel had one of its own: the other channels used
+        # upstream's names, which an official Zed install may still own.
+        $legacyRegValueName = "ZedJPEnhance"
+        # The Start menu folder and desktop shortcut name of that build.
+        $legacyAppName = "Zed JP Enhance"
+        # branding::CURRENT.app_user_model_ids, which the app also sets at startup.
+        # Also the Appx package's Identity Name, which auto_update_helper registers.
+        $appUserId = "SeiyaFunaokaJP.ForgeKairos"
+        $appShellNameShort = "&ForgeKairos"
+        # Fork-only CLSIDs. Each must match CLASS_ID in crates\explorer_command.
+        $explorerCommandClsid = "abb6f80b-b0fd-47f3-865c-bd64227295e0"
+    }
+    "preview" {
+        # Fork-only AppId (upstream preview was {F70E4811-...}). Not built by
+        # this stable-only fork, but kept off upstream's GUID space for safety.
+        $appId = "{{7C80B45F-ADD1-4E31-AD8E-43A6005A64F4}"
+        $appIconName = "app-icon-preview"
+        $appName = "ForgeKairos Preview"
+        # Must match "{app_identifier()}-Instance-Mutex" for the preview channel.
+        $appMutex = "ForgeKairos-Editor-Preview-Instance-Mutex"
+        $appLegacyMutex = "Zed-JP-Enhance-Editor-Preview-Instance-Mutex"
+        $regValueName = "ForgeKairosPreview"
+        $legacyRegValueName = ""
+        $legacyAppName = ""
+        $appUserId = "SeiyaFunaokaJP.ForgeKairos.Preview"
+        $appShellNameShort = "&ForgeKairos Preview"
+        $explorerCommandClsid = "49bf0feb-68e8-4570-89cf-a22d3bc1bb82"
+    }
+    "nightly" {
+        # Fork-only AppId (upstream nightly was {1BDB21D3-...}).
+        $appId = "{{EF65D849-2DAF-46EF-9B85-016677EEDFEB}"
+        $appIconName = "app-icon-nightly"
+        $appName = "ForgeKairos Nightly"
+        # Must match "{app_identifier()}-Instance-Mutex" for the nightly channel.
+        $appMutex = "ForgeKairos-Editor-Nightly-Instance-Mutex"
+        $appLegacyMutex = "Zed-JP-Enhance-Editor-Nightly-Instance-Mutex"
+        $regValueName = "ForgeKairosNightly"
+        $legacyRegValueName = ""
+        $legacyAppName = ""
+        $appUserId = "SeiyaFunaokaJP.ForgeKairos.Nightly"
+        $appShellNameShort = "&ForgeKairos Nightly"
+        $explorerCommandClsid = "ac3c1b77-8231-4dce-b83d-eda852436c08"
+    }
+    "dev" {
+        # Fork-only AppId (upstream dev was {8357632E-...}).
+        $appId = "{{FBF63EC8-33D5-4339-8E91-58FD6DAE5653}"
+        $appIconName = "app-icon-dev"
+        $appName = "ForgeKairos Dev"
+        # Must match "{app_identifier()}-Instance-Mutex" for the dev channel.
+        $appMutex = "ForgeKairos-Editor-Dev-Instance-Mutex"
+        $appLegacyMutex = "Zed-JP-Enhance-Editor-Dev-Instance-Mutex"
+        $regValueName = "ForgeKairosDev"
+        $legacyRegValueName = ""
+        $legacyAppName = ""
+        $appUserId = "SeiyaFunaokaJP.ForgeKairos.Dev"
+        $appShellNameShort = "&ForgeKairos Dev"
+        $explorerCommandClsid = "0f6b34fe-b054-4e39-a0c2-a93743c62822"
+    }
+    default { throw "Can't bundle installer for $channel." }
+}
+
 function CheckEnvironmentVariables {
     if(-not $env:CI) {
         return
@@ -133,8 +220,6 @@ function PrepareForBundle {
     }
     New-Item -Path "$innoDir" -ItemType Directory -Force
     Copy-Item -Path "$env:ZED_WORKSPACE\crates\zed\resources\windows\*" -Destination "$innoDir" -Recurse -Force
-    New-Item -Path "$innoDir\make_appx" -ItemType Directory -Force
-    New-Item -Path "$innoDir\appx" -ItemType Directory -Force
     New-Item -Path "$innoDir\bin" -ItemType Directory -Force
     New-Item -Path "$innoDir\tools" -ItemType Directory -Force
 
@@ -164,24 +249,16 @@ function BuildZedAndItsFriends {
     Copy-Item -Path ".\$CargoOutDir\ForgeKairos.exe" -Destination "$innoDir\ForgeKairos.exe" -Force
     Copy-Item -Path ".\$CargoOutDir\forgekairos-cli.exe" -Destination "$innoDir\cli.exe" -Force
     Copy-Item -Path ".\$CargoOutDir\auto-update-helper.exe" -Destination "$innoDir\auto_update_helper.exe" -Force
-    # Build explorer_command_injector.dll
-    switch ($channel) {
-        "stable" {
-            cargo --config .cargo/bundle-config.toml build --profile $cargoProfile --features stable --no-default-features --package explorer_command_injector --target $target
-        }
-        "preview" {
-            cargo --config .cargo/bundle-config.toml build --profile $cargoProfile --features preview --no-default-features --package explorer_command_injector --target $target
-        }
-        # No channel feature selects the dev CLSID and "{regValueName}ContextMenu"
-        # key, which match the dev installer and AppxManifest-Dev.xml.
-        "dev" {
-            cargo --config .cargo/bundle-config.toml build --profile $cargoProfile --no-default-features --package explorer_command_injector --target $target
-        }
-        default {
-            cargo --config .cargo/bundle-config.toml build --profile $cargoProfile --package explorer_command_injector --target $target
-        }
+}
+
+function BuildExplorerCommand {
+    $featureArguments = @('--no-default-features')
+    # crates\explorer_command has no dev feature: without a channel feature it uses
+    # the dev CLSID and "{regValueName}ContextMenu" key.
+    if ($channel -ne "dev") {
+        $featureArguments += @('--features', $channel)
     }
-    Copy-Item -Path ".\$CargoOutDir\explorer_command_injector.dll" -Destination "$innoDir\zed_explorer_command_injector.dll" -Force
+    cargo --config .cargo/bundle-config.toml build --profile $cargoProfile @featureArguments --package explorer_command --target $target
 }
 
 function BuildRemoteServer {
@@ -245,9 +322,11 @@ function ZipZedAndItsFriendsDebug {
         ".\$CargoOutDir\ForgeKairos.pdb",
         ".\$CargoOutDir\forgekairos_cli.pdb",
         ".\$CargoOutDir\auto_update_helper.pdb",
-        ".\$CargoOutDir\explorer_command_injector.pdb",
         ".\$CargoOutDir\remote_server.pdb"
     )
+    if ($explorerCommandClsid) {
+        $items += ".\$CargoOutDir\explorer_command.pdb"
+    }
 
     Compress-Archive -Path $items -DestinationPath ".\$CargoOutDir\zed-$env:RELEASE_VERSION-$env:ZED_RELEASE_CHANNEL.dbg.zip" -Force
 }
@@ -281,25 +360,25 @@ function UploadToSentry {
 }
 
 function MakeAppx {
-    switch ($channel) {
-        "stable" {
-            $manifestFile = "$env:ZED_WORKSPACE\crates\explorer_command_injector\AppxManifest.xml"
-        }
-        "preview" {
-            $manifestFile = "$env:ZED_WORKSPACE\crates\explorer_command_injector\AppxManifest-Preview.xml"
-        }
-        "dev" {
-            $manifestFile = "$env:ZED_WORKSPACE\crates\explorer_command_injector\AppxManifest-Dev.xml"
-        }
-        default {
-            $manifestFile = "$env:ZED_WORKSPACE\crates\explorer_command_injector\AppxManifest-Nightly.xml"
-        }
+    New-Item -Path "$innoDir\make_appx" -ItemType Directory -Force
+    New-Item -Path "$innoDir\appx" -ItemType Directory -Force
+    Copy-Item -Path "$env:ZED_WORKSPACE\crates\zed\resources\$appIconName.png" -Destination "$innoDir\appx\Logo.png"
+
+    $values = @{
+        PackageName = $appUserId
+        ApplicationId = $regValueName
+        DisplayName = $appName
+        ExplorerCommandClsid = $explorerCommandClsid
     }
-    Copy-Item -Path "$manifestFile" -Destination "$innoDir\make_appx\AppxManifest.xml"
-    # Add makeAppx.exe to Path
+    $manifest = Get-Content -Raw -LiteralPath "$innoDir\AppxManifest.xml.in"
+    foreach ($key in $values.Keys) {
+        $manifest = $manifest.Replace("@$key@", $values[$key])
+    }
+    Set-Content -LiteralPath "$innoDir\make_appx\AppxManifest.xml" -Value $manifest -Encoding utf8
+
+    # Sparse package files resolve against the external install directory, not the archive.
     $sdk = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64"
-    $env:Path += ';' + $sdk
-    makeAppx.exe pack /d "$innoDir\make_appx" /p "$innoDir\zed_explorer_command_injector.appx" /nv
+    & "$sdk\makeappx.exe" pack /d "$innoDir\make_appx" /p "$innoDir\appx\Zed.appx" /nv
 }
 
 function SignZedAndItsFriends {
@@ -307,7 +386,10 @@ function SignZedAndItsFriends {
         return
     }
 
-    $files = "$innoDir\ForgeKairos.exe,$innoDir\cli.exe,$innoDir\auto_update_helper.exe,$innoDir\zed_explorer_command_injector.dll,$innoDir\zed_explorer_command_injector.appx"
+    $files = "$innoDir\ForgeKairos.exe,$innoDir\cli.exe,$innoDir\auto_update_helper.exe"
+    if ($explorerCommandClsid) {
+        $files += ",$innoDir\appx\explorer_command.dll,$innoDir\appx\Zed.appx"
+    }
     & "$innoDir\sign.ps1" $files
 }
 
@@ -319,8 +401,6 @@ function DownloadConpty {
 }
 
 function CollectFiles {
-    Move-Item -Path "$innoDir\zed_explorer_command_injector.appx" -Destination "$innoDir\appx\zed_explorer_command_injector.appx" -Force
-    Move-Item -Path "$innoDir\zed_explorer_command_injector.dll" -Destination "$innoDir\appx\zed_explorer_command_injector.dll" -Force
     # branding::CURRENT.cli_name, so it does not shadow an official Zed's
     # bin\zed.exe on PATH.
     Move-Item -Path "$innoDir\cli.exe" -Destination "$innoDir\bin\forgekairos.exe" -Force
@@ -357,105 +437,6 @@ function AssertBundledRemoteArtifacts {
 
 function BuildInstaller {
     $issFilePath = "$innoDir\zed.iss"
-    switch ($channel) {
-        "stable" {
-            # Fork-only AppId, distinct from upstream Zed's {2DB0DA96-...} so this
-            # installer never overwrites or uninstalls an official Zed install on
-            # the same machine. Once shipped this GUID must never change (it keys
-            # the uninstall entry and in-place upgrades).
-            $appId = "{{9924BCC9-2563-4389-B8F4-37F62D0954C7}"
-            $appIconName = "app-icon"
-            $appName = "ForgeKairos"
-            $appDisplayName = "ForgeKairos"
-            # Must match auto_update's asset_name() exactly (all lowercase):
-            # forgekairos-windows-x86_64-setup.exe. OutputBaseFilename in zed.iss uses this.
-            $appSetupName = "forgekairos-windows-$Architecture-setup"
-            # Must match the runtime mutex in crates\zed\src\zed\windows_only_instance.rs,
-            # which is "{app_identifier()}-Instance-Mutex"; app_identifier() comes from
-            # branding::CURRENT.app_identifiers.
-            $appMutex = "ForgeKairos-Editor-Stable-Instance-Mutex"
-            # The mutex a build from before the rename holds, so a manual install
-            # over it still waits for it to close.
-            $appLegacyMutex = "Zed-JP-Enhance-Editor-Stable-Instance-Mutex"
-            # branding::CURRENT.executable_stem; auto_update_helper moves this file.
-            $appExeName = "ForgeKairos"
-            # Fork-specific ProgId prefix so file associations do not clobber an
-            # official Zed install's HKCU entries. Must also match REG_PATH in
-            # crates\explorer_command_injector, which reads "{regValueName}ContextMenu".
-            $regValueName = "ForgeKairos"
-            # The ProgId prefix the build from before the rename registered. Only
-            # the stable channel had one of its own: the other channels used
-            # upstream's names, which an official Zed install may still own.
-            $legacyRegValueName = "ZedJPEnhance"
-            # The Start menu folder and desktop shortcut name of that build.
-            $legacyAppName = "Zed JP Enhance"
-            # branding::CURRENT.app_user_model_ids, which the app also sets at startup.
-            $appUserId = "SeiyaFunaokaJP.ForgeKairos"
-            $appShellNameShort = "&ForgeKairos"
-            # Identity Name, Version and the publisher ID derived from Publisher
-            # in crates\explorer_command_injector\AppxManifest.xml.
-            $appAppxFullName = "SeiyaFunaokaJP.ForgeKairos_1.0.0.0_neutral__w9cgtc1wq3tc4"
-        }
-        "preview" {
-            # Fork-only AppId (upstream preview was {F70E4811-...}). Not built by
-            # this stable-only fork, but kept off upstream's GUID space for safety.
-            $appId = "{{7C80B45F-ADD1-4E31-AD8E-43A6005A64F4}"
-            $appIconName = "app-icon-preview"
-            $appName = "ForgeKairos Preview"
-            $appDisplayName = "ForgeKairos Preview"
-            $appSetupName = "forgekairos-windows-$Architecture-setup"
-            # Must match "{app_identifier()}-Instance-Mutex" for the preview channel.
-            $appMutex = "ForgeKairos-Editor-Preview-Instance-Mutex"
-            $appLegacyMutex = "Zed-JP-Enhance-Editor-Preview-Instance-Mutex"
-            $appExeName = "ForgeKairos"
-            $regValueName = "ForgeKairosPreview"
-            $legacyRegValueName = ""
-            $legacyAppName = ""
-            $appUserId = "SeiyaFunaokaJP.ForgeKairos.Preview"
-            $appShellNameShort = "&ForgeKairos Preview"
-            $appAppxFullName = "SeiyaFunaokaJP.ForgeKairos.Preview_1.0.0.0_neutral__w9cgtc1wq3tc4"
-        }
-        "nightly" {
-            # Fork-only AppId (upstream nightly was {1BDB21D3-...}).
-            $appId = "{{EF65D849-2DAF-46EF-9B85-016677EEDFEB}"
-            $appIconName = "app-icon-nightly"
-            $appName = "ForgeKairos Nightly"
-            $appDisplayName = "ForgeKairos Nightly"
-            $appSetupName = "forgekairos-windows-$Architecture-setup"
-            # Must match "{app_identifier()}-Instance-Mutex" for the nightly channel.
-            $appMutex = "ForgeKairos-Editor-Nightly-Instance-Mutex"
-            $appLegacyMutex = "Zed-JP-Enhance-Editor-Nightly-Instance-Mutex"
-            $appExeName = "ForgeKairos"
-            $regValueName = "ForgeKairosNightly"
-            $legacyRegValueName = ""
-            $legacyAppName = ""
-            $appUserId = "SeiyaFunaokaJP.ForgeKairos.Nightly"
-            $appShellNameShort = "&ForgeKairos Nightly"
-            $appAppxFullName = "SeiyaFunaokaJP.ForgeKairos.Nightly_1.0.0.0_neutral__w9cgtc1wq3tc4"
-        }
-        "dev" {
-            # Fork-only AppId (upstream dev was {8357632E-...}).
-            $appId = "{{FBF63EC8-33D5-4339-8E91-58FD6DAE5653}"
-            $appIconName = "app-icon-dev"
-            $appName = "ForgeKairos Dev"
-            $appDisplayName = "ForgeKairos Dev"
-            $appSetupName = "forgekairos-windows-$Architecture-setup"
-            # Must match "{app_identifier()}-Instance-Mutex" for the dev channel.
-            $appMutex = "ForgeKairos-Editor-Dev-Instance-Mutex"
-            $appLegacyMutex = "Zed-JP-Enhance-Editor-Dev-Instance-Mutex"
-            $appExeName = "ForgeKairos"
-            $regValueName = "ForgeKairosDev"
-            $legacyRegValueName = ""
-            $legacyAppName = ""
-            $appUserId = "SeiyaFunaokaJP.ForgeKairos.Dev"
-            $appShellNameShort = "&ForgeKairos Dev"
-            $appAppxFullName = "SeiyaFunaokaJP.ForgeKairos.Dev_1.0.0.0_neutral__w9cgtc1wq3tc4"
-        }
-        default {
-            Write-Error "can't bundle installer for $channel."
-            exit 1
-        }
-    }
 
     # Locate ISCC.exe (Inno Setup 6). It may sit under Program Files, Program
     # Files (x86), or -- when installed per-user via winget, as on this fork's
@@ -483,7 +464,7 @@ function BuildInstaller {
         "OutputDir"      = "$env:ZED_WORKSPACE\target"
         "AppSetupName"   = $appSetupName
         "AppName"        = $appName
-        "AppDisplayName" = $appDisplayName
+        "AppDisplayName" = $appName
         "RegValueName"   = $regValueName
         "LegacyRegValueName" = $legacyRegValueName
         "LegacyAppName" = $legacyAppName
@@ -495,11 +476,13 @@ function BuildInstaller {
         "AppUserId"      = $appUserId
         "Version"        = "$env:RELEASE_VERSION"
         "SourceDir"      = "$env:ZED_WORKSPACE"
-        "AppxFullName"   = $appAppxFullName
         "Compression"    = $innoCompression
     }
 
     $defs = @()
+    if ($explorerCommandClsid) {
+        $defs += "/dWithExplorerExtension"
+    }
     foreach ($key in $definitions.Keys) {
         $defs += "/d$key=`"$($definitions[$key])`""
     }
@@ -537,7 +520,11 @@ PrepareForBundle
 GenerateLicenses
 BuildZedAndItsFriends
 BuildRemoteServer
-MakeAppx
+if ($explorerCommandClsid) {
+    BuildExplorerCommand
+    MakeAppx
+    Copy-Item -Path ".\$CargoOutDir\explorer_command.dll" -Destination "$innoDir\appx\explorer_command.dll" -Force
+}
 SignZedAndItsFriends
 # Only the Sentry upload in CI reads this archive, and zipping the PDBs takes minutes.
 if ($env:CI) {

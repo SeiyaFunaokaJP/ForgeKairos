@@ -50,6 +50,10 @@ struct Label<'a> {
     center_x: f64,
     center_y: f64,
     italic: bool,
+    /// The families the label itself asks for. The theme's own list lacks the
+    /// generic family merman adds, and which font stands in for one that is not
+    /// installed depends on it.
+    font_family: Option<String>,
     text: String,
     events: Vec<Event<'a>>,
 }
@@ -62,6 +66,13 @@ fn attribute(element: &BytesStart<'_>, name: &str) -> Result<Option<String>> {
                 .into_owned(),
         ),
         None => None,
+    })
+}
+
+fn font_family_of(style: &str) -> Option<&str> {
+    style.split(';').find_map(|declaration| {
+        let (name, value) = declaration.split_once(':')?;
+        (name.trim() == "font-family").then(|| value.trim())
     })
 }
 
@@ -136,6 +147,8 @@ impl<'a, I> BackRelationLabels<'a, '_, I> {
                         center_y,
                         italic: attribute(element, "font-style")?
                             .is_some_and(|style| style == "italic"),
+                        font_family: attribute(element, "style")?
+                            .and_then(|style| font_family_of(&style).map(str::to_owned)),
                         text: String::new(),
                         events: vec![event],
                     });
@@ -154,15 +167,20 @@ impl<'a, I> BackRelationLabels<'a, '_, I> {
     fn finish_label(&mut self, label: Label<'a>) -> Result<()> {
         let text = label.text.trim();
         if !text.is_empty() {
-            let width = f64::from(self.svg_renderer.measure_text_width(
-                text,
-                &SvgTextFont {
-                    family: &self.theme.font_family,
-                    size: FONT_SIZE,
-                    weight: "500",
-                    style: if label.italic { "italic" } else { "normal" },
-                },
-            )?) + 2.0 * HORIZONTAL_PADDING;
+            let width = f64::from(
+                self.svg_renderer.measure_text_width(
+                    text,
+                    &SvgTextFont {
+                        family: label
+                            .font_family
+                            .as_deref()
+                            .unwrap_or(&self.theme.font_family),
+                        size: FONT_SIZE,
+                        weight: "500",
+                        style: if label.italic { "italic" } else { "normal" },
+                    },
+                )?,
+            ) + 2.0 * HORIZONTAL_PADDING;
             let bottom = label.center_y + LINE_HEIGHT / 2.0;
             let mut top = label.center_y - LINE_HEIGHT / 2.0;
             if let Some(previous_bottom) = self.previous_bottom.replace(bottom)
@@ -236,8 +254,11 @@ mod tests {
 
     /// The boxes drawn right before a relationship's label, with the label.
     fn backed_labels(source: &str) -> Vec<([f64; 4], String)> {
-        let svg = render_to_svg(source, &MermaidTheme::default(), crate::test_svg_renderer())
-            .expect("render failed");
+        backed_labels_with_theme(source, &MermaidTheme::default())
+    }
+
+    fn backed_labels_with_theme(source: &str, theme: &MermaidTheme) -> Vec<([f64; 4], String)> {
+        let svg = render_to_svg(source, theme, crate::test_svg_renderer()).expect("render failed");
         let document = usvg::roxmltree::Document::parse(&svg).expect("the SVG should parse");
         document
             .descendants()
@@ -293,6 +314,40 @@ mod tests {
                 "{labels:?}"
             );
         }
+    }
+
+    /// `.SystemUIFont` reaches a diagram as "system-ui", which is not the name
+    /// of an installed font, so the label is drawn in a stand-in.
+    #[test]
+    fn a_box_is_as_wide_as_the_font_the_label_is_drawn_in() {
+        let theme = MermaidTheme {
+            font_family: "system-ui".to_string(),
+            ..MermaidTheme::default()
+        };
+        let labels = backed_labels_with_theme(
+            "C4Context\n    Person(a, \"A\")\n    Person(b, \"B\")\n    Rel(a, b, \"reads and writes\")",
+            &theme,
+        );
+        let [(rect, content)] = labels.as_slice() else {
+            panic!("expected one label: {labels:?}");
+        };
+        let drawn = crate::test_svg_renderer()
+            .measure_text_width(
+                content.trim(),
+                &gpui::SvgTextFont {
+                    family: "system-ui, sans-serif",
+                    size: super::FONT_SIZE,
+                    weight: "500",
+                    style: "normal",
+                },
+            )
+            .expect("the label should be measurable");
+        let expected = f64::from(drawn) + 2.0 * super::HORIZONTAL_PADDING;
+        assert!(
+            (rect[2] - expected).abs() < 0.01,
+            "the box is {}px wide, the label needs {expected}px",
+            rect[2]
+        );
     }
 
     #[test]

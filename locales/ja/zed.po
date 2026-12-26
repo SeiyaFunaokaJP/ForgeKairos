@@ -210,9 +210,6 @@ msgstr "水平線"
 msgid "Inlay Hints"
 msgstr "インレイヒント"
 
-msgid "Inline Assist"
-msgstr "インラインアシスト"
-
 msgid "Inline Code"
 msgstr "インラインコード"
 

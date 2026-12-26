@@ -213,9 +213,6 @@ msgstr "가로줄"
 msgid "Inlay Hints"
 msgstr "인레이 힌트"
 
-msgid "Inline Assist"
-msgstr "인라인 어시스트"
-
 msgid "Inline Code"
 msgstr "인라인 코드"
 

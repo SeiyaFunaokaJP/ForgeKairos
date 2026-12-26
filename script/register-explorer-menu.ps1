@@ -5,8 +5,8 @@ menu of this machine, or removes it.
 
 .DESCRIPTION
 The installer (made by script/bundle-windows.ps1) puts its item in the
-Windows 11 context menu through an Appx package (crates/explorer_command_injector),
-and Add-AppxPackage fails unless that package is code signed (Azure Trusted
+Windows 11 context menu through an Appx package (crates/explorer_command),
+and registering it fails unless that package is code signed (Azure Trusted
 Signing). This fork's build machine has no signing key, so that route most
 likely does not work. This script registers the item directly in the registry
 (HKCU\Software\Classes\...\shell) instead, for development machines only.

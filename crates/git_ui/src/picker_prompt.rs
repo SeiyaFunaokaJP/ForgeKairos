@@ -104,7 +104,7 @@ pub struct PickerPromptDelegate {
     matches: Vec<StringMatch>,
     /// Built once when the prompt opens and shared with every keystroke's search, since the
     /// options can be every branch and tag of a large repository.
-    candidates: Arc<[StringMatchCandidate]>,
+    candidates: Arc<Vec<StringMatchCandidate>>,
     selected_index: usize,
     max_match_length: usize,
     tx: Option<oneshot::Sender<usize>>,
@@ -117,13 +117,14 @@ impl PickerPromptDelegate {
         tx: oneshot::Sender<usize>,
         max_chars: usize,
     ) -> Self {
+        let candidates = options
+            .iter()
+            .enumerate()
+            .map(|(ix, option)| StringMatchCandidate::new(ix, option))
+            .collect();
         Self {
             prompt,
-            candidates: options
-                .iter()
-                .enumerate()
-                .map(|(ix, option)| StringMatchCandidate::new(ix, option))
-                .collect(),
+            candidates: Arc::new(candidates),
             matches: vec![],
             selected_index: 0,
             max_match_length: max_chars,
@@ -183,12 +184,12 @@ impl PickerDelegate for PickerPromptDelegate {
                             .collect()
                     } else {
                         fuzzy::match_strings(
-                            &candidates,
+                            candidates,
                             &query,
                             true,
                             true,
                             10000,
-                            &Default::default(),
+                            Default::default(),
                             executor,
                         )
                         .await

@@ -302,9 +302,6 @@ msgstr "호스트 이름 / IP 주소"
 msgid "How Branches and Variables Work"
 msgstr "분기와 변수 사용 방법"
 
-msgid "Inline Assist"
-msgstr "인라인 어시스트"
-
 msgid "Install Claude Code"
 msgstr "Claude Code 설치"
 

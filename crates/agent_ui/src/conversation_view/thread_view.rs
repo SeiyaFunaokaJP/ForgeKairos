@@ -796,7 +796,7 @@ pub struct ThreadView {
     /// consent the original install obtained.
     update_consent: Option<PendingInstallConsent>,
     _update_consent_task: Option<Task<()>>,
-    pub resumed_without_history: bool,
+    pub history_unavailable: bool,
     elicitation_form_states: HashMap<ElicitationEntryId, ElicitationFormState>,
     pub _cancel_task: Option<Task<()>>,
     _save_task: Option<Task<()>>,
@@ -1121,7 +1121,7 @@ impl ThreadView {
         profile_selector: Option<Entity<ProfileSelector>>,
         list_state: ListState,
         session_capabilities: SharedSessionCapabilities,
-        resumed_without_history: bool,
+        history_unavailable: bool,
         project: WeakEntity<Project>,
         code_span_resolver: AgentCodeSpanResolver,
         thread_store: Option<Entity<ThreadStore>>,
@@ -1482,7 +1482,7 @@ impl ThreadView {
             profile_selector,
             list_state,
             session_capabilities,
-            resumed_without_history,
+            history_unavailable,
             _subscriptions: subscriptions,
             permission_dropdown_handle: PopoverMenuHandle::default(),
             thread_retry_status: None,
@@ -6658,9 +6658,6 @@ impl ThreadView {
 
     fn render_token_usage(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let thread = self.thread.read(cx);
-        let usage = thread.token_usage()?;
-        let show_split = self.supports_split_token_display(cx);
-
         let cost_label = thread.cost().map(|cost| {
             let precision = if cost.amount > 0.0 && cost.amount < 0.01 {
                 4
@@ -6670,6 +6667,40 @@ impl ThreadView {
             format!("{:.prec$} {}", cost.amount, cost.currency, prec = precision)
         });
 
+        let usage = thread.token_usage().cloned().unwrap_or_default();
+        let Some((used_tokens, max_tokens)) = usage
+            .used_tokens
+            .zip(usage.max_tokens.filter(|size| *size > 0))
+        else {
+            let label = [
+                usage.used_tokens.map(|count| {
+                    i18n::tn!(
+                        count,
+                        "{tokens} token used",
+                        "{tokens} tokens used",
+                        tokens = crate::humanize_token_count(count)
+                    )
+                }),
+                usage.max_tokens.map(|count| {
+                    i18n::t!(
+                        "{tokens} token window",
+                        tokens = crate::humanize_token_count(count)
+                    )
+                }),
+                cost_label,
+            ]
+            .into_iter()
+            .flatten()
+            .join(" · ");
+            return (!label.is_empty()).then(|| {
+                ui::LabelLike::new()
+                    .size(LabelSize::Small)
+                    .color(Color::Muted)
+                    .child(gpui::text!(label))
+                    .into_any_element()
+            });
+        };
+        let show_split = self.supports_split_token_display(cx);
         let progress_color = |ratio: f32| -> Hsla {
             if ratio >= 0.85 {
                 cx.theme().status().warning
@@ -6678,16 +6709,12 @@ impl ThreadView {
             }
         };
 
-        let used = crate::humanize_token_count(usage.used_tokens);
-        let max = crate::humanize_token_count(usage.max_tokens);
+        let used = crate::humanize_token_count(used_tokens);
+        let max = crate::humanize_token_count(max_tokens);
         let input_tokens_label = crate::humanize_token_count(usage.input_tokens);
         let output_tokens_label = crate::humanize_token_count(usage.output_tokens);
 
-        let progress_ratio = if usage.max_tokens > 0 {
-            usage.used_tokens as f32 / usage.max_tokens as f32
-        } else {
-            0.0
-        };
+        let progress_ratio = used_tokens as f32 / max_tokens as f32;
 
         let ring_size = px(16.0);
         let stroke_width = px(2.);
@@ -6722,14 +6749,14 @@ impl ThreadView {
             .map(|thread| {
                 let thread = thread.read(cx);
                 (
-                    thread.input_token_capacity().unwrap_or(usage.max_tokens),
+                    thread.input_token_capacity().unwrap_or(max_tokens),
                     thread
                         .model()
                         .and_then(|model| model.max_output_tokens())
                         .unwrap_or(0),
                 )
             })
-            .unwrap_or((usage.max_tokens, 0));
+            .unwrap_or((max_tokens, 0));
         let input_max_label = crate::humanize_token_count(max_input_tokens);
         let output_max_label = crate::humanize_token_count(max_output_tokens);
 
@@ -6834,14 +6861,9 @@ impl ThreadView {
                     .mt_px()
                     .mr_1()
                     .child(
-                        CircularProgress::new(
-                            usage.used_tokens as f32,
-                            usage.max_tokens as f32,
-                            ring_size,
-                            cx,
-                        )
-                        .stroke_width(stroke_width)
-                        .progress_color(progress_color(progress_ratio)),
+                        CircularProgress::new(used_tokens as f32, max_tokens as f32, ring_size, cx)
+                            .stroke_width(stroke_width)
+                            .progress_color(progress_color(progress_ratio)),
                     )
                     .hoverable_tooltip(build_tooltip)
                     .into_any_element(),
@@ -15160,20 +15182,6 @@ impl ThreadView {
             }))
     }
 
-    fn render_resume_notice(_cx: &Context<Self>) -> AnyElement {
-        let description = i18n::t!(
-            "This agent does not support viewing previous messages. However, your session will still continue from where you last left off."
-        );
-
-        Callout::new()
-            .border_position(CalloutBorderPosition::Bottom)
-            .severity(Severity::Info)
-            .icon(IconName::Info)
-            .title(i18n::t!("Resumed Session"))
-            .description(description)
-            .into_any_element()
-    }
-
     fn render_codex_windows_warning(&self, cx: &mut Context<Self>) -> Callout {
         Callout::new()
             .border_position(self.callout_border_position())
@@ -15778,7 +15786,7 @@ impl ThreadView {
         // limit, so there's no need to warn the user. Models with a context
         // window that's too small can't be auto-compacted, so we fall back to
         // the normal warning.
-        if token_usage.max_tokens >= agent::min_compaction_context_window(cx) {
+        if token_usage.max_tokens? >= agent::min_compaction_context_window(cx) {
             return None;
         }
 
@@ -16140,8 +16148,17 @@ impl Render for ThreadView {
         let list_state = self.list_state.clone();
 
         let conversation = v_flex()
-            .when(self.resumed_without_history, |this| {
-                this.child(Self::render_resume_notice(cx))
+            .when(self.history_unavailable, |this| {
+                this.child(
+                    Callout::new()
+                        .border_position(CalloutBorderPosition::Bottom)
+                        .severity(Severity::Info)
+                        .icon(IconName::Info)
+                        .title(i18n::t!("Previous Messages Unavailable"))
+                        .description(i18n::t!(
+                            "You can continue this session, but the agent can’t show earlier messages."
+                        )),
+                )
             })
             .map(|this| {
                 if has_messages {
@@ -16957,10 +16974,7 @@ mod tests {
     use project::{FakeFs, Project};
     use serde_json::json;
     use settings::{SettingsStore, SplicingVec};
-    use std::{
-        path::Path,
-        sync::{Arc, Once},
-    };
+    use std::{path::Path, sync::Arc};
     use util::path;
     use util::paths::PathStyle;
     use workspace::MultiWorkspace;
@@ -18175,17 +18189,19 @@ mod tests {
         static FILE_LINK_WARNINGS: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
     }
 
+    // `#[gpui::test]` installs a logger before the test body runs, so the
+    // capturing logger has to be in place before any test starts.
+    #[ctor::ctor(unsafe)]
+    fn install_file_link_test_logger() {
+        log::set_logger(&FileLinkTestLogger).expect("failed to install file-link test logger");
+    }
+
     struct FileLinkWarningCapture {
         previous_level: log::LevelFilter,
     }
 
     impl FileLinkWarningCapture {
         fn new() -> Self {
-            static INSTALL_LOGGER: Once = Once::new();
-            INSTALL_LOGGER.call_once(|| {
-                log::set_logger(&FileLinkTestLogger)
-                    .expect("failed to install file-link test logger");
-            });
             let previous_level = log::max_level();
             assert!(FILE_LINK_WARNINGS.replace(Some(Vec::new())).is_none());
             log::set_max_level(previous_level.max(log::LevelFilter::Warn));

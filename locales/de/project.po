@@ -301,6 +301,9 @@ msgstr "Go-Toolchain"
 msgid "Ignored while \"Allow Running Outside the Sandbox\" is off (Settings > AI > Sandbox)."
 msgstr "Wird ignoriert, solange „Ausführung außerhalb der Sandbox zulassen“ deaktiviert ist (Einstellungen > KI > Sandbox)."
 
+msgid "Installing {version}…"
+msgstr "{version} wird installiert…"
+
 msgid "Language server `{name}` cannot format"
 msgstr "Der Sprachserver `{name}` kann nicht formatieren"
 
@@ -513,6 +516,9 @@ msgstr "Das Projekt ist geschlossen"
 
 msgid "The range to rewrite has \"{subject}\". This operation would fold fixup! / squash! commits in along with it, so deal with them first, then try again."
 msgstr "Der umzuschreibende Bereich enthält „{subject}“. Dieser Vorgang würde fixup!- / squash!-Commits mit einfalten; bearbeiten Sie diese zuerst, und versuchen Sie es dann erneut."
+
+msgid "The remote connection of this terminal is closed"
+msgstr "Die Remote-Verbindung dieses Terminals wurde getrennt"
 
 msgid "The remote host asked about a kind of launch this IDE does not know"
 msgstr "Der Remote-Host hat nach einer Startart gefragt, die diese IDE nicht kennt"

@@ -582,6 +582,11 @@ const ADDED_AFTER_THE_MIGRATION: &[(&str, &str)] = &[
 
 /// Strings whose Japanese changed on purpose when the table moved to the catalog.
 const CHANGED_ON_PURPOSE: &[(&str, &str)] = &[
+    // Upstream v1.34.0 removed the inline assistant.
+    (
+        "Whether to enable agent features such as the agent panel and commit message generation. Disabled by default.",
+        "エージェントパネル・コミットメッセージ生成などのエージェント機能を有効にするかどうかを設定します。既定では無効です。",
+    ),
     // Upstream reworded these, so their Japanese follows the new English.
     (
         "Show an indicator while a multi-stroke key binding is pending. If the input has a timeout, a countdown is shown and hovering pauses it. Its binding preview popover is disabled when the which-key menu is enabled.",

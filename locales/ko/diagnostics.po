@@ -32,9 +32,6 @@ msgstr "진단 확장"
 msgid "Include Warnings"
 msgstr "경고 포함"
 
-msgid "Inline Assist"
-msgstr "인라인 어시스트"
-
 msgid "Next Diagnostic"
 msgstr "다음 진단"
 

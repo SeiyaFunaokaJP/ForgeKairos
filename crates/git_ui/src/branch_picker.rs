@@ -669,22 +669,23 @@ fn branch_filter_menu(
 #[derive(Clone)]
 struct BranchCandidates {
     filter: BranchFilter,
-    candidates: Arc<[StringMatchCandidate]>,
+    candidates: Arc<Vec<StringMatchCandidate>>,
 }
 
 fn branch_candidates(branches: &[Branch], filter: BranchFilter) -> BranchCandidates {
+    let candidates = branches
+        .iter()
+        .enumerate()
+        .filter(|(_, branch)| match filter {
+            BranchFilter::All => true,
+            BranchFilter::Local => !branch.is_remote(),
+            BranchFilter::Remote => branch.is_remote(),
+        })
+        .map(|(index, branch)| StringMatchCandidate::new(index, branch.name().to_string()))
+        .collect();
     BranchCandidates {
         filter,
-        candidates: branches
-            .iter()
-            .enumerate()
-            .filter(|(_, branch)| match filter {
-                BranchFilter::All => true,
-                BranchFilter::Local => !branch.is_remote(),
-                BranchFilter::Remote => branch.is_remote(),
-            })
-            .map(|(index, branch)| StringMatchCandidate::new(index, branch.name().to_string()))
-            .collect(),
+        candidates: Arc::new(candidates),
     }
 }
 
@@ -1572,7 +1573,7 @@ impl PickerDelegate for BranchListDelegate {
                                 .collect()
                         } else {
                             fuzzy_nucleo::match_strings_async(
-                                &candidates.candidates,
+                                candidates.candidates.clone(),
                                 &query,
                                 fuzzy_nucleo::StringMatchOptions {
                                     max_results: fuzzy_nucleo::MaxResults::limit::<10_000>(),
@@ -2609,7 +2610,7 @@ mod tests {
             branch_list: &Entity<BranchList>,
             query: &str,
             cx: &mut VisualTestContext,
-        ) -> (usize, Option<Arc<[StringMatchCandidate]>>) {
+        ) -> (usize, Option<Arc<Vec<StringMatchCandidate>>>) {
             let query = query.to_string();
             branch_list
                 .update_in(cx, |branch_list, window, cx| {

@@ -79,16 +79,6 @@ msgctxt "action"
 msgid "agent::CycleModeSelector"
 msgstr "智能体: 循环切换模式"
 
-#. agent: cycle next inline assist
-msgctxt "action"
-msgid "agent::CycleNextInlineAssist"
-msgstr "智能体: 下一个内联辅助候选"
-
-#. agent: cycle previous inline assist
-msgctxt "action"
-msgid "agent::CyclePreviousInlineAssist"
-msgstr "智能体: 上一个内联辅助候选"
-
 #. agent: cycle response speed
 msgctxt "action"
 msgid "agent::CycleResponseSpeed"
@@ -553,11 +543,6 @@ msgstr "应用菜单: 切换到右侧菜单"
 msgctxt "action"
 msgid "app_menu::OpenApplicationMenu"
 msgstr "应用菜单: 打开菜单"
-
-#. assistant: inline assist
-msgctxt "action"
-msgid "assistant::InlineAssist"
-msgstr "智能体: 内联辅助"
 
 #. auto update: check
 msgctxt "action"
@@ -3803,16 +3788,6 @@ msgstr "图像: 缩小"
 msgctxt "action"
 msgid "image_viewer::ZoomToActualSize"
 msgstr "图像: 实际大小"
-
-#. inline assistant: thumbs down result
-msgctxt "action"
-msgid "inline_assistant::ThumbsDownResult"
-msgstr "内联助手: 差评结果"
-
-#. inline assistant: thumbs up result
-msgctxt "action"
-msgid "inline_assistant::ThumbsUpResult"
-msgstr "内联助手: 好评结果"
 
 #. journal: new journal entry
 msgctxt "action"

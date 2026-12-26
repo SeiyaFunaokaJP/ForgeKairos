@@ -90,16 +90,6 @@ msgctxt "action documentation"
 msgid "agent::CycleModeSelector"
 msgstr "사용 가능한 세션 모드를 순환합니다."
 
-#. Cycles to the next inline assist suggestion.
-msgctxt "action documentation"
-msgid "agent::CycleNextInlineAssist"
-msgstr "다음 인라인 어시스트 제안으로 순환합니다."
-
-#. Cycles to the previous inline assist suggestion.
-msgctxt "action documentation"
-msgid "agent::CyclePreviousInlineAssist"
-msgstr "이전 인라인 어시스트 제안으로 순환합니다."
-
 #. Switches between Fast and Ultrafast when faster responses are enabled.
 msgctxt "action documentation"
 msgid "agent::CycleResponseSpeed"
@@ -567,11 +557,6 @@ msgstr "클라이언트 측 애플리케이션 메뉴에서 오른쪽 메뉴를 
 msgctxt "action documentation"
 msgid "app_menu::OpenApplicationMenu"
 msgstr "클라이언트 측 애플리케이션 메뉴에서 지정한 이름의 메뉴를 엽니다.\n\n플랫폼 메뉴 모음(예: macOS)에는 적용되지 않습니다."
-
-#. Deploys the assistant interface with the specified configuration.
-msgctxt "action documentation"
-msgid "assistant::InlineAssist"
-msgstr "지정된 구성으로 어시스턴트 인터페이스를 엽니다."
 
 #. Checks for available updates.
 msgctxt "action documentation"

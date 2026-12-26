@@ -167,7 +167,7 @@ pub(crate) fn deserialize_terminal_panel(
                         // `TerminalPanel::new` only dressed its own first pane; the
                         // restored panes were built by `new_terminal_pane` and would
                         // otherwise show the workspace's generic buttons until some
-                        // later event (a split, or the inline assistant toggling)
+                        // later event (such as a split)
                         // happened to refresh them.
                         terminal_panel.refresh_tab_bar_buttons(cx);
                         restored_items

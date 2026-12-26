@@ -373,13 +373,34 @@ pub(crate) fn inline_label_uses(svg: &str) -> String {
     inlined
 }
 
-/// A renderer for tests that have no `App` to take one from. It is shared
-/// because each renderer copies the system font database on its first use.
-#[cfg(any(test, feature = "test-support"))]
+/// A renderer with the same bundled fonts as the diagram fixtures, for tests
+/// that have no `App` to take one from, or whose `App` has a text system that
+/// loads no fonts. It is shared because each text system reads the platform's
+/// fonts again.
+#[cfg(feature = "test-support")]
 pub fn test_svg_renderer() -> &'static SvgRenderer {
-    static SVG_RENDERER: std::sync::LazyLock<SvgRenderer> =
-        std::sync::LazyLock::new(|| SvgRenderer::new(std::sync::Arc::new(())));
+    use std::sync::{Arc, LazyLock};
+
+    static SVG_RENDERER: LazyLock<SvgRenderer> = LazyLock::new(|| {
+        let text_system = Arc::new(gpui::TextSystem::new(gpui_platform::current_text_system()));
+        text_system
+            .add_fonts(vec![
+                include_bytes!("../../../assets/fonts/ibm-plex-sans/IBMPlexSans-Regular.ttf")
+                    .as_slice()
+                    .into(),
+                include_bytes!("../../../assets/fonts/ibm-plex-sans/IBMPlexSans-SemiBold.ttf")
+                    .as_slice()
+                    .into(),
+            ])
+            .expect("failed to register diagram fonts");
+        SvgRenderer::new(Arc::new(()), text_system)
+    });
     &SVG_RENDERER
+}
+
+#[cfg(test)]
+fn svg_renderer() -> SvgRenderer {
+    test_svg_renderer().clone()
 }
 
 /// Parses `source` into merman's render model for the structured editor.
@@ -503,8 +524,7 @@ mod tests {
     pub(super) fn parse_svg(svg: &str) -> usvg::Tree {
         // usvg drops text nodes when it cannot resolve a font. CI need not have
         // the font requested by the test theme installed system-wide.
-        let mut options = usvg::Options::default();
-        let db = options.fontdb_mut();
+        let mut db = usvg::fontdb::Database::new();
         db.load_font_data(
             include_bytes!("../../../assets/fonts/ibm-plex-sans/IBMPlexSans-Regular.ttf").to_vec(),
         );
@@ -512,7 +532,13 @@ mod tests {
             include_bytes!("../../../assets/fonts/ibm-plex-sans/IBMPlexSans-SemiBold.ttf").to_vec(),
         );
         db.set_sans_serif_family("IBM Plex Sans");
-        usvg::Tree::from_str(svg, &options).expect("SVG parsing failed")
+        let font_resolver = usvg::FontdbResolver::new(move || db);
+        let resolvers = usvg::Resolvers {
+            font: &font_resolver,
+            ..usvg::Resolvers::default()
+        };
+        usvg::Tree::from_str(svg, &usvg::Options::default(), &resolvers)
+            .expect("SVG parsing failed")
     }
 
     #[test]
@@ -678,10 +704,6 @@ mod tests {
             )
             .is_ok()
         );
-    }
-
-    fn svg_renderer() -> SvgRenderer {
-        SvgRenderer::new(std::sync::Arc::new(()))
     }
 }
 

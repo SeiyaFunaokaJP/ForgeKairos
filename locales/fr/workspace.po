@@ -134,6 +134,9 @@ msgstr "Refuse cette opération sur cette ressource, quel que soit le demandeur.
 msgid "Details"
 msgstr "Détails"
 
+msgid "Dev containers from starting"
+msgstr "Le démarrage des conteneurs de développement"
+
 msgid "Discard Edits"
 msgstr "Abandonner les modifications"
 
@@ -401,8 +404,8 @@ msgstr "Revenir à la prise en main"
 msgid "Reveal In Project Panel"
 msgstr "Afficher dans le panneau de projet"
 
-msgid "Review .zed/settings.json for any extensions or commands configured by this project."
-msgstr "Examinez .zed/settings.json pour les extensions ou commandes configurées par ce projet."
+msgid "Review .zed/settings.json and .devcontainer for any extensions or commands configured by this project."
+msgstr "Vérifiez si .zed/settings.json et .devcontainer contiennent des extensions ou des commandes configurées par ce projet."
 
 msgid "Right"
 msgstr "Droite"

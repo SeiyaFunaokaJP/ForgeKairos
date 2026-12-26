@@ -299,9 +299,6 @@ msgstr "ホスト名 / IP アドレス"
 msgid "How Branches and Variables Work"
 msgstr "分岐と変数の使い方"
 
-msgid "Inline Assist"
-msgstr "インラインアシスト"
-
 msgid "Install Claude Code"
 msgstr "Claude Code をインストール"
 

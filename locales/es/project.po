@@ -301,6 +301,9 @@ msgstr "Cadena de herramientas de Go"
 msgid "Ignored while \"Allow Running Outside the Sandbox\" is off (Settings > AI > Sandbox)."
 msgstr "Se ignora mientras \"Permitir la ejecución fuera del sandbox\" esté desactivado (Configuración > IA > Sandbox)."
 
+msgid "Installing {version}…"
+msgstr "Instalando {version}…"
+
 msgid "Language server `{name}` cannot format"
 msgstr "El servidor de lenguaje `{name}` no puede formatear"
 
@@ -513,6 +516,9 @@ msgstr "El proyecto está cerrado"
 
 msgid "The range to rewrite has \"{subject}\". This operation would fold fixup! / squash! commits in along with it, so deal with them first, then try again."
 msgstr "El intervalo que se va a reescribir contiene \"{subject}\". Esta operación incorporaría también los commits fixup! / squash!, así que resuélvalos primero y luego inténtelo de nuevo."
+
+msgid "The remote connection of this terminal is closed"
+msgstr "La conexión remota de este terminal se cerró"
 
 msgid "The remote host asked about a kind of launch this IDE does not know"
 msgstr "El host remoto preguntó por un tipo de inicio que este IDE no conoce"

@@ -1,5 +1,5 @@
 # Every numbered field and enum value in upstream's crates/proto/proto at
-# v1.33.0 (3b41dc2), as `scope name number`. Written by `regenerate_upstream_numbers`
+# v1.34.0 (26894dd), as `scope name number`. Written by `regenerate_upstream_numbers`
 # in forgekairos_numbering.rs; do not edit by hand.
 AckBufferOperation buffer_id 1
 AckBufferOperation epoch 2
@@ -981,6 +981,7 @@ Envelope rejoin_remote_projects 186
 Envelope rejoin_remote_projects_response 187
 Envelope rejoin_room 13
 Envelope rejoin_room_response 14
+Envelope release_staged_command 509
 Envelope reload_buffers 65
 Envelope reload_buffers_response 66
 Envelope remote_message_response 311
@@ -1038,6 +1039,8 @@ Envelope shutdown_remote_server 257
 Envelope spawn_kernel 426
 Envelope spawn_kernel_response 427
 Envelope stage 293
+Envelope stage_remote_command 507
+Envelope stage_remote_command_response 508
 Envelope start_language_server 54
 Envelope stash 357
 Envelope stash_apply 379
@@ -2074,6 +2077,8 @@ RejoinedProject id 1
 RejoinedProject language_server_capabilities 5
 RejoinedProject language_servers 4
 RejoinedProject worktrees 2
+ReleaseStagedCommand project_id 1
+ReleaseStagedCommand token 2
 ReloadBuffers buffer_ids 2
 ReloadBuffers project_id 1
 ReloadBuffersResponse transaction 1
@@ -2219,6 +2224,7 @@ SearchQuery include_ignored 8
 SearchQuery match_full_paths 9
 SearchQuery query 2
 SearchQuery regex 3
+SearchQuery skip_symlinks 12
 SearchQuery whole_word 4
 Selection end 3
 Selection id 1
@@ -2300,6 +2306,11 @@ SpawnKernelResponse kernel_id 1
 Stage paths 4
 Stage project_id 1
 Stage repository_id 3
+StageRemoteCommand args 3
+StageRemoteCommand env 4
+StageRemoteCommand program 2
+StageRemoteCommand token 1
+StageRemoteCommandResponse socket_path 1
 StartLanguageServer capabilities 3
 StartLanguageServer project_id 1
 StartLanguageServer server 2

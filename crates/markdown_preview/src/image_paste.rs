@@ -9,7 +9,6 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
 use anyhow::Context as _;
 use editor::{
@@ -222,7 +221,9 @@ fn paste_image(
         }
         DocumentState::Saved { project, path } => (project, path),
     };
-    let extension = image.format.extension();
+    let Some(extension) = editor::clipboard_image_extension(&image.format) else {
+        return false;
+    };
     let name = pasted_image_name(chrono::Local::now().naive_local(), extension);
     let targets = editor.selections.disjoint_anchor_ranges().collect();
     insert_image_links(
@@ -848,7 +849,7 @@ struct PathCandidate {
 /// version of its worktree.
 struct CandidateList {
     candidates: Vec<PathCandidate>,
-    match_candidates: Vec<StringMatchCandidate>,
+    match_candidates: Arc<Vec<StringMatchCandidate>>,
 }
 
 impl CandidateList {
@@ -860,7 +861,7 @@ impl CandidateList {
             .collect();
         Self {
             candidates,
-            match_candidates,
+            match_candidates: Arc::new(match_candidates),
         }
     }
 }
@@ -1057,12 +1058,12 @@ impl PathCompletionProvider {
             let (chosen, is_incomplete) = cx
                 .background_spawn(async move {
                     let matches = fuzzy::match_strings(
-                        &list.match_candidates,
+                        list.match_candidates.clone(),
                         &typed,
                         false,
                         true,
                         usize::MAX,
-                        &AtomicBool::new(false),
+                        Default::default(),
                         executor,
                     )
                     .await;

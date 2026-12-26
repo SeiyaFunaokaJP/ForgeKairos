@@ -110,12 +110,6 @@ msgstr "AVX2 konnte auf der CPU des Remote-Hosts nicht bestätigt werden, daher 
 msgid "About {tokens} tokens"
 msgstr "Etwa {tokens} Token"
 
-msgid "Accept Generation"
-msgstr "Generierung annehmen"
-
-msgid "Accept Transform"
-msgstr "Transformation annehmen"
-
 msgid "Account"
 msgstr "Konto"
 
@@ -142,9 +136,6 @@ msgstr "Neues Profil hinzufügen"
 
 msgid "Add Server…"
 msgstr "Server hinzufügen…"
-
-msgid "Add a prompt…"
-msgstr "Prompt hinzufügen…"
 
 msgid "Add to Allowlist and Check"
 msgstr "Zur Zulassungsliste hinzufügen und prüfen"
@@ -242,9 +233,6 @@ msgstr "Ausführung außerhalb der Sandbox zulassen?"
 msgid "Allowed for this thread:"
 msgstr "Für diesen Thread zugelassen:"
 
-msgid "Already rated this completion"
-msgstr "Dieses Ergebnis wurde bereits bewertet"
-
 msgid "Also possible by placing your cursor inside the terminal and using regular terminal bindings."
 msgstr "Auch möglich durch Platzieren des Cursors im Terminal und Verwenden regulärer Terminal-Tastenkombinationen."
 
@@ -325,9 +313,6 @@ msgstr "Hintergrundaufgaben"
 msgid "Background Tasks: {}"
 msgstr "Hintergrundaufgaben: {}"
 
-msgid "Bad Result"
-msgstr "Schlechtes Ergebnis"
-
 msgid "Branch Diff"
 msgstr "Branch-Diff"
 
@@ -339,9 +324,6 @@ msgstr "Start in der Sandbox nicht möglich"
 
 msgid "Can't Start {} in the Sandbox"
 msgstr "{} kann nicht in der Sandbox gestartet werden"
-
-msgid "Can't rate, still generating..."
-msgstr "Bewertung nicht möglich, wird noch generiert..."
 
 msgid "Cancel"
 msgstr "Abbrechen"
@@ -396,12 +378,6 @@ msgstr "Tool-Berechtigungen ändern"
 
 msgid "Changes to the model, profile and other options in this thread aren't saved as your defaults."
 msgstr "Änderungen an Modell, Profil und anderen Optionen in diesem Thread werden nicht als Ihre Standardwerte gespeichert."
-
-msgid "Changes will be discarded"
-msgstr "Änderungen werden verworfen"
-
-msgid "Changes won't be discarded"
-msgstr "Änderungen werden nicht verworfen"
 
 msgid "Chat about anything with no tools."
 msgstr "Über alles chatten, ohne Tools."
@@ -466,9 +442,6 @@ msgstr "Zum Zuklappen klicken"
 msgid "Click to Preview"
 msgstr "Zur Vorschau klicken"
 
-msgid "Click to copy rating ID"
-msgstr "Klicken, um die Bewertungs-ID zu kopieren"
-
 msgid "Click to update. Running sessions are not stopped: the agent's next start installs the new version, and running threads show an update banner."
 msgstr "Zum Aktualisieren klicken. Laufende Sitzungen werden nicht beendet: Beim nächsten Start installiert der Agent die neue Version, und laufende Threads zeigen ein Update-Banner."
 
@@ -477,9 +450,6 @@ msgstr "Zwischenablage enthält keinen Text"
 
 msgid "Close"
 msgstr "Schließen"
-
-msgid "Close Assistant"
-msgstr "Assistent schließen"
 
 msgid "Close Search"
 msgstr "Suche schließen"
@@ -909,9 +879,6 @@ msgstr "Geschätzte Token für die Anhänge (bei 4 Bytes pro Token)."
 msgid "Everything below this line was sent as output from this subagent to the main agent."
 msgstr "Alles unterhalb dieser Zeile wurde als Ausgabe von diesem Unteragenten an den Hauptagenten gesendet."
 
-msgid "Execute Generated Command"
-msgstr "Generierten Befehl ausführen"
-
 msgid "Exited with code {code}"
 msgstr "Mit Code {code} beendet"
 
@@ -1020,14 +987,14 @@ msgstr "Für die beste Leistung führen Sie Codex in Windows Subsystem for Linux
 msgid "Fork Profile"
 msgstr "Profil ableiten"
 
+msgid "Fork Thread"
+msgstr "Thread verzweigen"
+
 msgid "Fork {base_profile}"
 msgstr "Profil {base_profile} ableiten"
 
 msgid "Free Usage Exceeded"
 msgstr "Kostenloses Kontingent überschritten"
-
-msgid "Generate"
-msgstr "Generieren"
 
 msgid "Generating Changes…"
 msgstr "Änderungen werden generiert…"
@@ -1046,9 +1013,6 @@ msgstr "Zurück"
 
 msgid "Go to File"
 msgstr "Zur Datei wechseln"
-
-msgid "Good Result"
-msgstr "Gutes Ergebnis"
 
 msgid "Google"
 msgstr "Google"
@@ -1120,9 +1084,6 @@ msgstr "In der Sandbox verbindet sich {} mit Hosts, die nicht in der IDE-weiten 
 msgid "Includes the active file, which is attached automatically."
 msgstr "Enthält die aktive Datei, die automatisch angehängt wird."
 
-msgid "Inline assistant error: {}"
-msgstr "Fehler des Inline-Assistenten: {}"
-
 msgid "Input Requested by {}"
 msgstr "Eingabe angefordert von {}"
 
@@ -1149,12 +1110,6 @@ msgstr "Installiert {name} aus der ACP-Registry und startet dann einen Thread da
 
 msgid "Install…"
 msgstr "Installieren…"
-
-msgid "Interrupt Generation"
-msgstr "Generierung unterbrechen"
-
-msgid "Interrupt Transform"
-msgstr "Transformation unterbrechen"
 
 msgid "Interrupt the agent at its next step to send this message. When off, queued messages wait for the agent to finish."
 msgstr "Unterbricht den Agenten bei seinem nächsten Schritt, um diese Nachricht zu senden. Ist die Funktion deaktiviert, warten Nachrichten in der Warteschlange, bis der Agent fertig ist."
@@ -1279,9 +1234,6 @@ msgstr "Nachrichteneditor minimieren"
 msgid "Minimize Subagent"
 msgstr "Unteragent minimieren"
 
-msgid "Missing registry entry."
-msgstr "Registry-Eintrag fehlt."
-
 msgid "Model {} was not found"
 msgstr "Modell {} wurde nicht gefunden"
 
@@ -1333,9 +1285,6 @@ msgstr "Neue Nachricht"
 msgid "New {} Thread"
 msgstr "Neuer {}-Thread"
 
-msgid "Next Alternative"
-msgstr "Nächste Alternative"
-
 msgid "Next Hunk"
 msgstr "Nächster Hunk"
 
@@ -1365,9 +1314,6 @@ msgstr "Keine Änderungen zur Überprüfung"
 
 msgid "No clipboard content available"
 msgstr "Kein Inhalt in der Zwischenablage verfügbar"
-
-msgid "No configured model"
-msgstr "Kein Modell konfiguriert"
 
 msgid "No credentials are configured for {provider}."
 msgstr "Für {provider} sind keine Anmeldedaten konfiguriert."
@@ -1552,9 +1498,6 @@ msgstr "Öffnen Sie die Einstellungen, um den ausgewählten Anbieter zu konfigur
 msgid "OpenAI"
 msgstr "OpenAI"
 
-msgid "Or type @ to include context"
-msgstr "Oder @ eingeben, um Kontext hinzuzufügen"
-
 msgid "Other"
 msgstr "Sonstiges"
 
@@ -1618,14 +1561,14 @@ msgstr "Claude Code (Sandbox) wird vorbereitet…"
 msgid "Preparing the sandbox and IDE integration…"
 msgstr "Sandbox und IDE-Integration werden vorbereitet…"
 
-msgid "Previous Alternative"
-msgstr "Vorherige Alternative"
-
 msgid "Previous Hunk"
 msgstr "Vorheriger Hunk"
 
 msgid "Previous Match"
 msgstr "Vorheriger Treffer"
+
+msgid "Previous Messages Unavailable"
+msgstr "Frühere Nachrichten nicht verfügbar"
 
 msgid "Profile name"
 msgstr "Profilname"
@@ -1738,14 +1681,8 @@ msgstr "Antwortgeschwindigkeit: Standard"
 msgid "Response Speed: Ultrafast"
 msgstr "Antwortgeschwindigkeit: Ultraschnell"
 
-msgid "Restart Generation"
-msgstr "Generierung neu starten"
-
 msgid "Restart Outside the Sandbox…"
 msgstr "Außerhalb der Sandbox neu starten…"
-
-msgid "Restart Transform"
-msgstr "Transformation neu starten"
 
 msgid "Restore"
 msgstr "Wiederherstellen"
@@ -1758,9 +1695,6 @@ msgstr "Eingeschränkter Modus"
 
 msgid "Resume Outside the Sandbox…"
 msgstr "Außerhalb der Sandbox fortsetzen…"
-
-msgid "Resumed Session"
-msgstr "Sitzung fortgesetzt"
 
 msgid "Retry"
 msgstr "Erneut versuchen"
@@ -2134,9 +2068,6 @@ msgstr "Terminalbefehle werden in der Sandbox ausgeführt. Klicken, um die Befeh
 msgid "Terminal commands run outside the sandbox, and each one asks first. Click to turn the sandbox back on for this thread. Right-click to set the default for this project."
 msgstr "Terminalbefehle werden außerhalb der Sandbox ausgeführt, und jeder fragt zuerst nach. Klicken, um die Sandbox für diesen Thread wieder einzuschalten. Rechtsklick, um den Standard für dieses Projekt festzulegen."
 
-msgid "Terminal inline assistant error: {}"
-msgstr "Fehler des Terminal-Inline-Assistenten: {}"
-
 msgid "Thanks for your feedback!"
 msgstr "Vielen Dank für Ihr Feedback!"
 
@@ -2379,9 +2310,6 @@ msgstr "Dieser Agent kann die IDE-Tools von ForgeKairos verwenden: Hervorhebunge
 msgid "This agent can't open its session again, so its MCP servers stay as it started with them. Start a new thread to change them."
 msgstr "Dieser Agent kann seine Sitzung nicht erneut öffnen, daher bleiben seine MCP-Server so, wie er mit ihnen gestartet ist. Starten Sie einen neuen Thread, um sie zu ändern."
 
-msgid "This agent does not support viewing previous messages. However, your session will still continue from where you last left off."
-msgstr "Dieser Agent unterstützt das Anzeigen früherer Nachrichten nicht. Ihre Sitzung wird jedoch trotzdem an der Stelle fortgesetzt, an der Sie zuletzt aufgehört haben."
-
 msgid "This agent doesn't currently support multi-root workspaces"
 msgstr "Dieser Agent unterstützt derzeit keine Multi-Root-Arbeitsbereiche"
 
@@ -2543,9 +2471,6 @@ msgstr "Tools nicht unterstützt"
 
 msgid "Track the agent's location as it reads and edits files."
 msgstr "Verfolgt die Position des Agenten beim Lesen und Bearbeiten von Dateien."
-
-msgid "Transform"
-msgstr "Transformieren"
 
 msgid "Try Again"
 msgstr "Erneut versuchen"
@@ -2709,8 +2634,8 @@ msgstr "Schreibzugriffe sind nicht mehr eingeschränkt. Netzwerkeinschränkungen
 msgid "Yesterday"
 msgstr "Gestern"
 
-msgid "You already rated this result"
-msgstr "Sie haben dieses Ergebnis bereits bewertet"
+msgid "You can continue this session, but the agent can’t show earlier messages."
+msgstr "Sie können diese Sitzung fortsetzen, aber der Agent kann frühere Nachrichten nicht anzeigen."
 
 msgid "You can discard this interrupted partial edit and restore the original file content."
 msgstr "Diese unterbrochene Teilbearbeitung kann verworfen und der ursprüngliche Dateiinhalt wiederhergestellt werden."
@@ -2793,9 +2718,6 @@ msgstr "uneingeschränkt außer Git-Metadaten"
 msgid "verifying the uploaded Claude Code"
 msgstr "Überprüfen des hochgeladenen Claude Code"
 
-msgid "{action}… ({agent_panel_keybinding} ― ↓↑ for history — @ to include context)"
-msgstr "{action}… ({agent_panel_keybinding} ― ↓↑ für Verlauf — @ zum Hinzufügen von Kontext)"
-
 msgid "{count} IDE integration relays are already running, so no more can be started. Close the agent threads and terminals you are not using and try again."
 msgstr "Es laufen bereits {count} Weiterleitungen der IDE-Integration, daher können keine weiteren gestartet werden. Schließen Sie nicht verwendete Agent-Threads und Terminals und versuchen Sie es erneut."
 
@@ -2851,9 +2773,6 @@ msgstr "{host} (nicht hinzugefügt)"
 
 msgid "{hours} hours ago"
 msgstr "vor {hours} Stunden"
-
-msgid "{keybinding} to chat"
-msgstr "{keybinding} zum Chatten"
 
 msgid "{minutes} minutes ago"
 msgstr "vor {minutes} Minuten"
@@ -2938,6 +2857,14 @@ msgstr "{title} muss eine der bereitgestellten Optionen sein"
 
 msgid "{title} must be {format}"
 msgstr "{title} muss {format} sein"
+
+msgid "{tokens} token used"
+msgid_plural "{tokens} tokens used"
+msgstr[0] "{tokens} Token verwendet"
+msgstr[1] "{tokens} Token verwendet"
+
+msgid "{tokens} token window"
+msgstr "Kontextfenster mit {tokens} Token"
 
 msgid "{warning_count} Skills Loaded with Long Descriptions"
 msgstr "{warning_count} Skills mit langen Beschreibungen geladen"

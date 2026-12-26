@@ -116,7 +116,7 @@ const OVERLAY_CORNER_RADIUS: f64 = 8.;
 const EDGE_SLIVER_DEPTH: f32 = 4.;
 
 /// Whether the host window was created with `WS_EX_NOREDIRECTIONBITMAP`, which
-/// `gpui_windows` does unless `GPUI_DISABLE_DIRECT_COMPOSITION` is set.
+/// `gpui_platform_windows` does unless `GPUI_DISABLE_DIRECT_COMPOSITION` is set.
 ///
 /// Both cases work but differ in how the page ends up on screen, so the panel
 /// reads it to decide what it has to hide. With DirectComposition gpui binds
@@ -2107,7 +2107,7 @@ impl Inner {
                     && virtual_key == u32::from(VK_ESCAPE.0)
                 {
                     unsafe { args.SetHandled(true) }.log_err();
-                    // gpui_windows never handles WM_SETFOCUS, so the host HWND
+                    // gpui_platform_windows never handles WM_SETFOCUS, so the host HWND
                     // has to be told explicitly that it owns the keyboard again
                     // before GPUI's logical focus is restored.
                     unsafe { SetFocus(Some(host_hwnd)) }.log_err();

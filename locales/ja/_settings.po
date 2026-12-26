@@ -5834,8 +5834,8 @@ msgid "Whether to display inline and alongside documentation for items in the co
 msgstr "補完メニューの候補について、インラインおよび隣接する領域にドキュメントを表示するかどうかを設定します。"
 
 msgctxt "settings"
-msgid "Whether to enable agent features such as the agent panel, the inline assistant and commit message generation. Disabled by default."
-msgstr "エージェントパネル・インラインアシスタント・コミットメッセージ生成などのエージェント機能を有効にするかどうかを設定します。既定では無効です。"
+msgid "Whether to enable agent features such as the agent panel and commit message generation. Disabled by default."
+msgstr "エージェントパネル・コミットメッセージ生成などのエージェント機能を有効にするかどうかを設定します。既定では無効です。"
 
 msgctxt "settings"
 msgid "Whether to enable automatic language detection in unsaved buffers."

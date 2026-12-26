@@ -1801,23 +1801,24 @@ impl PickerDelegate for WorktreePickerDelegate {
 
         let matches_query = query.clone();
         let task = cx.background_executor().spawn(async move {
+            let max_results = candidates.len();
             let worktree_matches = fuzzy::match_strings(
-                &candidates,
+                Arc::new(candidates),
                 &query,
                 true,
                 true,
-                candidates.len(),
-                &Default::default(),
+                max_results,
+                Default::default(),
                 executor.clone(),
             )
             .await;
             let branch_matches = fuzzy::match_strings(
-                &branch_candidates,
+                Arc::new(branch_candidates),
                 &query,
                 true,
                 true,
                 MAX_BRANCH_MATCHES,
-                &Default::default(),
+                Default::default(),
                 executor,
             )
             .await;

@@ -2,7 +2,7 @@
 //! searchable tag picker for the commit graph, and the suggestion to pack loose refs.
 
 use std::{
-    sync::{Arc, atomic::AtomicBool},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -384,7 +384,7 @@ pub(crate) struct GraphTagPickerDelegate {
     graph: WeakEntity<GitGraph>,
     tags: Option<Arc<[TagInfo]>>,
     /// Built once per tag list, on the first search, rather than on every keystroke.
-    candidates: Option<Arc<[StringMatchCandidate]>>,
+    candidates: Option<Arc<Vec<StringMatchCandidate>>>,
     matches: Vec<TagMatch>,
     selected_index: usize,
 }
@@ -424,7 +424,7 @@ impl GraphTagPickerDelegate {
 /// Finds the tags whose names match `query`; an empty query keeps every tag, newest first.
 async fn match_tags(
     tags: &[TagInfo],
-    candidates: &[StringMatchCandidate],
+    candidates: &Arc<Vec<StringMatchCandidate>>,
     query: &str,
     executor: gpui::BackgroundExecutor,
 ) -> Vec<TagMatch> {
@@ -437,12 +437,12 @@ async fn match_tags(
             .collect();
     }
     fuzzy::match_strings(
-        candidates,
+        candidates.clone(),
         query,
         true,
         true,
         candidates.len(),
-        &AtomicBool::new(false),
+        Default::default(),
         executor,
     )
     .await
@@ -454,11 +454,13 @@ async fn match_tags(
     .collect()
 }
 
-fn tag_candidates(tags: &[TagInfo]) -> Arc<[StringMatchCandidate]> {
-    tags.iter()
-        .enumerate()
-        .map(|(index, tag)| StringMatchCandidate::new(index, &tag.name))
-        .collect()
+fn tag_candidates(tags: &[TagInfo]) -> Arc<Vec<StringMatchCandidate>> {
+    Arc::new(
+        tags.iter()
+            .enumerate()
+            .map(|(index, tag)| StringMatchCandidate::new(index, &tag.name))
+            .collect(),
+    )
 }
 
 impl PickerDelegate for GraphTagPickerDelegate {

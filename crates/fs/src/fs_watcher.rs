@@ -3614,7 +3614,7 @@ mod tests {
     fn watcher_retains_scheduler_until_teardown() {
         let dispatcher = Arc::new(gpui::TestDispatcher::new(0));
         let scheduler = Arc::downgrade(dispatcher.scheduler());
-        let executor = BackgroundExecutor::new(dispatcher.clone());
+        let executor = gpui::ForegroundExecutor::new(dispatcher.clone()).background_executor();
         let watcher = OsWatcher::new(OsWatcherKind::Native, executor.clone());
         executor.run_until_parked();
         drop(executor);
@@ -3691,7 +3691,8 @@ mod tests {
                     Weak::new(),
                 )
             }),
-            _executor: BackgroundExecutor::new(Arc::new(gpui::TestDispatcher::new(0))),
+            _executor: gpui::ForegroundExecutor::new(Arc::new(gpui::TestDispatcher::new(0)))
+                .background_executor(),
         }
     }
 
@@ -3965,7 +3966,8 @@ mod tests {
         let root = directory.path().canonicalize().expect("canonical root");
         let child = root.join("child");
         std::fs::create_dir(&child).expect("create child");
-        let executor = BackgroundExecutor::new(Arc::new(gpui::TestDispatcher::new(0)));
+        let executor = gpui::ForegroundExecutor::new(Arc::new(gpui::TestDispatcher::new(0)))
+            .background_executor();
         let watcher = OsWatcher::new(OsWatcherKind::Native, executor.clone());
         let parent = watcher
             .add(root.as_path().into(), false, |_| {})

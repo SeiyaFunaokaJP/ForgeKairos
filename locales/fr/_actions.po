@@ -79,16 +79,6 @@ msgctxt "action"
 msgid "agent::CycleModeSelector"
 msgstr "Agent : parcourir les modes"
 
-#. agent: cycle next inline assist
-msgctxt "action"
-msgid "agent::CycleNextInlineAssist"
-msgstr "Agent : variante suivante de l'assistance inline"
-
-#. agent: cycle previous inline assist
-msgctxt "action"
-msgid "agent::CyclePreviousInlineAssist"
-msgstr "Agent : variante précédente de l'assistance inline"
-
 #. agent: cycle response speed
 msgctxt "action"
 msgid "agent::CycleResponseSpeed"
@@ -553,11 +543,6 @@ msgstr "Menu d'application : activer le menu de droite"
 msgctxt "action"
 msgid "app_menu::OpenApplicationMenu"
 msgstr "Menu d'application : ouvrir le menu"
-
-#. assistant: inline assist
-msgctxt "action"
-msgid "assistant::InlineAssist"
-msgstr "Agent : assistance inline"
 
 #. auto update: check
 msgctxt "action"
@@ -3803,16 +3788,6 @@ msgstr "Image : zoom arrière"
 msgctxt "action"
 msgid "image_viewer::ZoomToActualSize"
 msgstr "Image : taille réelle"
-
-#. inline assistant: thumbs down result
-msgctxt "action"
-msgid "inline_assistant::ThumbsDownResult"
-msgstr "Assistance inline : évaluer négativement le résultat"
-
-#. inline assistant: thumbs up result
-msgctxt "action"
-msgid "inline_assistant::ThumbsUpResult"
-msgstr "Assistance inline : évaluer positivement le résultat"
 
 #. journal: new journal entry
 msgctxt "action"

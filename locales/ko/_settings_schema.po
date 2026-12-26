@@ -131,10 +131,6 @@ msgid "Additional environment variables to pass to the agent.\n\nDefault: {}"
 msgstr "에이전트에 전달할 추가 환경 변수입니다.\n\n기본값: {}"
 
 msgctxt "settings schema"
-msgid "Additional models with which to generate alternatives when performing inline assists."
-msgstr "인라인 어시스트를 수행할 때 대안을 생성하는 데 사용할 추가 모델입니다."
-
-msgctxt "settings schema"
 msgid "Additional parameters for language model requests. When making a request\nto a model, parameters will be taken from the last entry in this list\nthat matches the model's provider and name. In each entry, both provider\nand model are optional, so that you can specify parameters for either\none.\n\nDefault: []"
 msgstr "언어 모델 요청의 추가 매개변수입니다. 모델에 요청할 때 이 목록에서 모델의 프로바이더 및 이름과 일치하는 마지막 항목의 매개변수가 사용됩니다. 각 항목에서 프로바이더와 모델은 모두 선택 사항이므로 둘 중 하나에 대해서만 매개변수를 지정할 수 있습니다.\n\n기본값: []"
 
@@ -1957,14 +1953,6 @@ msgstr "스레드 요약 생성에 사용할 모델입니다. 지정되지 않�
 msgctxt "settings schema"
 msgid "Model to use for subagents. Defaults to the parent thread's model and its\nthinking, effort, and speed settings when not specified. If the configured\nmodel is unavailable, the parent thread's model is used instead."
 msgstr "하위 에이전트에 사용할 모델입니다. 지정하지 않으면 부모 스레드의 모델과 해당 사고, 사고 강도, 속도 설정이 사용됩니다. 구성한 모델을 사용할 수 없으면 부모 스레드의 모델이 대신 사용됩니다."
-
-msgctxt "settings schema"
-msgid "Model to use for the inline assistant when streaming tools are enabled.\n\nDefault: true"
-msgstr "스트리밍 도구가 활성화되었을 때 인라인 어시스턴트에 사용할 모델입니다.\n\n기본값: true"
-
-msgctxt "settings schema"
-msgid "Model to use for the inline assistant. Defaults to default_model when not specified."
-msgstr "인라인 어시스턴트에 사용할 모델입니다. 지정되지 않은 경우 default_model이 기본값입니다."
 
 msgctxt "settings schema"
 msgid "Modified version control color."

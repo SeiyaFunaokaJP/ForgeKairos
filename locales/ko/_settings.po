@@ -5837,8 +5837,8 @@ msgid "Whether to display inline and alongside documentation for items in the co
 msgstr "자동 완성 메뉴 항목의 문서를 인라인과 옆쪽 영역에 표시할지 여부입니다."
 
 msgctxt "settings"
-msgid "Whether to enable agent features such as the agent panel, the inline assistant and commit message generation. Disabled by default."
-msgstr "에이전트 패널, 인라인 어시스턴트, 커밋 메시지 생성 등 에이전트 기능을 활성화할지 여부입니다. 기본적으로 비활성화되어 있습니다."
+msgid "Whether to enable agent features such as the agent panel and commit message generation. Disabled by default."
+msgstr "에이전트 패널, 커밋 메시지 생성 등 에이전트 기능을 활성화할지 여부입니다. 기본적으로 비활성화되어 있습니다."
 
 msgctxt "settings"
 msgid "Whether to enable automatic language detection in unsaved buffers."

@@ -90,16 +90,6 @@ msgctxt "action documentation"
 msgid "agent::CycleModeSelector"
 msgstr "Durchläuft die verfügbaren Sitzungsmodi."
 
-#. Cycles to the next inline assist suggestion.
-msgctxt "action documentation"
-msgid "agent::CycleNextInlineAssist"
-msgstr "Wechselt zum nächsten Vorschlag des Inline-Assistenten."
-
-#. Cycles to the previous inline assist suggestion.
-msgctxt "action documentation"
-msgid "agent::CyclePreviousInlineAssist"
-msgstr "Wechselt zum vorherigen Vorschlag des Inline-Assistenten."
-
 #. Switches between Fast and Ultrafast when faster responses are enabled.
 msgctxt "action documentation"
 msgid "agent::CycleResponseSpeed"
@@ -567,11 +557,6 @@ msgstr "Aktiviert das rechte Menü im clientseitigen Anwendungsmenü.\n\nGilt ni
 msgctxt "action documentation"
 msgid "app_menu::OpenApplicationMenu"
 msgstr "Öffnet das benannte Menü im clientseitigen Anwendungsmenü.\n\nGilt nicht für Menüleisten der Plattform (z. B. unter macOS)."
-
-#. Deploys the assistant interface with the specified configuration.
-msgctxt "action documentation"
-msgid "assistant::InlineAssist"
-msgstr "Öffnet die Assistentenoberfläche mit der angegebenen Konfiguration."
 
 #. Checks for available updates.
 msgctxt "action documentation"

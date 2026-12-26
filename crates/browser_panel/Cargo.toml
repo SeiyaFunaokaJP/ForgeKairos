@@ -43,7 +43,7 @@ zed_actions.workspace = true
 
 # WebView2 hosts the actual browsing surface; it exists on Windows only.
 # `windows` 0.62 is required by `webview2-com` 0.39 and deliberately coexists
-# with the workspace-wide `windows` 0.61 used by gpui_windows: the two only meet
+# with the workspace-wide `windows` 0.61 used by gpui_platform_windows: the two only meet
 # at the FFI boundary, where the HWND is passed as a raw isize.
 [target.'cfg(windows)'.dependencies]
 raw-window-handle.workspace = true

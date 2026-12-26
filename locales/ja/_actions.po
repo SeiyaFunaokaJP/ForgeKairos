@@ -79,16 +79,6 @@ msgctxt "action"
 msgid "agent::CycleModeSelector"
 msgstr "エージェント: モードを順に切り替え"
 
-#. agent: cycle next inline assist
-msgctxt "action"
-msgid "agent::CycleNextInlineAssist"
-msgstr "エージェント: 次のインラインアシストの候補"
-
-#. agent: cycle previous inline assist
-msgctxt "action"
-msgid "agent::CyclePreviousInlineAssist"
-msgstr "エージェント: 前のインラインアシストの候補"
-
 #. agent: cycle response speed
 msgctxt "action"
 msgid "agent::CycleResponseSpeed"
@@ -553,11 +543,6 @@ msgstr "アプリケーションメニュー: 右のメニューへ"
 msgctxt "action"
 msgid "app_menu::OpenApplicationMenu"
 msgstr "アプリケーションメニュー: メニューを開く"
-
-#. assistant: inline assist
-msgctxt "action"
-msgid "assistant::InlineAssist"
-msgstr "エージェント: インラインアシスト"
 
 #. auto update: check
 msgctxt "action"
@@ -3803,16 +3788,6 @@ msgstr "画像: 縮小"
 msgctxt "action"
 msgid "image_viewer::ZoomToActualSize"
 msgstr "画像: 実際のサイズ"
-
-#. inline assistant: thumbs down result
-msgctxt "action"
-msgid "inline_assistant::ThumbsDownResult"
-msgstr "インラインアシスト: 結果を低評価"
-
-#. inline assistant: thumbs up result
-msgctxt "action"
-msgid "inline_assistant::ThumbsUpResult"
-msgstr "インラインアシスト: 結果を高評価"
 
 #. journal: new journal entry
 msgctxt "action"

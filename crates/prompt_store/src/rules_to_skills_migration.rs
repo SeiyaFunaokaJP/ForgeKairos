@@ -683,7 +683,7 @@ mod tests {
                     id: id.clone(),
                     title: Some("Review patches".into()),
                     default: false,
-                    saved_at: chrono::Utc::now(),
+                    saved_at: chrono::DateTime::UNIX_EPOCH,
                 },
             )
             .unwrap();

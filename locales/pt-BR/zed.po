@@ -214,9 +214,6 @@ msgstr "Linha horizontal"
 msgid "Inlay Hints"
 msgstr "Dicas embutidas"
 
-msgid "Inline Assist"
-msgstr "Assistência embutida"
-
 msgid "Inline Code"
 msgstr "Código embutido"
 

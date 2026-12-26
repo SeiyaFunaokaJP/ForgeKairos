@@ -325,7 +325,7 @@ mod tests {
     /// family, like the real app does.
     fn theme() -> MermaidTheme {
         MermaidTheme {
-            font_family: "Zed Plex Sans, sans-serif".to_string(),
+            font_family: "IBM Plex Sans, sans-serif".to_string(),
             ..MermaidTheme::default()
         }
     }

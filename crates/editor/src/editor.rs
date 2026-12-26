@@ -82,7 +82,7 @@ mod selection;
 
 pub(crate) use actions::*;
 use clipboard::KillRingYankPopState;
-pub use clipboard::{ClipboardSelection, ImagePasteHandler};
+pub use clipboard::{ClipboardSelection, ImagePasteHandler, clipboard_image_extension};
 pub use code_actions::CodeActionProvider;
 use collections::TypeIdHashMap;
 pub use completions::CompletionProvider;
@@ -614,18 +614,6 @@ pub fn make_inlay_hints_style(cx: &App) -> HighlightStyle {
 
 type CompletionId = usize;
 
-pub struct ContextMenuOptions {
-    pub min_entries_visible: usize,
-    pub max_entries_visible: usize,
-    pub placement: Option<ContextMenuPlacement>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ContextMenuPlacement {
-    Above,
-    Below,
-}
-
 #[derive(Copy, Clone, Eq, PartialEq, PartialOrd, Ord, Debug, Default)]
 struct EditorActionId(usize);
 
@@ -999,8 +987,6 @@ pub struct Editor {
     /// usually use the existing available APIs as opposed to directly interacting
     /// with the scroll manager.
     pub scroll_manager: ScrollManager,
-    /// When inline assist editors are linked, they all render cursors because
-    /// typing enters text into each of them, even the ones that aren't focused.
     pub(crate) show_cursor_when_unfocused: bool,
     columnar_selection_state: Option<ColumnarSelectionState>,
     add_selections_state: Option<AddSelectionsState>,
@@ -1068,7 +1054,7 @@ pub struct Editor {
     active_indent_guides_state: ActiveIndentGuidesState,
     nav_history: Option<ItemNavHistory>,
     context_menu: RefCell<Option<CodeContextMenu>>,
-    context_menu_options: Option<ContextMenuOptions>,
+    context_menu_entry_range: RangeInclusive<usize>,
     mouse_context_menu: Option<MouseContextMenu>,
     completion_tasks: Vec<(CompletionId, Task<()>)>,
     inline_blame_popover: Option<InlineBlamePopover>,
@@ -2458,7 +2444,7 @@ impl Editor {
             active_indent_guides_state: ActiveIndentGuidesState::default(),
             nav_history: None,
             context_menu: RefCell::new(None),
-            context_menu_options: None,
+            context_menu_entry_range: 3..=12,
             mouse_context_menu: None,
             completion_tasks: Vec::new(),
             inline_blame_popover: None,
@@ -2866,7 +2852,7 @@ impl Editor {
             key_context.add("DebuggerHover");
         }
 
-        // Disable vim contexts when a sub-editor (e.g. rename/inline assistant) is focused.
+        // Disable vim contexts when a sub-editor (e.g. rename) is focused.
         if !self.focus_handle(cx).contains_focused(window, cx)
             || (self.is_focused(window) || self.mouse_menu_is_focused(window, cx))
         {
@@ -5003,8 +4989,8 @@ right-click for more options",
             .map(|menu| menu.origin())
     }
 
-    pub fn set_context_menu_options(&mut self, options: ContextMenuOptions) {
-        self.context_menu_options = Some(options);
+    pub fn set_context_menu_entry_range(&mut self, range: RangeInclusive<usize>) {
+        self.context_menu_entry_range = range;
     }
 
     fn current_user_player_color(&self, cx: &mut App) -> PlayerColor {
@@ -9193,7 +9179,7 @@ right-click for more options",
         cx: &mut Context<Self>,
     ) -> Entity<Self> {
         const MINIMAP_FONT_WEIGHT: gpui::FontWeight = gpui::FontWeight::BLACK;
-        const MINIMAP_FONT_FAMILY: SharedString = SharedString::new_static(".ZedMono");
+        const MINIMAP_FONT_FAMILY: SharedString = SharedString::new_static("Lilex");
 
         let mut minimap = Editor::new_internal(
             EditorMode::Minimap {
@@ -9771,17 +9757,6 @@ right-click for more options",
             cx.notify();
         }
         Some(text_highlights)
-    }
-
-    pub fn highlight_gutter<T: 'static>(
-        &mut self,
-        ranges: impl Into<Vec<Range<Anchor>>>,
-        color_fetcher: fn(&App) -> Hsla,
-        cx: &mut Context<Self>,
-    ) {
-        self.gutter_highlights
-            .insert(TypeId::of::<T>(), (color_fetcher, ranges.into()));
-        cx.notify();
     }
 
     pub fn clear_gutter_highlights<T: 'static>(
@@ -11444,8 +11419,13 @@ right-click for more options",
         let font_id = window.text_system().resolve_font(&style.text.font());
         let font_size = style.text.font_size.to_pixels(window.rem_size());
         let line_height = style.text.line_height_in_pixels(window.rem_size());
-        let em_width = window.text_system().em_width(font_id, font_size).unwrap();
-        let em_advance = window.text_system().em_advance(font_id, font_size).unwrap();
+        let text_system = window.text_system();
+        let em_advance = text_system
+            .em_advance(font_id, font_size)
+            .unwrap_or_else(|_| text_system.em_layout_width(font_id, font_size));
+        let em_width = text_system
+            .em_width(font_id, font_size)
+            .unwrap_or(em_advance);
 
         CharacterDimensions {
             em_width,

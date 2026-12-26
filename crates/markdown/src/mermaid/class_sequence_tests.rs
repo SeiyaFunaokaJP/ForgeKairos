@@ -98,20 +98,22 @@ impl<'a> Harness<'a> {
                 .expect("the fence should have been extracted");
             diagram.contents.clone()
         });
+        // The test `App` has a text system without fonts, which would measure
+        // every label as empty.
+        let svg_renderer = mermaid_render::test_svg_renderer();
         let (image, geometry) = markdown.update(cx, |_, cx| {
             let (svg, geometry) = mermaid_render::render_to_svg_with_geometry(
                 &contents.contents,
                 &super::build_mermaid_theme(cx),
-                &cx.svg_renderer(),
+                svg_renderer,
             )
             .expect("the diagram should render");
             let parsed = Arc::new(
-                cx.svg_renderer()
+                svg_renderer
                     .parse_svg(svg.as_bytes())
                     .expect("the SVG should parse"),
             );
-            let image = cx
-                .svg_renderer()
+            let image = svg_renderer
                 .render_parsed(&parsed, 1.0)
                 .expect("the SVG should rasterize");
             (image, Arc::new(geometry))

@@ -41,7 +41,7 @@ command_palette_hooks.workspace = true
 db.workspace = true
 
 git_ui_core.workspace = true
-gpui = { workspace = true, features = ["screen-capture"] }
+gpui.workspace = true
 i18n.workspace = true
 icons.workspace = true
 path.workspace = true

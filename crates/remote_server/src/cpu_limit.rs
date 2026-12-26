@@ -248,6 +248,7 @@ mod tests {
     /// Run in a child process of its own, because the affinity it changes is
     /// that of every thread of the process, other tests' included.
     #[test]
+    #[allow(clippy::disallowed_methods, reason = "a test drives real processes")]
     fn a_limit_reaches_running_threads_and_children_and_is_lifted_again() {
         const ROLE: &str = "FORGEKAIROS_CPU_LIMIT_TEST_CHILD";
         if std::env::var_os(ROLE).is_none() {

@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use acp_thread::{AcpThread, AcpThreadEvent, MentionUri, line_range_suffix};
+use acp_thread::{AcpThread, AcpThreadEvent, ExistingSession, MentionUri, line_range_suffix};
 use agent::{ContextServerRegistry, SharedThread, ThreadStore};
 use agent_client_protocol::v2::schema as acp_v2;
 use agent_servers::AgentServer;
@@ -77,7 +77,7 @@ use cloud_api_types::Plan;
 use collections::HashMap;
 use editor::{Editor, MultiBuffer};
 use extension_host::ExtensionStore;
-use feature_flags::{CreateThreadToolFeatureFlag, FeatureFlagAppExt as _};
+use feature_flags::{AcpBetaFeatureFlag, CreateThreadToolFeatureFlag, FeatureFlagAppExt as _};
 
 use fs::Fs;
 use futures::FutureExt as _;
@@ -2658,34 +2658,42 @@ impl AgentPanel {
                 cx,
             );
         } else {
-            self.external_thread_by_session(
+            // TODO(legacy-session-id): seed metadata for share links and clipboard imports
+            // so they can use the normal thread ID path.
+            self.open_existing_session(
                 crate::Agent::NativeAgent,
-                session_id,
+                ExistingSession::ById(session_id),
                 work_dirs,
                 title,
-                true,
-                AgentThreadSource::AgentPanel,
                 window,
                 cx,
             );
         }
     }
 
-    fn external_thread_by_session(
+    fn open_existing_session(
         &mut self,
         agent: Agent,
-        session_id: acp_v2::SessionId,
+        session: ExistingSession,
         work_dirs: Option<PathList>,
         title: Option<SharedString>,
-        focus: bool,
-        source: AgentThreadSource,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let thread = self.create_agent_thread_with_server_for_external_session(
-            agent, None, session_id, work_dirs, title, None, source, window, cx,
+        let thread = self.create_agent_thread_inner(
+            agent,
+            None,
+            None,
+            Some(session),
+            work_dirs,
+            title,
+            None,
+            None,
+            AgentThreadSource::AgentPanel,
+            window,
+            cx,
         );
-        self.set_base_view(thread.into(), focus, window, cx);
+        self.set_base_view(thread.into(), true, window, cx);
     }
 
     pub(crate) fn context_server_registry(&self) -> &Entity<ContextServerRegistry> {
@@ -5337,13 +5345,6 @@ impl AgentPanel {
         }
     }
 
-    pub fn visible_terminal_view(&self) -> Option<&Entity<TerminalView>> {
-        match self.visible_surface() {
-            VisibleSurface::Terminal(terminal_view) => Some(terminal_view),
-            _ => None,
-        }
-    }
-
     fn toggle_terminal_thread_search(
         &mut self,
         _: &crate::ToggleSearch,
@@ -6715,46 +6716,11 @@ impl AgentPanel {
             agent,
             server_override,
             resume_thread_id,
-            resume_session_id,
+            resume_session_id.map(ExistingSession::ById),
             work_dirs,
             title,
             initial_content,
             model_override,
-            source,
-            window,
-            cx,
-        )
-    }
-
-    /// Legacy entry that resumes a thread by raw ACP session id when no
-    /// local [`ThreadMetadata`] row exists yet (share-link imports and
-    /// clipboard imports).
-    ///
-    /// TODO(legacy-session-id): migrate remaining callers (share-link
-    /// handler, clipboard import) to mint a [`ThreadId`] + seed metadata
-    /// so they can route through [`create_agent_thread_with_server`] and
-    /// this entry can be deleted.
-    fn create_agent_thread_with_server_for_external_session(
-        &mut self,
-        agent: Agent,
-        server_override: Option<Rc<dyn AgentServer>>,
-        resume_session_id: acp_v2::SessionId,
-        work_dirs: Option<PathList>,
-        title: Option<SharedString>,
-        initial_content: Option<AgentInitialContent>,
-        source: AgentThreadSource,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AgentThread {
-        self.create_agent_thread_inner(
-            agent,
-            server_override,
-            None,
-            Some(resume_session_id),
-            work_dirs,
-            title,
-            initial_content,
-            None,
             source,
             window,
             cx,
@@ -6766,7 +6732,7 @@ impl AgentPanel {
         agent: Agent,
         server_override: Option<Rc<dyn AgentServer>>,
         resume_thread_id: Option<ThreadId>,
-        resume_session_id: Option<acp_v2::SessionId>,
+        existing_session: Option<ExistingSession>,
         work_dirs: Option<PathList>,
         title: Option<SharedString>,
         initial_content: Option<AgentInitialContent>,
@@ -6796,7 +6762,7 @@ impl AgentPanel {
                 server,
                 connection_store,
                 agent,
-                resume_session_id,
+                existing_session,
                 Some(thread_id),
                 work_dirs,
                 title,
@@ -8029,6 +7995,34 @@ impl AgentPanel {
         }
     }
 
+    fn fork_thread(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(conversation_view) = self.active_conversation_view() else {
+            return;
+        };
+        let conversation_view = conversation_view.read(cx);
+        let Some(source) = conversation_view.root_thread(cx) else {
+            return;
+        };
+        let agent = conversation_view.agent_key().clone();
+        let thread = source.read(cx);
+        let connection = thread.connection().clone();
+        let cursor_id = thread.fork_cursor_at_end();
+        let title = thread.title();
+        let work_dirs = thread
+            .work_dirs()
+            .cloned()
+            .unwrap_or_else(|| self.project.read(cx).default_path_list(cx));
+        let fork = connection.fork_session(&source, cursor_id, work_dirs.clone(), cx);
+        let workspace = self.workspace.clone();
+        cx.spawn_in(window, async move |this, cx| match fork.await {
+            Ok(session) => this.update_in(cx, |this, window, cx| {
+                this.open_existing_session(agent, session, Some(work_dirs), title, window, cx);
+            }),
+            Err(error) => workspace.update(cx, |workspace, cx| workspace.show_error(error, cx)),
+        })
+        .detach_and_log_err(cx);
+    }
+
     fn render_panel_options_menu(
         &self,
         _window: &mut Window,
@@ -8065,6 +8059,15 @@ impl AgentPanel {
         let has_thread_messages = conversation_view.as_ref().is_some_and(|conversation_view| {
             conversation_view.read(cx).has_user_submitted_prompt(cx)
         });
+
+        let can_fork_thread = cx.has_flag::<AcpBetaFeatureFlag>()
+            && conversation_view.as_ref().is_some_and(|conversation_view| {
+                conversation_view
+                    .read(cx)
+                    .root_thread(cx)
+                    .is_some_and(|thread| thread.read(cx).connection().supports_fork_session())
+            });
+        let agent_panel = cx.weak_entity();
 
         let has_auth_methods = match &self.base_view {
             BaseView::AgentThread { conversation_view } => {
@@ -8177,6 +8180,21 @@ impl AgentPanel {
                                             }
                                         }
                                     });
+                                }
+
+                                if can_fork_thread {
+                                    let agent_panel = agent_panel.clone();
+                                    menu = menu.entry(
+                                        i18n::t!("Fork Thread"),
+                                        None,
+                                        move |window, cx| {
+                                            agent_panel
+                                                .update(cx, |agent_panel, cx| {
+                                                    agent_panel.fork_thread(window, cx)
+                                                })
+                                                .log_err();
+                                        },
+                                    );
                                 }
 
                                 menu = menu.separator();
@@ -11829,6 +11847,70 @@ mod tests {
             panel.test_close_thread_tab(thread_id, window, cx);
         });
         cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    async fn test_fork_thread_without_history_opens_the_active_fork(cx: &mut TestAppContext) {
+        let (panel, mut cx) = setup_panel(cx).await;
+        let connection = StubAgentConnection::new();
+        let (source_id, _) =
+            open_idle_thread_with_non_loadable_connection(&panel, &connection, &mut cx);
+
+        panel.update_in(&mut cx, |panel, window, cx| panel.fork_thread(window, cx));
+        cx.run_until_parked();
+
+        let fork = panel.read_with(&cx, |panel, cx| {
+            let view = panel.active_thread_view(cx).expect("opened fork");
+            let view = view.read(cx);
+            let thread = view.thread.read(cx);
+            assert_eq!(thread.session_id(), &format!("{source_id}-fork").into());
+            assert!(view.history_unavailable);
+            assert!(thread.entries().is_empty());
+            view.thread.clone()
+        });
+        connection.set_next_prompt_updates(vec![acp::SessionUpdate::AgentMessageChunk(
+            acp::ContentChunk::new("reply on the fork".into()),
+        )]);
+        send_message(&panel, &mut cx);
+        assert!(
+            fork.read_with(&cx, |thread, cx| thread.to_markdown(cx))
+                .contains("reply on the fork")
+        );
+    }
+
+    #[gpui::test]
+    async fn test_fork_thread_opens_a_fork_at_the_end_cursor(cx: &mut TestAppContext) {
+        let (panel, mut cx) = setup_panel(cx).await;
+        let connection = StubAgentConnection::new().with_supports_load_session(true);
+        open_thread_with_custom_connection(&panel, connection.clone(), &mut cx);
+        let source_session_id = active_session_id(&panel, &cx);
+        connection.set_next_prompt_updates(vec![
+            acp::SessionUpdate::AgentMessageChunk(
+                acp::ContentChunk::new("done".into()).message_id("reply"),
+            ),
+            acp::SessionUpdate::CursorUpdate(
+                acp::CursorUpdate::new("end")
+                    .capabilities(
+                        acp::CursorCapabilities::new().fork(acp::CursorForkCapabilities::new()),
+                    )
+                    .anchor(acp::CursorAnchor::AgentMessage(
+                        acp::CursorMessageAnchor::new("reply", acp::CursorAnchorPosition::After),
+                    )),
+            ),
+        ]);
+        send_message(&panel, &mut cx);
+
+        panel.update_in(&mut cx, |panel, window, cx| panel.fork_thread(window, cx));
+        cx.run_until_parked();
+
+        assert_eq!(
+            connection.fork_session_calls(),
+            vec![(source_session_id.clone(), Some("end".into()))]
+        );
+        assert_eq!(
+            active_session_id(&panel, &cx),
+            format!("{source_session_id}-fork").into()
+        );
     }
 
     #[gpui::test]

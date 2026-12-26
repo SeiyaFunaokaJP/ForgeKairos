@@ -5837,8 +5837,8 @@ msgid "Whether to display inline and alongside documentation for items in the co
 msgstr "是否為自動完成選單中的項目顯示內嵌說明文件和選單側邊說明文件。"
 
 msgctxt "settings"
-msgid "Whether to enable agent features such as the agent panel, the inline assistant and commit message generation. Disabled by default."
-msgstr "是否啟用代理功能，例如代理面板、內嵌輔助以及提交訊息產生。預設為停用。"
+msgid "Whether to enable agent features such as the agent panel and commit message generation. Disabled by default."
+msgstr "是否啟用代理功能，例如代理面板以及提交訊息產生。預設為停用。"
 
 msgctxt "settings"
 msgid "Whether to enable automatic language detection in unsaved buffers."

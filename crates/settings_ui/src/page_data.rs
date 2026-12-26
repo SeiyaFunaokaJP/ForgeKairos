@@ -9882,7 +9882,7 @@ fn ai_page(cx: &App) -> SettingsPage {
             // keeping it unique is what makes the enablement audit meaningful.
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Enable Agent",
-                description: "Whether to enable agent features such as the agent panel, the inline assistant and commit message generation. Disabled by default.",
+                description: "Whether to enable agent features such as the agent panel and commit message generation. Disabled by default.",
                 field: Box::new(SettingField {
                     organization_override: None,
                     json_path: Some("agent.enabled"),

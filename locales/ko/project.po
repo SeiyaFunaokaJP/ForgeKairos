@@ -300,6 +300,9 @@ msgstr "Go 툴체인"
 msgid "Ignored while \"Allow Running Outside the Sandbox\" is off (Settings > AI > Sandbox)."
 msgstr "\"샌드박스 외부에서 실행 허용\"이 꺼져 있는 동안에는 무시됩니다 (설정 > AI > 샌드박스)."
 
+msgid "Installing {version}…"
+msgstr "{version} 설치 중…"
+
 msgid "Language server `{name}` cannot format"
 msgstr "언어 서버 `{name}`은(는) 포맷할 수 없습니다"
 
@@ -512,6 +515,9 @@ msgstr "프로젝트가 닫혔습니다"
 
 msgid "The range to rewrite has \"{subject}\". This operation would fold fixup! / squash! commits in along with it, so deal with them first, then try again."
 msgstr "다시 쓸 범위에 \"{subject}\"이(가) 있습니다. 이 작업은 fixup! / squash! 커밋도 함께 합치게 되므로 먼저 처리한 후 다시 시도하세요."
+
+msgid "The remote connection of this terminal is closed"
+msgstr "이 터미널의 원격 연결이 끊어졌습니다"
 
 msgid "The remote host asked about a kind of launch this IDE does not know"
 msgstr "원격 호스트가 이 IDE에서 알 수 없는 종류의 실행에 대해 문의했습니다"

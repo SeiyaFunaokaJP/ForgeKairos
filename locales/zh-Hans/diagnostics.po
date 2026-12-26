@@ -32,9 +32,6 @@ msgstr "展开诊断"
 msgid "Include Warnings"
 msgstr "包含警告"
 
-msgid "Inline Assist"
-msgstr "内联辅助"
-
 msgid "Next Diagnostic"
 msgstr "下一个诊断"
 

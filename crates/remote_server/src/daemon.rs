@@ -227,6 +227,8 @@ pub(crate) struct SessionRegistryOptions {
     pub proxy_http_relay: Entity<ProxyHttpRelay>,
     pub is_wsl_interop: bool,
     pub init_worktree_trust: bool,
+    #[cfg(unix)]
+    pub staged_commands: crate::exec::StagedCommandServer,
     /// Runs once the daemon has had no session for [`EMPTY_DAEMON_LINGER`].
     pub on_idle: Rc<dyn Fn(&mut App)>,
 }
@@ -238,6 +240,8 @@ pub(crate) struct SessionRegistry {
     proxy_http_relay: Entity<ProxyHttpRelay>,
     is_wsl_interop: bool,
     init_worktree_trust: bool,
+    #[cfg(unix)]
+    staged_commands: crate::exec::StagedCommandServer,
     on_idle: Rc<dyn Fn(&mut App)>,
     sessions: HashMap<String, Session>,
     next_session_id: u64,
@@ -291,6 +295,8 @@ impl SessionRegistry {
             proxy_http_relay: options.proxy_http_relay,
             is_wsl_interop: options.is_wsl_interop,
             init_worktree_trust: options.init_worktree_trust,
+            #[cfg(unix)]
+            staged_commands: options.staged_commands,
             on_idle: options.on_idle,
             sessions: HashMap::default(),
             next_session_id: 0,
@@ -373,6 +379,8 @@ impl SessionRegistry {
             move |cx| HeadlessProject::new_in_host(host, client, init_worktree_trust, cx)
         });
         crate::handle_crash_files_requests(&project, &client);
+        #[cfg(unix)]
+        self.staged_commands.handle_requests(&project, &client);
         let shutdown_requests = cx.subscribe(
             &project,
             move |this, _, event: &HeadlessProjectEvent, cx| match event {
@@ -1160,6 +1168,11 @@ mod tests {
                     proxy_http_relay,
                     is_wsl_interop: false,
                     init_worktree_trust: false,
+                    #[cfg(unix)]
+                    staged_commands: crate::exec::StagedCommandServer::start(
+                        Err("this test has no exec socket".to_string()),
+                        cx.background_executor(),
+                    ),
                     on_idle: Rc::new({
                         let exits = exits.clone();
                         move |_| exits.set(exits.get() + 1)
