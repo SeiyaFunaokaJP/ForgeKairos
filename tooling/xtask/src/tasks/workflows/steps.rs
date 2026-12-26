@@ -28,11 +28,11 @@ pub(crate) fn cargo_nextest(platform: Platform) -> Nextest {
 }
 
 /// Runs the tests of the gpui subtree. It is a workspace of its own, so `cargo_nextest` does not
-/// reach it.
+/// reach it. The tests of `gpui_visual_tests` need a font that upstream's workflow downloads first.
 pub(crate) fn cargo_nextest_gpui(platform: Platform) -> Step<Run> {
     named::run(
         platform,
-        "cargo nextest run --locked --workspace --no-fail-fast --no-tests=warn",
+        "cargo nextest run --locked --workspace --exclude gpui_visual_tests --no-fail-fast --no-tests=warn",
     )
     .working_directory("third_party/gpui")
 }
