@@ -720,14 +720,21 @@ mod tests {
         for slice in &document.slices {
             assert!(is_valid_pie_label(&slice.label), "{}", slice.label);
         }
+        // Mermaid still draws the chart, but with the second and the third
+        // slice read as one.
         let emitted = emit_pie(&document);
-        assert!(
-            crate::render_to_svg(
-                &emitted,
-                &crate::MermaidTheme::default(),
-                crate::test_svg_renderer()
-            )
-            .is_err(),
+        let parsed = crate::parse_for_render_model(&emitted).ok().flatten();
+        let labels = parsed.as_ref().map(|parsed| match parsed.model() {
+            RenderSemanticModel::Pie(model) => model
+                .sections
+                .iter()
+                .map(|section| section.label.as_str())
+                .collect::<Vec<_>>(),
+            _ => Vec::new(),
+        });
+        assert_ne!(
+            labels.as_deref(),
+            Some(&["a<b", "c=", "d>"][..]),
             "the reason for the refusal no longer holds:\n{emitted}"
         );
         let whole = crate::mermaid_model::MermaidDocument::Pie(document.clone());

@@ -1355,19 +1355,8 @@ impl ThreadView {
             Self::handle_message_editor_event,
         ));
 
-        let external_source_prompt_scroll_subscription =
-            external_source_prompt_needs_review.then(|| {
-                let editor = message_editor.read(cx).editor().clone();
-
-                cx.subscribe(
-                    &editor,
-                    |this: &mut Self, _editor, event: &EditorEvent, cx| {
-                        if matches!(event, EditorEvent::ScrollPositionChanged { .. }) {
-                            this.update_external_source_prompt_review(cx);
-                        }
-                    },
-                )
-            });
+        let external_source_prompt_scroll_subscription = external_source_prompt_needs_review
+            .then(|| Self::watch_external_source_prompt_scroll(&message_editor, cx));
 
         if let Some(config_options_view) = &config_options_view {
             subscriptions.push(cx.observe(config_options_view, |_, _, cx| cx.notify()));
@@ -2429,6 +2418,51 @@ impl ThreadView {
     }
 
     // sending
+
+    fn watch_external_source_prompt_scroll(
+        message_editor: &Entity<MessageEditor>,
+        cx: &mut Context<Self>,
+    ) -> Subscription {
+        let editor = message_editor.read(cx).editor().clone();
+        cx.subscribe(
+            &editor,
+            |this: &mut Self, _editor, event: &EditorEvent, cx| {
+                if matches!(event, EditorEvent::ScrollPositionChanged { .. }) {
+                    this.update_external_source_prompt_review(cx);
+                }
+            },
+        )
+    }
+
+    /// Puts back the warning of a prompt from outside this application, and the
+    /// review it still needs, on a thread whose box was filled again with it.
+    pub(super) fn restore_external_source_prompt_warning(
+        &mut self,
+        needs_review: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.message_editor.read(cx).text(cx).is_empty() {
+            return;
+        }
+        self.show_external_source_prompt_warning = true;
+        if needs_review && !self.external_source_prompt_needs_review {
+            // Filling the box again leaves the caret at the end, and showing the
+            // caret there would pass for having read the prompt.
+            self.message_editor
+                .read(cx)
+                .editor()
+                .clone()
+                .update(cx, |editor, cx| {
+                    editor.move_to_beginning(&Default::default(), window, cx)
+                });
+            self.external_source_prompt_needs_review = true;
+            self._external_source_prompt_scroll_subscription = Some(
+                Self::watch_external_source_prompt_scroll(&self.message_editor, cx),
+            );
+        }
+        cx.notify();
+    }
 
     fn clear_external_source_prompt_warning(&mut self, cx: &mut Context<Self>) {
         if self.show_external_source_prompt_warning || self.external_source_prompt_needs_review {

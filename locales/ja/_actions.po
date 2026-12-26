@@ -509,6 +509,11 @@ msgctxt "action"
 msgid "agents_sidebar::FocusSidebarFilter"
 msgstr "スレッドサイドバー: 絞り込みの入力欄にフォーカス"
 
+#. agents sidebar: import threads
+msgctxt "action"
+msgid "agents_sidebar::ImportThreads"
+msgstr "スレッドサイドバー: スレッドをインポート"
+
 #. agents sidebar: new thread in group
 msgctxt "action"
 msgid "agents_sidebar::NewThreadInGroup"
@@ -4819,6 +4824,11 @@ msgctxt "action"
 msgid "project_panel::Paste"
 msgstr "プロジェクトパネル: 貼り付け"
 
+#. project panel: quick look
+msgctxt "action"
+msgid "project_panel::QuickLook"
+msgstr "プロジェクトパネル: クイックルック"
+
 #. project panel: redo
 msgctxt "action"
 msgid "project_panel::Redo"
@@ -5553,6 +5563,16 @@ msgstr "ターミナル: Claude Code をサンドボックスの外で起動"
 msgctxt "action"
 msgid "terminal::OpenFileTransfer"
 msgstr "ターミナル: ファイル転送…"
+
+#. terminal: open output in editor
+msgctxt "action"
+msgid "terminal::OpenOutputInEditor"
+msgstr "ターミナル: 出力をエディターで開く"
+
+#. terminal: open selection in editor
+msgctxt "action"
+msgid "terminal::OpenSelectionInEditor"
+msgstr "ターミナル: 選択範囲をエディターで開く"
 
 #. terminal: open session log
 msgctxt "action"

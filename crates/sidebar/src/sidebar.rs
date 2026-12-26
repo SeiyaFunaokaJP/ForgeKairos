@@ -3851,17 +3851,29 @@ impl Sidebar {
         let Some(panel) = workspace.read(cx).panel::<AgentPanel>(cx) else {
             return;
         };
+        // Renaming a thread must not start its agent: with none running, the
+        // title stays in this application.
+        let outside_sandbox = thread_started_outside_sandbox(thread_id, cx);
         let connections = panel.read(cx).connection_store().clone();
-        let server = agent.server(<dyn fs::Fs>::global(cx), ThreadStore::global(cx));
-        let entry = connections.update(cx, |connections, cx| {
-            connections.request_connection(agent, server, cx)
+        let Some((connection, lease)) = connections.update(cx, |connections, cx| {
+            connections.lease_running_connection(&agent, outside_sandbox, cx)
+        }) else {
+            return;
+        };
+        let sync = store.update(cx, |store, cx| {
+            store.sync_session_title(
+                thread_id,
+                session_id,
+                title,
+                std::future::ready(Ok(connection)),
+                cx,
+            )
         });
-        let connection = entry.read(cx).wait_for_connection();
-        store
-            .update(cx, |store, cx| {
-                store.sync_session_title(thread_id, session_id, title, connection, cx)
-            })
-            .detach_and_notify_err(workspace.downgrade(), window, cx);
+        cx.spawn(async move |_| {
+            let _lease = lease;
+            sync.await
+        })
+        .detach_and_notify_err(workspace.downgrade(), window, cx);
     }
 
     fn apply_terminal_rename(

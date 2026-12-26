@@ -1089,11 +1089,6 @@ impl C4Document {
                 _ => continue,
             };
             let alias = statement.alias().unwrap_or_default().to_string();
-            // `merman` merges a boundary named `global` into the whole
-            // diagram, which `structure_error` reports.
-            if boundaries && alias == "global" {
-                continue;
-            }
             let parent = self
                 .parent(index)
                 .and_then(|start| self.items.get(start))
@@ -1435,16 +1430,41 @@ pub fn parse_c4(source: &str) -> Result<C4Document> {
         // before the C4 parser reads what is left, so a line this module keeps
         // as it is can still hide or add a declaration. What the form would
         // show has to be what `merman` draws.
+        //
+        // The first boundary is the whole diagram. It is called `global`, unless
+        // a boundary written in the source has that name. A parent with a long
+        // alias is given as its place in the list, after a NUL.
+        let root = model
+            .boundaries
+            .first()
+            .map(|boundary| boundary.alias.as_str())
+            .unwrap_or_default();
+        let parent_name = |parent: &str| {
+            if parent == root {
+                return "global".to_string();
+            }
+            parent
+                .strip_prefix('\0')
+                .and_then(|index| index.parse::<usize>().ok())
+                .and_then(|index| model.boundaries.get(index))
+                .map_or(parent, |boundary| boundary.alias.as_str())
+                .to_string()
+        };
         let shapes = model
             .shapes
             .iter()
-            .map(|shape| (shape.alias.clone(), shape.parent_boundary.clone()))
+            .map(|shape| (shape.alias.clone(), parent_name(&shape.parent_boundary)))
             .collect::<Vec<_>>();
         let boundaries = model
             .boundaries
             .iter()
-            .filter(|boundary| boundary.alias != "global")
-            .map(|boundary| (boundary.alias.clone(), boundary.parent_boundary.clone()))
+            .skip(1)
+            .map(|boundary| {
+                (
+                    boundary.alias.clone(),
+                    parent_name(&boundary.parent_boundary),
+                )
+            })
             .collect::<Vec<_>>();
         let relations = model
             .rels
@@ -2247,6 +2267,12 @@ mod tests {
                 "the reason for `{source}` should mention {expected}: {error}"
             );
         }
+
+        let alias = "境界".repeat(30);
+        let document = parse(&format!(
+            "C4Context\n    Boundary({alias}, \"B\") {{\n        Person(c, \"C\")\n        Person(d, \"D\")\n    }}"
+        ));
+        assert_eq!(document.structure_error(), None, "a long alias is fine");
 
         // `merman` 0.8 refuses an empty boundary, and a boundary whose first
         // statement is a title or an accessibility statement.

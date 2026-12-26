@@ -17,6 +17,12 @@ msgstr "언어 서버"
 msgid "A newer version of Zed changed the database."
 msgstr "최신 버전의 ForgeKairos가 데이터베이스를 변경했습니다."
 
+msgid "Allow all {operations} through Zed, from any requester. Not limited to these packages or arguments, or to a specific Node/npm executable."
+msgstr "요청한 주체와 관계없이 ForgeKairos를 통한 {operations} 작업을 모두 허용합니다. 표시된 패키지나 인수 또는 특정 Node/npm 실행 파일로 한정되지 않습니다."
+
+msgid "Allow this operation for this resource from any requester."
+msgstr "요청한 주체와 관계없이 이 리소스에 대한 이 작업을 허용합니다."
+
 msgid "Are you sure you want to restart?"
 msgstr "다시 시작하시겠습니까?"
 
@@ -115,6 +121,18 @@ msgstr "드롭한 경로를 WSL 경로로 변환하지 못했습니다"
 
 msgid "Customize Keymaps"
 msgstr "키맵 사용자 지정"
+
+msgid "Deny all pending requests"
+msgstr "대기 중인 요청 모두 거부"
+
+msgid "Deny all {operations} through Zed, from any requester. Not limited to these packages or arguments, or to a specific Node/npm executable."
+msgstr "요청한 주체와 관계없이 ForgeKairos를 통한 {operations} 작업을 모두 거부합니다. 표시된 패키지나 인수 또는 특정 Node/npm 실행 파일로 한정되지 않습니다."
+
+msgid "Deny this operation for this resource from any requester."
+msgstr "요청한 주체와 관계없이 이 리소스에 대한 이 작업을 거부합니다."
+
+msgid "Details"
+msgstr "세부 정보"
 
 msgid "Discard Edits"
 msgstr "편집 내용 버리기"
@@ -221,6 +239,9 @@ msgstr "제목 크기"
 msgid "Hide Button"
 msgstr "버튼 숨기기"
 
+msgid "Hide details"
+msgstr "세부 정보 숨기기"
+
 msgid "Hide {icon_tooltip}"
 msgstr "{icon_tooltip} 숨기기"
 
@@ -278,8 +299,14 @@ msgstr "새 창"
 msgid "New…"
 msgstr "새로 만들기…"
 
+msgid "Next request"
+msgstr "다음 요청"
+
 msgid "No matching channel was found. Please check the link and try again."
 msgstr "일치하는 채널을 찾을 수 없습니다. 링크를 확인하고 다시 시도하세요."
+
+msgid "Node.js executable path lookups"
+msgstr "Node.js 실행 파일 경로 조회"
 
 msgid "Open"
 msgstr "열기"
@@ -332,6 +359,9 @@ msgstr "개요"
 msgid "Overwrite"
 msgstr "덮어쓰기"
 
+msgid "Permission required"
+msgstr "권한 필요"
+
 msgid "Pin Tab"
 msgstr "탭 고정"
 
@@ -343,6 +373,9 @@ msgstr "계속하려면 로그인하세요."
 
 msgid "Pop Out to New Window"
 msgstr "새 창으로 분리"
+
+msgid "Previous request"
+msgstr "이전 요청"
 
 msgid "Project settings from being applied"
 msgstr "프로젝트 설정 적용"
@@ -554,11 +587,26 @@ msgstr "다른 사람의 프로젝트 폴더는 변경할 수 없습니다"
 msgid "Your are running an unsupported version of Zed. Please update to continue."
 msgstr "지원되지 않는 버전의 ForgeKairos를 실행 중입니다. 계속하려면 업데이트하세요."
 
+msgid "bundled npm version checks (npm --version)"
+msgstr "번들 npm 버전 확인(npm --version)"
+
 msgid "empty project"
 msgstr "빈 프로젝트"
 
+msgid "npm installs"
+msgstr "npm 설치"
+
+msgid "npm registry version lookups"
+msgstr "npm 레지스트리 버전 조회"
+
+msgid "other npm subcommands"
+msgstr "기타 npm 하위 명령 실행"
+
 msgid "{display_path} is inside a WSL filesystem, some features may not work unless you open it with WSL remote"
 msgstr "{display_path}이(가) WSL 파일 시스템 내부에 있습니다. WSL 원격으로 열지 않으면 일부 기능이 작동하지 않을 수 있습니다"
+
+msgid "{position} of {pending_count}"
+msgstr "{position}/{pending_count}"
 
 msgid "{server} asks to open this address in your browser:\n\n{url}"
 msgstr "{server}이(가) 브라우저에서 다음 주소를 열도록 요청합니다:\n\n{url}"
@@ -594,3 +642,15 @@ msgstr "확대"
 msgctxt "pane"
 msgid "Zoom Out"
 msgstr "축소"
+
+msgctxt "resource approval"
+msgid "Allow"
+msgstr "허용"
+
+msgctxt "resource approval"
+msgid "Always"
+msgstr "항상"
+
+msgctxt "resource approval"
+msgid "Deny"
+msgstr "거부"

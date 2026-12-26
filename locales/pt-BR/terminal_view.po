@@ -410,6 +410,12 @@ msgstr "Abrir local do arquivo de log"
 msgid "Open Log in Editor"
 msgstr "Abrir log no editor"
 
+msgid "Open Output in Editor"
+msgstr "Abrir saída no editor"
+
+msgid "Open Selection in Editor"
+msgstr "Abrir seleção no editor"
+
 msgid "Open Settings"
 msgstr "Abrir configurações"
 

@@ -518,6 +518,11 @@ msgctxt "action documentation"
 msgid "agents_sidebar::FocusSidebarFilter"
 msgstr "サイドバーの検索 (絞り込み) の入力欄にフォーカスを移動します。"
 
+#. Opens the modal that imports threads from external agents.
+msgctxt "action documentation"
+msgid "agents_sidebar::ImportThreads"
+msgstr "外部エージェントのスレッドをインポートするダイアログを開きます。"
+
 #. Creates a new thread in the currently selected or active project group.
 msgctxt "action documentation"
 msgid "agents_sidebar::NewThreadInGroup"
@@ -4682,6 +4687,11 @@ msgctxt "action documentation"
 msgid "project_panel::Paste"
 msgstr "以前に切り取りまたはコピーした項目を貼り付けます。"
 
+#. Previews the selected local file with Quick Look on macOS.
+msgctxt "action documentation"
+msgid "project_panel::QuickLook"
+msgstr "選択したローカルファイルを macOS のクイックルックでプレビューします。"
+
 #. Redoes the last undone file operation.
 msgctxt "action documentation"
 msgid "project_panel::Redo"
@@ -5221,6 +5231,16 @@ msgstr "Claude Code CLI を、サンドボックスの外 (ForgeKairos 本体の
 msgctxt "action documentation"
 msgid "terminal::OpenFileTransfer"
 msgstr "SFTP / SCP / FTP でリモートホストとファイルをやり取りする 2 ペインの画面を開きます。"
+
+#. Opens the terminal output in a new untitled buffer.
+msgctxt "action documentation"
+msgid "terminal::OpenOutputInEditor"
+msgstr "ターミナルの出力を新しい無題のバッファーで開きます。"
+
+#. Opens the selected terminal text in a new untitled buffer.
+msgctxt "action documentation"
+msgid "terminal::OpenSelectionInEditor"
+msgstr "ターミナルで選択したテキストを新しい無題のバッファーで開きます。"
 
 #. Reveals the log file being recorded in the file manager.
 msgctxt "action documentation"

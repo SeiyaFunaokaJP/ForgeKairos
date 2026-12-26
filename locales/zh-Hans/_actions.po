@@ -509,6 +509,11 @@ msgctxt "action"
 msgid "agents_sidebar::FocusSidebarFilter"
 msgstr "会话侧边栏: 聚焦筛选输入框"
 
+#. agents sidebar: import threads
+msgctxt "action"
+msgid "agents_sidebar::ImportThreads"
+msgstr "会话侧边栏: 导入会话"
+
 #. agents sidebar: new thread in group
 msgctxt "action"
 msgid "agents_sidebar::NewThreadInGroup"
@@ -4819,6 +4824,11 @@ msgctxt "action"
 msgid "project_panel::Paste"
 msgstr "项目面板: 粘贴"
 
+#. project panel: quick look
+msgctxt "action"
+msgid "project_panel::QuickLook"
+msgstr "项目面板: 快速查看"
+
 #. project panel: redo
 msgctxt "action"
 msgid "project_panel::Redo"
@@ -5553,6 +5563,16 @@ msgstr "终端: 在沙盒外启动 Claude Code"
 msgctxt "action"
 msgid "terminal::OpenFileTransfer"
 msgstr "终端: 文件传输…"
+
+#. terminal: open output in editor
+msgctxt "action"
+msgid "terminal::OpenOutputInEditor"
+msgstr "终端: 在编辑器中打开输出"
+
+#. terminal: open selection in editor
+msgctxt "action"
+msgid "terminal::OpenSelectionInEditor"
+msgstr "终端: 在编辑器中打开所选内容"
 
 #. terminal: open session log
 msgctxt "action"

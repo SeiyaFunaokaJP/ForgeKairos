@@ -152,7 +152,7 @@ const GANTT: &str = concat!(
     "  \u{8981}\u{4ef6}\u{5b9a}\u{7fa9} :a1, 2024-01-01, 10d\n",
     "  \u{9032}\u{6357} 50%% \u{5b8c}\u{4e86} :after a1, 3d\n",
     "  section \u{5b9f}\u{88c5}\n",
-    "  \u{4f5c}\u{308b} :done, 2024-01-20, 5d; \u{7121}\u{8996}\n",
+    "  \u{4f5c}\u{308b} :done, 2024-01-20, 5d\n",
     "  \u{30ea}\u{30ea}\u{30fc}\u{30b9} :milestone, m1, 2024-01-25, 0d\n",
 );
 
@@ -384,7 +384,7 @@ fn an_er_attribute_is_its_name_in_the_entities_blocks() {
         "a rendered name that is not the one counted means the count drifted"
     );
 
-    for word in ["PK", "two words", "a,b", ""] {
+    for word in ["PK", "two words", "a;b", ""] {
         assert!(
             write_refusal(MermaidLabelQuoting::ErAttributeName, word, &[]).is_some(),
             "{word:?} is not an attribute name"

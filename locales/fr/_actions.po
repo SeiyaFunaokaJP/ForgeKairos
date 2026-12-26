@@ -509,6 +509,11 @@ msgctxt "action"
 msgid "agents_sidebar::FocusSidebarFilter"
 msgstr "Barre latérale des conversations : placer le focus sur le filtre"
 
+#. agents sidebar: import threads
+msgctxt "action"
+msgid "agents_sidebar::ImportThreads"
+msgstr "Barre latérale des conversations : importer des conversations"
+
 #. agents sidebar: new thread in group
 msgctxt "action"
 msgid "agents_sidebar::NewThreadInGroup"
@@ -4819,6 +4824,11 @@ msgctxt "action"
 msgid "project_panel::Paste"
 msgstr "Panneau de projet : coller"
 
+#. project panel: quick look
+msgctxt "action"
+msgid "project_panel::QuickLook"
+msgstr "Panneau de projet : Coup d'œil"
+
 #. project panel: redo
 msgctxt "action"
 msgid "project_panel::Redo"
@@ -5553,6 +5563,16 @@ msgstr "Terminal : lancer Claude Code hors du bac à sable"
 msgctxt "action"
 msgid "terminal::OpenFileTransfer"
 msgstr "Terminal : ouvrir le transfert de fichiers…"
+
+#. terminal: open output in editor
+msgctxt "action"
+msgid "terminal::OpenOutputInEditor"
+msgstr "Terminal : ouvrir la sortie dans l'éditeur"
+
+#. terminal: open selection in editor
+msgctxt "action"
+msgid "terminal::OpenSelectionInEditor"
+msgstr "Terminal : ouvrir la sélection dans l'éditeur"
 
 #. terminal: open session log
 msgctxt "action"

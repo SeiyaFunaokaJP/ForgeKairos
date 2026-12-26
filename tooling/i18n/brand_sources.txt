@@ -99,7 +99,6 @@ crates/language_models/src/provider/cloud.rs	service	You are not signed in to yo
 crates/language_models_cloud/src/language_models_cloud.rs	service	Not signed in to Zed.
 crates/language_models_cloud/src/language_models_cloud.rs	service	Zed rejected the credentials for this request.
 crates/markdown/examples/markdown_as_child.rs	dev	Zed Mono
-crates/managed_resources/src/managed_resources.rs	pending	permission for Zed to manage this binary was denied
 crates/node_runtime/src/node_runtime.rs	log	Zed managed Node.js binary at {} failed check with output: {:?}
 crates/node_runtime/src/node_runtime.rs	log	Zed managed Node.js binary at {} failed check. Error: {}
 crates/onboarding/src/basics_page.rs	identifier	Welcome Zed Agent Sign In Clicked

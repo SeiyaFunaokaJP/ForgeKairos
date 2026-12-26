@@ -410,6 +410,12 @@ msgstr "Speicherort der Protokolldatei öffnen"
 msgid "Open Log in Editor"
 msgstr "Protokoll im Editor öffnen"
 
+msgid "Open Output in Editor"
+msgstr "Ausgabe im Editor öffnen"
+
+msgid "Open Selection in Editor"
+msgstr "Auswahl im Editor öffnen"
+
 msgid "Open Settings"
 msgstr "Einstellungen öffnen"
 

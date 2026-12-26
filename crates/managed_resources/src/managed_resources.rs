@@ -299,7 +299,7 @@ impl ResourcePermissions {
 
 #[derive(Clone, Debug, thiserror::Error)]
 pub enum ResourceAccessError {
-    #[error("permission for Zed to manage this binary was denied")]
+    #[error("permission for {} to manage this binary was denied", branding::CURRENT.product_name)]
     Denied,
     #[error("permission denied: {}", .0.description())]
     CommandDenied(ResourceCommand),
@@ -781,6 +781,19 @@ mod tests {
                 .expect("default permissions")
                 .into()
         }
+    }
+
+    /// The message reaches the user, whose application is not called Zed.
+    #[test]
+    fn a_refusal_names_this_application() {
+        assert_eq!(
+            ResourceAccessError::Denied.to_string(),
+            format!(
+                "permission for {} to manage this binary was denied",
+                branding::CURRENT.product_name
+            )
+        );
+        assert!(!ResourceAccessError::Denied.to_string().contains("Zed"));
     }
 
     fn deny_obtain_allow_commands(

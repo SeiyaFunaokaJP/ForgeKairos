@@ -197,6 +197,9 @@ msgstr "Colar"
 msgid "Project Panel"
 msgstr "Painel do projeto"
 
+msgid "Quick Look"
+msgstr "Visualização Rápida"
+
 msgid "Redo"
 msgstr "Refazer"
 

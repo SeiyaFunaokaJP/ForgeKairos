@@ -410,6 +410,12 @@ msgstr "Abrir la ubicación del archivo de registro"
 msgid "Open Log in Editor"
 msgstr "Abrir el registro en el editor"
 
+msgid "Open Output in Editor"
+msgstr "Abrir la salida en el editor"
+
+msgid "Open Selection in Editor"
+msgstr "Abrir la selección en el editor"
+
 msgid "Open Settings"
 msgstr "Abrir configuración"
 

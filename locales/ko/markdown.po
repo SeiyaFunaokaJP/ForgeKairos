@@ -80,8 +80,8 @@ msgstr "시퀀스 다이어그램 텍스트는 비워 둘 수 없습니다. \"Me
 msgid "Several elements share this name or ID, so it cannot be edited here. Fix it in \"Edit Mermaid Diagram\"."
 msgstr "여러 요소가 이 이름 또는 ID를 공유하므로 여기에서 편집할 수 없습니다. \"Mermaid 다이어그램 편집\"에서 수정하세요."
 
-msgid "The attribute name contains characters that cannot be used. Whitespace, `,`, `\"`, `{{`, `}}`, `#`, `%`, `;` and key names such as `PK` are not allowed."
-msgstr "속성 이름에 사용할 수 없는 문자가 포함되어 있습니다. 공백, `,`, `\"`, `{{`, `}}`, `#`, `%`, `;` 및 `PK` 같은 키 이름은 사용할 수 없습니다."
+msgid "The attribute name contains characters that cannot be used. Whitespace, `\"`, `{{`, `}}`, `#`, `%`, `;` and key names such as `PK` are not allowed."
+msgstr "속성 이름에 사용할 수 없는 문자가 포함되어 있습니다. 공백, `\"`, `{{`, `}}`, `#`, `%`, `;` 및 `PK` 같은 키 이름은 사용할 수 없습니다."
 
 msgid "The source location of this label could not be found."
 msgstr "이 레이블의 소스 위치를 찾을 수 없습니다."

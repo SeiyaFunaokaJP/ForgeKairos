@@ -74,6 +74,9 @@ msgstr "節點標籤不可包含換行。"
 msgid "A node name cannot contain line breaks."
 msgstr "節點名稱不可包含換行。"
 
+msgid "A participant appears in the diagram before the `box` that contains it. Move the `box` to the top, or edit it as text."
+msgstr "有參與者在包含它的 `box` 之前就已出現在圖表中。請將 `box` 移至開頭，或以文字編輯。"
+
 msgid "A space is needed after `:` ({trimmed})."
 msgstr "`:` 之後需要空格（{trimmed}）。"
 
@@ -748,9 +751,6 @@ msgstr "Mermaid 會將 `<tag attribute=\"…\">` 的 `\"` 讀取為 `'`，這會
 msgid "Mermaid reads the rest of the `eventmodeling` line ({tail}) as the first frame. Move it to the next line, then open it again."
 msgstr "Mermaid 會將 `eventmodeling` 行的其餘部分（{tail}）讀取為第一個框架。請將其移至下一行，然後再次開啟。"
 
-msgid "Mermaid reads the second `space` in `{line}` as a block named `space`. The structured editor does not support it."
-msgstr "Mermaid 會將 `{line}` 中的第二個 `space` 讀取為名為 `space` 的區塊。結構化編輯器不支援此情況。"
-
 msgid "Mermaid removes the `;` that follows `:#…` after `style` or `classDef` before reading the line, so writing it back would change its meaning ({trimmed}). Add a space after the `:`, or edit it as text."
 msgstr "Mermaid 在讀取該行之前，會移除 `style` 或 `classDef` 之後 `:#…` 後面的 `;`，因此寫回會改變其意義（{trimmed}）。請在 `:` 之後加上空格，或以文字編輯。"
 
@@ -1012,8 +1012,8 @@ msgstr "體育場形 ([ ])"
 msgid "Stadium ([start])"
 msgstr "體育場形 ([開始])"
 
-msgid "Start a new line after `{{` ({statement}). Mermaid cannot read a member block written on one line either."
-msgstr "請在 `{{` 之後換行（{statement}）。Mermaid 也無法讀取寫在單行中的成員區塊。"
+msgid "Start a new line after `{{` ({statement}), then open it again."
+msgstr "請在 `{{` 之後換行（{statement}），然後重新開啟。"
 
 msgid "Start a new line after `{{` ({statement}). The structured editor does not support a composite state written on one line."
 msgstr "請在 `{{` 之後換行（{statement}）。結構化編輯器不支援寫在單行中的複合狀態。"
@@ -1059,6 +1059,9 @@ msgstr "無法使用 ID `{id}`（不可包含 `\"`、`%%` 或換行）。"
 
 msgid "The ID `{id}` cannot be used (spaces and the symbols ( ) [ ] {{ }} < > : - \" ' , % = ~ ; # & | \\ / ` are not allowed, nor are end / space / columns / class / classDef / style / block / root)."
 msgstr "無法使用 ID `{id}`（不允許空格與符號 ( ) [ ] {{ }} < > : - \" ' , % = ~ ; # & | \\ / `，也不允許 end / space / columns / class / classDef / style / block / root）。"
+
+msgid "The ID `{id}` cannot be used because Mermaid reads the `{keyword}` at its start as a keyword."
+msgstr "無法使用 ID `{id}`，因為 Mermaid 會將其開頭的 `{keyword}` 讀取為關鍵字。"
 
 msgid "The ID `{id}` is not supported by the structured editor ({statement}). `,`, `#`, `;` and line breaks cannot be used, and tag names such as `done` cannot be IDs."
 msgstr "結構化編輯器不支援 ID `{id}`（{statement}）。不能使用 `,`、`#`、`;` 與換行，且 `done` 等標籤名稱不能作為 ID。"
@@ -1161,9 +1164,6 @@ msgstr "無法使用座標軸 ID `{}`。{id_rule}"
 
 msgid "The block `{id}` is placed twice ({line}). Mermaid ignores the second one, so merge them into one, then open the editor again."
 msgstr "區塊 `{id}` 放置了兩次（{line}）。Mermaid 會忽略第二個，請將其合併為一個，然後再次開啟編輯器。"
-
-msgid "The block right after `space` in `{line}` cannot have a width (Mermaid cannot read it)."
-msgstr "`{line}` 中緊接在 `space` 之後的區塊不能有寬度（Mermaid 無法讀取）。"
 
 msgid "The boundary `{alias}` is empty. Mermaid cannot draw an empty boundary, so put at least one element in it or delete the boundary."
 msgstr "邊界 `{alias}` 是空的。Mermaid 無法繪製空的邊界，請在其中放入至少一個元素，或刪除此邊界。"
@@ -1450,8 +1450,8 @@ msgstr "節點 `{name}` 的巢狀層級過深（Mermaid 最多允許 {MAX_TREE_V
 msgid "The node `{}` is two or more levels deeper than its parent."
 msgstr "節點 `{}` 比其父項深兩層以上。"
 
-msgid "The node name “{name}” cannot be used (it cannot be empty, have spaces at either end, or contain line breaks or `\"\"`)."
-msgstr "無法使用節點名稱「{name}」（不可為空、兩端不可有空格，也不可包含換行或 `\"\"`）。"
+msgid "The node name “{name}” cannot be used (only ASCII letters, digits and symbols, with no space at either end)."
+msgstr "無法使用節點名稱「{name}」（僅限 ASCII 英文字母、數字與符號，兩端不可有空格）。"
 
 msgid "The number of columns must be a whole number of 1 or more, or auto."
 msgstr "欄數必須是 1 以上的整數，或 auto。"
@@ -2131,6 +2131,9 @@ msgstr "無法將此行讀取為圓餅圖的扇區（{statement}）。請以 `\"
 msgid "Tick count (ticks)"
 msgstr "刻度數（ticks）"
 
+msgid "To give `{target}` a class or a style, change its ID to one with only ASCII letters, digits and `_`."
+msgstr "若要為 `{target}` 設定類別或樣式，請將其 ID 改為僅包含 ASCII 英文字母、數字與 `_`。"
+
 msgid "To give task `{}` an ID, make its start a date or `after`."
 msgstr "若要為工作 `{}` 指定 ID，請將其開始設為日期或 `after`。"
 
@@ -2613,9 +2616,6 @@ msgstr "`{}` 未啟動，因此無法停止啟動。"
 
 msgid "accTitle / accDescr on a line with `;` is not supported by the structured editor ({trimmed}). Write one per line."
 msgstr "結構化編輯器不支援位於含有 `;` 的行上的 accTitle / accDescr（{trimmed}）。請每行撰寫一個。"
-
-msgid "accTitle / accDescr with an unclosed `\"` or `[` is not supported by the structured editor ({trimmed}). Mermaid reads the lines after it as part of the description."
-msgstr "結構化編輯器不支援含有未閉合 `\"` 或 `[` 的 accTitle / accDescr（{trimmed}）。Mermaid 會將其後的各行讀取為描述的一部分。"
 
 msgid "arrow `{}`"
 msgstr "箭頭 `{}`"

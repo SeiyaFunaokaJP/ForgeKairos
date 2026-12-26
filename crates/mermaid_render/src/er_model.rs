@@ -293,12 +293,30 @@ impl ErDocument {
                         entity.name
                     ));
                 }
-                for word in [&attribute.type_name, &attribute.name] {
-                    if !is_writable_attribute_word(word) {
-                        return Some(i18n::t!(
-                            "`{word}` cannot be used as an attribute type or name."
-                        ));
-                    }
+                let generic_type = attribute.type_name.contains('~');
+                // Mermaid reads a generic type to the last `~` of its line, so
+                // nothing after one can hold another.
+                let word = if !is_valid_attribute_type(&attribute.type_name) {
+                    Some(&attribute.type_name)
+                } else if !is_valid_attribute_word(&attribute.name)
+                    || (generic_type && attribute.name.contains('~'))
+                {
+                    Some(&attribute.name)
+                } else {
+                    None
+                };
+                if let Some(word) = word {
+                    return Some(i18n::t!(
+                        "`{word}` cannot be used as an attribute type or name."
+                    ));
+                }
+                if let Some(comment) = &attribute.trailing_comment
+                    && comment.contains('~')
+                    && (generic_type || attribute.name.contains('~'))
+                {
+                    return Some(i18n::t!(
+                        "`{comment}` cannot be written as an end-of-line comment."
+                    ));
                 }
             }
             for class in &entity.classes {
@@ -605,11 +623,7 @@ fn entity_declaration(entity: &ErEntity) -> String {
 }
 
 fn attribute_declaration(attribute: &ErAttribute) -> String {
-    let mut out = format!(
-        "{} {}",
-        escape_attribute_word(&attribute.type_name),
-        escape_attribute_word(&attribute.name)
-    );
+    let mut out = format!("{} {}", attribute.type_name, attribute.name);
     if !attribute.keys.is_empty() {
         let keys = attribute
             .keys
@@ -620,7 +634,12 @@ fn attribute_declaration(attribute: &ErAttribute) -> String {
         let _ = write!(out, " {keys}");
     }
     if let Some(comment) = &attribute.comment {
-        let _ = write!(out, " \"{}\"", escape_quoted(comment));
+        let mut comment = escape_quoted(comment);
+        // Mermaid reads a generic type to the last `~` of its line.
+        if attribute.type_name.contains('~') || attribute.name.contains('~') {
+            comment = comment.replace('~', "#126;");
+        }
+        let _ = write!(out, " \"{comment}\"");
     }
     out
 }
@@ -691,40 +710,56 @@ pub fn is_valid_entity_name(name: &str) -> bool {
     !name.is_empty()
 }
 
-/// Whether `word` can be used as an attribute's type or name.
+/// Whether `word` can be used as an attribute's name, or as its type (see
+/// [`is_valid_attribute_type`] for the `?` a type may end with).
 ///
 /// Mermaid's attribute lexer takes a much narrower set of characters than the
-/// rest of the grammar, and reads a bare `PK` / `FK` / `UK` as a key rather
-/// than as a word.
+/// rest of the grammar, and it does not know the `#…;` entity shorthand, so a
+/// character outside the set cannot be written at all.
 pub fn is_valid_attribute_word(word: &str) -> bool {
-    if word.is_empty()
-        || ErAttributeKey::ALL
-            .iter()
-            .any(|key| word.eq_ignore_ascii_case(key.keyword()))
-    {
-        return false;
-    }
-    if word.chars().any(|character| {
-        character.is_whitespace() || matches!(character, ',' | '"' | '{' | '}' | '#' | '%' | ';')
+    let word_character = |character: char| character.is_ascii_alphanumeric() || character == '_';
+    // Mermaid cuts `PK` / `FK` / `UK` off as a key wherever the word goes on
+    // with anything but a letter, a digit or `_`.
+    if ErAttributeKey::ALL.iter().any(|key| {
+        let keyword = key.keyword();
+        word.get(..keyword.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(keyword))
+            && !word
+                .get(keyword.len()..)
+                .is_some_and(|rest| rest.starts_with(word_character))
     }) {
         return false;
     }
     // Two or more tildes make the word one of Mermaid's generic types, which
     // it takes verbatim.
-    if word.chars().filter(|character| *character == '~').count() >= 2 {
-        return true;
+    if word.matches('~').count() >= 2 {
+        return !word.starts_with('?')
+            && !word.contains(|character: char| {
+                character.is_whitespace()
+                    || character.is_control()
+                    || matches!(character, ',' | '"' | '`' | '{' | '}' | '#' | '%' | ';')
+            });
     }
+    let letter =
+        |character: char| character.is_ascii_alphabetic() || character == 'µ' || character >= 'À';
     let mut characters = word.chars();
-    let Some(first) = characters.next() else {
-        return false;
-    };
-    let first_ok = first == '*' || first == '_' || first.is_alphabetic() || !first.is_ascii();
-    first_ok
+    characters
+        .next()
+        .is_some_and(|first| letter(first) || matches!(first, '*' | '_'))
         && characters.all(|character| {
-            !character.is_ascii()
-                || character.is_alphanumeric()
-                || matches!(character, '*' | '-' | '_' | '[' | ']' | '(' | ')')
+            letter(character)
+                || character.is_ascii_digit()
+                || matches!(
+                    character,
+                    '*' | '-' | '_' | '.' | ',' | '[' | ']' | '(' | ')'
+                )
         })
+}
+
+/// Whether `word` can be used as an attribute's type: a word, with a `?` after
+/// it for a nullable one.
+pub fn is_valid_attribute_type(word: &str) -> bool {
+    is_valid_attribute_word(word.strip_suffix('?').unwrap_or(word))
 }
 
 /// Whether `name` can be used as a class name in `:::`.
@@ -784,58 +819,6 @@ fn escape_quoted(text: &str) -> String {
         }
     }
     out
-}
-
-/// Attribute words are written bare, so every character Mermaid's attribute
-/// lexer would refuse at that position becomes the `#…;` entity shorthand,
-/// which the preprocessor turns into a placeholder of characters it accepts
-/// everywhere. A word decoded out of a diagram written by hand can hold any
-/// character at all, which is why the escape cannot be a fixed short list.
-fn escape_attribute_word(word: &str) -> String {
-    // Two or more tildes make the word one of Mermaid's generic types, which it
-    // takes verbatim apart from the characters that end a word.
-    let generic = word.chars().filter(|character| *character == '~').count() >= 2;
-    let mut out = String::with_capacity(word.len());
-    for (offset, character) in word.char_indices() {
-        if attribute_character_is_bare(character, offset == 0, generic) {
-            out.push(character);
-        } else {
-            let _ = write!(out, "#{};", character as u32);
-        }
-    }
-    out
-}
-
-fn attribute_character_is_bare(character: char, first: bool, generic: bool) -> bool {
-    if character.is_whitespace()
-        || matches!(character, ',' | '"' | '{' | '}' | '#' | '%' | ';')
-        || character.is_control()
-    {
-        return false;
-    }
-    if generic {
-        return true;
-    }
-    if first {
-        return character == '*'
-            || character == '_'
-            || character.is_alphabetic()
-            || !character.is_ascii();
-    }
-    !character.is_ascii()
-        || character.is_ascii_alphanumeric()
-        || matches!(character, '*' | '-' | '_' | '[' | ']' | '(' | ')')
-}
-
-/// Whether [`escape_attribute_word`] can write `word` so that Mermaid reads it
-/// back. Wider than [`is_valid_attribute_word`], which is the editor's own
-/// rule for what a user may type: a word a diagram written by hand carried
-/// through the entity shorthand still has to survive being written out again.
-fn is_writable_attribute_word(word: &str) -> bool {
-    !word.is_empty()
-        && !ErAttributeKey::ALL
-            .iter()
-            .any(|key| word.eq_ignore_ascii_case(key.keyword()))
 }
 
 /// What the line scanner recovers from the source text that the parsed model
@@ -2245,7 +2228,6 @@ mod tests {
         assert!(!is_valid_attribute_word(""));
         assert!(!is_valid_attribute_word("PK"));
         assert!(!is_valid_attribute_word("a b"));
-        assert!(!is_valid_attribute_word("a,b"));
         assert!(!is_valid_attribute_word("a\"b"));
         assert!(!is_valid_attribute_word("1st"));
 
@@ -2268,21 +2250,80 @@ mod tests {
     /// point of the check above.
     #[test]
     fn accepted_attribute_words_round_trip() {
-        for word in ["int", "列名", "list~string~", "value[0]", "a-b", "_x"] {
+        for word in [
+            "int",
+            "列名",
+            "value[0]",
+            "a-b",
+            "_x",
+            "a.b",
+            "a,b",
+            "decimal(10,2)",
+            "a×b",
+            "µ",
+            "𠮷",
+            "*",
+            "PKx",
+            "fk_",
+            "list~string~",
+            "map~a~b~",
+            "~~",
+        ] {
             assert!(is_valid_attribute_word(word), "`{word}` should be accepted");
-            let source =
-                format!("erDiagram\n{INDENT}A {{\n{INDENT}{INDENT}{word} {word}\n{INDENT}}}");
-            let document = parse_er(&source)
-                .unwrap_or_else(|error| panic!("`{word}` should parse: {error}\n{source}"));
-            let attribute = document
-                .entities
-                .first()
-                .and_then(|entity| entity.attributes.first())
-                .unwrap_or_else(|| panic!("`{word}` should produce an attribute\n{source}"));
-            assert_eq!(attribute.type_name, word);
-            assert_eq!(attribute.name, word);
-            assert_stable(&source);
+            for (type_name, name) in [(word, "id"), ("int", word)] {
+                let source = format!(
+                    "erDiagram\n{INDENT}A {{\n{INDENT}{INDENT}{type_name} {name}\n{INDENT}}}"
+                );
+                let document = parse_er(&source)
+                    .unwrap_or_else(|error| panic!("`{word}` should parse: {error}\n{source}"));
+                let attribute = document
+                    .entities
+                    .first()
+                    .and_then(|entity| entity.attributes.first())
+                    .unwrap_or_else(|| panic!("`{word}` should produce an attribute\n{source}"));
+                assert_eq!(attribute.type_name, type_name);
+                assert_eq!(attribute.name, name);
+                assert_eq!(assert_stable(&source), source);
+                assert_renders(&source);
+            }
         }
+        let nullable =
+            "erDiagram\n    A {\n        string? name\n        list~a~? 名前 \"x#126;y\"\n    }";
+        assert_eq!(assert_stable(nullable), nullable);
+        assert_renders(nullable);
+    }
+
+    /// What the editor refuses, Mermaid has to refuse or read as something
+    /// else; a check for a word it does read would only be in the way.
+    #[test]
+    fn refused_attribute_words_do_not_reach_the_model_as_themselves() {
+        let read_back = |type_name: &str, name: &str| {
+            let source = format!("erDiagram\n A {{\n  {type_name} {name}\n }}");
+            let parsed = crate::parse_for_render_model(&source).ok().flatten()?;
+            let RenderSemanticModel::Er(model) = parsed.model() else {
+                return None;
+            };
+            let attribute = model.entities.get("A")?.attributes.first()?;
+            Some((attribute.ty.clone(), attribute.name.clone()))
+        };
+        for word in [
+            "", "a b", "PK", "fk", "pk.x", "UK(1)", "pk~a~", "a#35;b", "a\"b", "1st", "[a]", "a~b",
+            "a²", "a;b", "a%b", "?", "`a b`",
+        ] {
+            assert!(!is_valid_attribute_word(word), "{word}");
+            let name = "id".to_string();
+            assert_ne!(
+                read_back(word, &name),
+                Some((word.to_string(), name)),
+                "{word}"
+            );
+        }
+        let (type_name, name) = ("list~a~", "list~b~");
+        assert!(is_valid_attribute_type(type_name) && is_valid_attribute_word(name));
+        assert_ne!(
+            read_back(type_name, name),
+            Some((type_name.to_string(), name.to_string()))
+        );
     }
 
     #[test]
@@ -2423,55 +2464,65 @@ mod tests {
         }
     }
 
-    /// An attribute word is written bare, and the entity shorthand lets a
-    /// diagram written by hand put any character in one. The escape has to
-    /// cover all of them, not just the three that also mean something to the
-    /// rest of the grammar.
+    /// Mermaid quotes an attribute word it could not lex bare in backticks. The
+    /// editor writes words bare, so it refuses the ones that need the quotes
+    /// instead of writing a line Mermaid cannot read.
     #[test]
-    fn attribute_words_with_decoded_characters_survive() {
-        let source = "erDiagram\n  A {\n    int a#quot;b\n    string x#35;y\n    int 名前\n  }";
-        let document = parse_er(source).expect("source should parse");
-        assert_eq!(
-            document.entities.first().map(|entity| entity
-                .attributes
-                .iter()
-                .map(|attribute| attribute.name.as_str())
-                .collect::<Vec<_>>()),
-            Some(vec!["a\"b", "x#y", "名前"])
-        );
-        assert_renders(&assert_stable(source));
-
-        for (type_name, name) in [
-            ("a b", "id"),
-            ("PK", "id"),
-            ("int", "a,b"),
-            ("int", "a\"b"),
-            ("int", "1st"),
-            ("list~a~", "generic"),
-            ("int", ""),
-        ] {
-            let mut document = ErDocument::empty();
-            document.entities.push(ErEntity {
-                name: "A".into(),
-                alias: None,
-                attributes: vec![ErAttribute {
-                    type_name: type_name.into(),
-                    name: name.into(),
-                    keys: Vec::new(),
-                    comment: None,
-                    trailing_comment: None,
-                }],
-                classes: Vec::new(),
-                trailing_comment: None,
-            });
-            let emitted = emit_er(&document);
-            if document.structure_error().is_some() {
-                continue;
-            }
-            let parsed = parse_er(&emitted)
-                .unwrap_or_else(|error| panic!("`{type_name}` / `{name}`: {error}\n{emitted}"));
-            assert_eq!(parsed.entities, document.entities, "{emitted}");
+    fn attribute_words_that_cannot_be_written_bare_are_refused() {
+        for line in ["`a b` id", "int `a b`", "int `1st`", "list~a b~ id"] {
+            let source = format!("erDiagram\n  A {{\n    {line}\n  }}");
+            assert!(crate::parse_for_render_model(&source).is_ok(), "{source}");
+            let error = parse_er(&source)
+                .err()
+                .unwrap_or_else(|| panic!("{source} should be refused"));
+            assert!(
+                format!("{error}").contains("cannot be used as an attribute type or name"),
+                "{error}"
+            );
         }
+    }
+
+    /// Mermaid reads a generic type to the last `~` on its line, so whatever
+    /// the editor writes after one must not hold another.
+    #[test]
+    fn a_tilde_after_a_generic_type_does_not_run_on() {
+        let document =
+            |type_name: &str, name: &str, comment: Option<&str>, trailing: Option<&str>| {
+                let mut document = ErDocument::empty();
+                document.entities.push(ErEntity {
+                    name: "A".into(),
+                    alias: None,
+                    attributes: vec![ErAttribute {
+                        type_name: type_name.into(),
+                        name: name.into(),
+                        keys: Vec::new(),
+                        comment: comment.map(str::to_string),
+                        trailing_comment: trailing.map(str::to_string),
+                    }],
+                    classes: Vec::new(),
+                    trailing_comment: None,
+                });
+                document
+            };
+        for (type_name, name) in [("list~a~", "id"), ("int", "list~a~"), ("int", "id")] {
+            let document = document(type_name, name, Some("1 ~ 2 ~ 3"), None);
+            assert_eq!(document.structure_error(), None);
+            let emitted = emit_er(&document);
+            let parsed = parse_er(&emitted).unwrap_or_else(|error| panic!("{error}\n{emitted}"));
+            assert_eq!(parsed.entities, document.entities, "{emitted}");
+            assert_renders(&emitted);
+        }
+        for refused in [
+            document("list~a~", "list~b~", None, None),
+            document("list~a~", "id", None, Some("%% 1 ~ 2")),
+            document("int", "list~a~", None, Some("%% 1 ~ 2")),
+        ] {
+            assert!(refused.structure_error().is_some(), "{refused:?}");
+        }
+        assert_eq!(
+            document("int", "id", None, Some("%% 1 ~ 2")).structure_error(),
+            None
+        );
     }
 
     /// `structure_error` is the editor's only gate before it writes the fence

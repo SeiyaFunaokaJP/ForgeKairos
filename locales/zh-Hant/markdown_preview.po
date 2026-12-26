@@ -1461,8 +1461,8 @@ msgstr "連結 ID「{id}」與某個節點或群組的 ID 相同。"
 msgid "The link ID \"{id}\" is used more than once."
 msgstr "連結 ID「{id}」重複使用。"
 
-msgid "The member \"{member}\" is not valid (no line starting with `}}`, no `%%{{`, and no leading or trailing whitespace)."
-msgstr "成員「{member}」無效（不可有以 `}}` 開頭的行、不可包含 `%%{{`，也不可有前後空白字元）。"
+msgid "The member \"{member}\" is not valid (no `{{` or `}}`, and no leading or trailing whitespace)."
+msgstr "成員「{member}」無效（不可包含 `{{` 或 `}}`，也不可有前後空白字元）。"
 
 msgid "The member \"{text}\" is not valid (no leading or trailing whitespace, no `%%{{`, and not a line of only `}}`)."
 msgstr "成員「{text}」無效（不可有前後空白字元、不可包含 `%%{{`，也不可為只有 `}}` 的行）。"
@@ -1584,9 +1584,6 @@ msgstr "類型：預設"
 
 msgid "Unfold All Headings"
 msgstr "展開所有標題"
-
-msgid "Unsupported diagram type"
-msgstr "不支援的圖表類型"
 
 msgid "Untitled"
 msgstr "未命名"

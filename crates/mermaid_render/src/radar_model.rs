@@ -1006,8 +1006,7 @@ pub fn is_valid_radar_number(text: &str) -> bool {
     if text.contains('.') {
         return !text.ends_with('.') && text != ".";
     }
-    // `merman` reads a number without a dot as a 64-bit integer.
-    !(first == '0' && text.len() > 1) && text.parse::<i64>().is_ok()
+    !(first == '0' && text.len() > 1) && text.parse::<f64>().is_ok_and(f64::is_finite)
 }
 
 #[cfg(test)]
@@ -1545,10 +1544,10 @@ mod tests {
         );
     }
 
-    /// A number without a dot is read as a 64-bit integer, and one too long
-    /// for that makes `merman` refuse the chart.
+    /// Mermaid reads every number as a JavaScript one, so a long one loses
+    /// digits but still draws.
     #[test]
-    fn a_number_merman_cannot_hold_is_reported() {
+    fn a_number_longer_than_64_bits_can_be_written() {
         let mut document = parse(TEMPLATE);
         if let Some(value) = document
             .curves
@@ -1557,9 +1556,14 @@ mod tests {
         {
             *value = "99999999999999999999".to_string();
         }
-        assert!(merman_model(&emit_radar(&document)).is_none());
-        assert!(document.structure_error().is_some());
-        assert!(is_valid_radar_number("9223372036854775807"));
-        assert!(!is_valid_radar_number("9223372036854775808"));
+        assert_eq!(document.structure_error(), None);
+        let emitted = assert_stable(&emit_radar(&document));
+        assert!(emitted.contains("99999999999999999999"), "{emitted}");
+        assert_eq!(
+            merman_model(&emitted).and_then(|model| model.curves.first()?.entries.first().copied()),
+            Some(1e20)
+        );
+        assert_renders(&emitted);
+        assert!(!is_valid_radar_number(&"9".repeat(400)));
     }
 }

@@ -141,9 +141,9 @@ async fn renames_values_ends_and_deletions_are_written_back(cx: &mut TestAppCont
                 .and_then(|form| form.nodes.last())
                 .map(|row| row.field.clone());
             if let Some(field) = new_node {
-                field.update(cx, |field, cx| field.set_text("蓄電池", window, cx));
+                field.update(cx, |field, cx| field.set_text("Battery", window, cx));
             }
-            modal.set_sankey_end(4, false, "蓄電池".to_string(), cx);
+            modal.set_sankey_end(4, false, "Battery".to_string(), cx);
             modal.confirm(&menu::SecondaryConfirm, window, cx);
         })
     });
@@ -158,7 +158,7 @@ async fn renames_values_ends_and_deletions_are_written_back(cx: &mut TestAppCont
                 Electric,Factory,55
                 Gas,Home,20
                 Gas,Home,10
-                Electric,蓄電池,10
+                Electric,Battery,10
             ```
         "},
     );

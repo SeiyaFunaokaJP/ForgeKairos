@@ -2556,6 +2556,10 @@ impl Sandbox {
     /// The sandbox also denies moving ancestors of a still-restricted path.
     /// Independent policies cannot be composed by concatenating their rules.
     ///
+    /// No rule opens the credential stores and the directories this application
+    /// keeps closed to every sandbox (ADR-F49 decisions 11, 14 and 15): their
+    /// denials come after the rules.
+    ///
     /// # Errors
     ///
     /// Returns [`SandboxError::UnsupportedPolicy`] on other platforms.

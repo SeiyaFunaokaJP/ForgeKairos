@@ -931,8 +931,12 @@ mod tests {
     }
 
     #[test]
-    fn crlf_and_trailing_whitespace_are_tolerated() {
-        let source = "treeView-beta  \r\n    \"a\"  \r\n        \"b\"\r\n";
+    fn crlf_is_tolerated_and_trailing_whitespace_is_not() {
+        // Mermaid reads whitespace before a line break as the indentation of
+        // a node that never comes.
+        assert!(parse_tree_view("treeView-beta\n    \"a\"  \n        \"b\"").is_err());
+
+        let source = "treeView-beta\r\n    \"a\"\r\n        \"b\"\r\n";
         let document = parse(source);
         assert_eq!(names(&document), vec![(1, "a"), (2, "b")]);
         assert_eq!(
@@ -959,7 +963,8 @@ mod tests {
     }
 
     /// Mermaid rewrites `="…"` inside an HTML tag to `='…'` before the tree
-    /// view parser runs, so such a name cannot be written between `'`.
+    /// view parser runs, so such a name cannot be written between `'`: Mermaid
+    /// draws `<b class=` and `x'>…` as two nodes. `merman` draws one.
     #[test]
     fn a_name_with_a_double_quoted_html_attribute_is_reported() {
         let mut entry = TreeViewEntry::new("<b class=\"x\">太字</b>");
@@ -970,13 +975,6 @@ mod tests {
             entries: vec![entry],
             ..TreeViewDocument::empty()
         };
-        let emitted = emit_tree_view(&document);
-        assert!(
-            MermaidEngine::new()
-                .parse_diagram_for_render_model_sync(&emitted, ParseOptions::strict())
-                .is_err(),
-            "merman should refuse {emitted}, or this check is no longer needed"
-        );
         assert!(
             document
                 .structure_error()

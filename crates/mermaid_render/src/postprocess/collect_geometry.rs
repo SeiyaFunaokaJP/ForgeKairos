@@ -4,8 +4,9 @@
 //! merman keeps the diagram's structure in the SVG it emits, in a spelling that
 //! differs per diagram kind because each kind has its own renderer:
 //!
-//! * flowchart: `<g class="node …" id="{diagram_id}-flowchart-{node id}-{n}">`
-//!   wrapping a shape that carries the `label-container` class, and
+//! * flowchart: `<g class="node …" data-id="{node id}">` wrapping a shape that
+//!   carries the `label-container` class (since `merman` 0.12 the element's
+//!   own `id` only numbers the node), and
 //!   `<path data-id="L_{from}_{to}_{n}">` per edge, whose label (when it has
 //!   one) is a `<g class="label" data-id="L_{from}_{to}_{n}">` holding a
 //!   `<rect class="background">`.
@@ -358,7 +359,12 @@ fn own_translate(element: &BytesStart<'_>) -> Option<(f64, f64)> {
 /// The bounding box of a shape element in its own coordinate system, with its
 /// own `transform` already applied.
 fn shape_bounds(element: &BytesStart<'_>) -> Option<BoundingBox> {
-    let bounds = match element.name().as_ref() {
+    let (dx, dy) = own_translate(element)?;
+    Some(untransformed_bounds(element)?.translated(dx, dy))
+}
+
+fn untransformed_bounds(element: &BytesStart<'_>) -> Option<BoundingBox> {
+    match element.name().as_ref() {
         b"rect" => {
             let x = attribute_f64(element, "x").unwrap_or(0.0);
             let y = attribute_f64(element, "y").unwrap_or(0.0);
@@ -425,9 +431,7 @@ fn shape_bounds(element: &BytesStart<'_>) -> Option<BoundingBox> {
             path_bounds(&data)
         }
         _ => None,
-    };
-    let (dx, dy) = own_translate(element)?;
-    Some(bounds?.translated(dx, dy))
+    }
 }
 
 /// The bounding box of a path's control points.
@@ -602,10 +606,11 @@ impl<I> CollectGeometry<I> {
 
     /// Strips the prefix and the `-{n}` suffix merman wraps around a node's own
     /// id. The prefix is the diagram's own id followed by the kind's word; a
-    /// state diagram under `merman` 0.7 left the diagram id out.
+    /// state diagram under `merman` 0.7 left the diagram id out. A flowchart
+    /// node's id is in its `data-id` instead.
     fn plain_node_id(&self, element_id: &str, kind: DiagramKind) -> Option<String> {
         let infix = match kind {
-            DiagramKind::Flowchart => "-flowchart-",
+            DiagramKind::Flowchart => return None,
             DiagramKind::Er => "-entity-",
             DiagramKind::State => {
                 let prefixed = format!("{}-state-", self.svg_id);
@@ -913,7 +918,12 @@ impl<I> CollectGeometry<I> {
             let Some(element_id) = attribute(element, "id") else {
                 return;
             };
-            let Some(node_id) = self.plain_node_id(&element_id, kind) else {
+            let node_id = if kind == DiagramKind::Flowchart {
+                attribute(element, "data-id")
+            } else {
+                self.plain_node_id(&element_id, kind)
+            };
+            let Some(node_id) = node_id else {
                 return;
             };
             self.node = Some(PendingNode {
@@ -1676,11 +1686,11 @@ mod tests {
     fn undecodable_attributes_do_not_stop_the_event_stream() {
         let svg = concat!(
             r#"<svg id="m-0" aria-roledescription="flowchart-v2" viewBox="0 0 100 50">"#,
-            r#"<g class="nodes"><g class="node default" id="m-0-flowchart-A&B-0" transform="translate(20,10)">"#,
+            r#"<g class="nodes"><g class="node default" id="m-0-merman-flowchart-document-node-0" transform="translate(20,10)" data-id="A&B">"#,
             r#"<rect class="label-container" x="-10" y="-5" width="20" height="10"/>"#,
             r#"<g class="label"><text><tspan class="text-outer-tspan">a &amp; b</tspan></text></g>"#,
             r#"</g></g>"#,
-            r#"<g class="nodes"><g class="node default" id="m-0-flowchart-C-1" transform="translate(60,10)">"#,
+            r#"<g class="nodes"><g class="node default" id="m-0-merman-flowchart-document-node-1" transform="translate(60,10)" data-id="C">"#,
             r#"<rect class="label-container" x="-10" y="-5" width="20" height="10" style="fill:#fff&"/>"#,
             r#"</g></g></svg>"#,
         );

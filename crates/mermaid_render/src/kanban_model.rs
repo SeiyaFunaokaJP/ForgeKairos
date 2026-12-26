@@ -403,6 +403,9 @@ fn scan_kanban(source: &str) -> Result<KanbanDocument> {
                 metadata_opening,
             } => {
                 let mut node = spec.into_node();
+                // `merman` draws some brackets that Mermaid only reads in
+                // quotes, so the label gets them when the board is written.
+                node.fit_label_quoting();
                 if let Some(opening) = metadata_opening {
                     let (entries, multiline) = read_metadata(opening, &lines, &mut index)?;
                     node.metadata = entries;
@@ -1223,8 +1226,14 @@ fn preserved_at(
 /// Whether the node's line reads back as the same id and label. Which texts
 /// can be written depends on the brackets, on the quoting and on how `merman`
 /// scans for comments, metadata and decoration lines, so rather than repeat
-/// those rules the line is written and read back.
+/// those rules the line is written and read back. What that cannot tell is
+/// that Mermaid refuses a closing bracket of any kind, and a `(`, between
+/// brackets without quotes.
 fn spec_reads_back(node: &KanbanNode) -> bool {
+    let bare = node.brackets.is_none() && node.id == node.label;
+    if !bare && !node.quoted && !node.markdown && node.label.contains(['(', ')', ']', '}']) {
+        return false;
+    }
     let line = emit_node_spec(node);
     if strip_inline_comment(&line).len() != line.len() || line.trim() != line {
         return false;
@@ -1741,6 +1750,23 @@ mod tests {
         assert!(!is_valid_kanban_title(&node));
         node.fit_label_quoting();
         assert!(node.quoted && is_valid_kanban_title(&node));
+
+        // So does any bracket Mermaid does not take without quotes, whether or
+        // not it is the one that closes the node. `merman` reads these bare as
+        // well, so a board with one opens, and is written with the quotes.
+        for title in ["確認 (済)", "a ) b", "a } b"] {
+            let mut node = KanbanNode::new("a", title);
+            let unquoted = format!("kanban\n    {}", emit_node_spec(&node));
+            assert!(!is_valid_kanban_title(&node), "{unquoted}");
+            node.fit_label_quoting();
+            assert!(node.quoted && is_valid_kanban_title(&node), "{unquoted}");
+            let quoted = format!("kanban\n    {}", emit_node_spec(&node));
+            assert_eq!(assert_stable(&quoted), quoted);
+            assert_renders(&quoted);
+            let reopened = parse(&unquoted);
+            assert_eq!(reopened.structure_error(), None, "{unquoted}");
+            assert_eq!(emit_kanban(&reopened), quoted);
+        }
     }
 
     #[test]

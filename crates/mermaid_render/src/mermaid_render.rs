@@ -57,6 +57,10 @@ pub struct MermaidTheme {
     pub accents: [Hsla; 8],
 }
 
+/// How much of an accent goes into an architecture service's card on a dark
+/// theme.
+const ARCHITECTURE_CARD_TINT: f32 = 0.25;
+
 impl MermaidTheme {
     fn selection(&self) -> Result<ThemeSelection> {
         let appearance = if self.dark_mode {
@@ -81,6 +85,24 @@ impl MermaidTheme {
             fonts.push("system-ui");
         }
         fonts.push("sans-serif");
+
+        let mut overrides = vec![serde_json::json!({
+            "families": ["flowchart", "state", "mindmap", "block", "architecture", "kanban"],
+            "node_ordinal_palette": true,
+        })];
+        if self.dark_mode {
+            // Merman draws the icon of an architecture service in black or
+            // white, whichever suits its card. On a card as light as a dark
+            // theme's accents that is black, darker than the diagram around it.
+            let cards = self.accents.map(|accent| {
+                self.background
+                    .blend(accent.opacity(ARCHITECTURE_CARD_TINT))
+            });
+            overrides.push(serde_json::json!({
+                "families": ["architecture"],
+                "data": { "ink": self.accents, "fill": cards, "fill_ink": "auto" },
+            }));
+        }
 
         let document = serde_json::json!({
             "schema_version": 2,
@@ -111,10 +133,7 @@ impl MermaidTheme {
                     "data": { "ink": self.accents, "fill": self.accents, "fill_ink": "auto" },
                 },
             },
-            "overrides": [{
-                "families": ["flowchart", "state", "mindmap", "block", "architecture", "kanban"],
-                "node_ordinal_palette": true,
-            }],
+            "overrides": overrides,
         });
         let theme = ThemeCompiler::new()
             // Keep the editor's series fills, but let Merman adjust low-contrast strokes.
@@ -285,7 +304,7 @@ pub fn render_to_svg_with_geometry(
     let svg_renderer = svg_renderer.clone();
     run_merman_isolated("rendering", move || {
         let svg = render::render_mermaid(&source, &theme, &svg_renderer)?;
-        postprocess::postprocess(&svg, &theme)
+        postprocess::postprocess(&svg, &theme, &svg_renderer)
     })
 }
 
@@ -503,6 +522,51 @@ mod tests {
         let svg = render_to_svg(&source, &MermaidTheme::default(), &svg_renderer())
             .expect("mermaid diagram should render to SVG");
         parse_svg(&svg);
+    }
+
+    /// The preview leaves it to `merman` to recognize a diagram, so a header
+    /// `merman` stopped accepting would only show up as an error in its place.
+    #[test]
+    fn every_spelling_of_a_header_renders() {
+        for source in [
+            "classDiagram-v2\n    A --> B",
+            "requirementDiagram\n    requirement t {\n        id: 1\n    }",
+            "requirementdiagram\n    requirement t {\n        id: 1\n    }",
+            "ishikawa\n    A\n        B",
+            "Ishikawa\n    A\n        B",
+            "ISHIKAWA-BETA\n    A\n        B",
+            "architecture-beta\n    service a(server)[A]",
+            "treeView-beta\n    \"A\"",
+            "eventmodeling\n    tf 01 ui A",
+            "venn-beta\n    set A",
+            "C4Deployment\n    Node(a, \"A\") {\n        Container(b, \"B\")\n    }",
+        ] {
+            if let Err(error) = render_to_svg(source, &MermaidTheme::default(), &svg_renderer()) {
+                panic!("{source} should render: {error:#}");
+            }
+        }
+    }
+
+    #[test]
+    fn kinds_that_are_not_compiled_in_fail_without_a_panic() {
+        for source in [
+            "zenuml\n    A->B: x",
+            "info",
+            "swimlane-beta\n    a",
+            "railroad-beta\n    a",
+            "cynefin-beta\n    a",
+            "wardley-beta\n    a",
+            "usecase-beta\n    a",
+            "agentflow-beta\n    a",
+        ] {
+            let error = render_to_svg(source, &MermaidTheme::default(), &svg_renderer())
+                .expect_err("the kind should not be drawn");
+            assert!(
+                format!("{error:#}").contains("Unsupported diagram type"),
+                "{source}: {error:#}"
+            );
+            assert!(parse_for_render_model(source).is_err(), "{source}");
+        }
     }
 
     /// An ER diagram whose attribute-block tokens begin with a multibyte
@@ -820,7 +884,7 @@ mod geometry_tests {
         assert!(!geometry.nodes.is_empty());
         for node in &geometry.nodes {
             assert!(
-                svg.contains(&format!("-flowchart-{}-", node.node_id)),
+                svg.contains(&format!("data-id=\"{}\" data-et=\"node\"", node.node_id)),
                 "node id {} should still be in the rendered SVG",
                 node.node_id
             );

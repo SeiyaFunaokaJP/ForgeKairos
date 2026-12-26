@@ -80,8 +80,8 @@ msgstr "Der Text eines Sequenzdiagramms darf nicht leer sein. Bearbeiten Sie ihn
 msgid "Several elements share this name or ID, so it cannot be edited here. Fix it in \"Edit Mermaid Diagram\"."
 msgstr "Mehrere Elemente teilen sich diesen Namen oder diese ID, daher kann er hier nicht bearbeitet werden. Korrigieren Sie dies unter „Mermaid-Diagramm bearbeiten“."
 
-msgid "The attribute name contains characters that cannot be used. Whitespace, `,`, `\"`, `{{`, `}}`, `#`, `%`, `;` and key names such as `PK` are not allowed."
-msgstr "Der Attributname enthält unzulässige Zeichen. Leerraum, `,`, `\"`, `{{`, `}}`, `#`, `%`, `;` und Schlüsselnamen wie `PK` sind nicht erlaubt."
+msgid "The attribute name contains characters that cannot be used. Whitespace, `\"`, `{{`, `}}`, `#`, `%`, `;` and key names such as `PK` are not allowed."
+msgstr "Der Attributname enthält unzulässige Zeichen. Leerraum, `\"`, `{{`, `}}`, `#`, `%`, `;` und Schlüsselnamen wie `PK` sind nicht erlaubt."
 
 msgid "The source location of this label could not be found."
 msgstr "Die Position dieser Beschriftung in der Quelle wurde nicht gefunden."

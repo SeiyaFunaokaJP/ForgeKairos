@@ -2391,12 +2391,11 @@ impl Workspace {
                 }
 
                 project::Event::ResourceApproval(request) => {
-                    let host = match this.project.read(cx).remote_connection_options(cx) {
-                        Some(RemoteConnectionOptions::Ssh(options)) => {
-                            Some(options.connection_string().into())
-                        }
-                        _ => None,
-                    };
+                    let host = this
+                        .project
+                        .read(cx)
+                        .remote_connection_options(cx)
+                        .map(|options| options.display_name().into());
                     let answer = this.request_resource_approval(
                         request.request.clone(),
                         host,
@@ -3634,8 +3633,16 @@ impl Workspace {
                         pane.remove_item(item.item_id(), false, false, window, cx);
                     }
                     taken
-                })?;
-                items.extend(taken);
+                });
+                match taken {
+                    Ok(taken) => items.extend(taken),
+                    Err(error) => {
+                        // The source window closed while the new one opened, which
+                        // leaves the new one with nothing to show.
+                        new_window.update(cx, |_, window, _| window.remove_window())?;
+                        return Err(error);
+                    }
+                }
             }
 
             // The panel is filled before it is shown: a panel that is activated
@@ -7416,16 +7423,21 @@ impl Workspace {
 
             // Taking the item out of the old pane has to happen in the old
             // window: removal activates a neighbouring tab and moves focus.
-            let item = source_pane.update_in(cx, |pane, window, cx| {
-                let item = pane
-                    .items()
-                    .find(|item| item.item_id() == item_id)
-                    .map(|item| item.boxed_clone());
-                if item.is_some() {
-                    pane.remove_item(item_id, false, true, window, cx);
-                }
-                item
-            })?;
+            // That window can close while the new one opens, which leaves the
+            // new one with nothing to show, as a tab closed meanwhile does.
+            let item = source_pane
+                .update_in(cx, |pane, window, cx| {
+                    let item = pane
+                        .items()
+                        .find(|item| item.item_id() == item_id)
+                        .map(|item| item.boxed_clone());
+                    if item.is_some() {
+                        pane.remove_item(item_id, false, true, window, cx);
+                    }
+                    item
+                })
+                .log_err()
+                .flatten();
             let Some(item) = item else {
                 new_window.update(cx, |_, window, _| window.remove_window())?;
                 return anyhow::Ok(());
@@ -22707,6 +22719,61 @@ mod tests {
         });
     }
 
+    /// The panels of a new window can all be in before its saved items have
+    /// begun to come back, which must not end its startup: the rows of those
+    /// items would be cleaned up as belonging to nothing.
+    #[gpui::test]
+    async fn test_startup_waits_for_the_saved_items_of_a_new_window(cx: &mut gpui::TestAppContext) {
+        init_test(cx);
+        let fs = FakeFs::new(cx.executor());
+        let project = Project::test(fs, [], cx).await;
+        let (workspace, cx) =
+            cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
+
+        let opening_items = workspace.update_in(cx, |workspace, window, cx| {
+            workspace.begin_item_restore();
+            let opening_items = PendingWorkspaceItems::new(
+                workspace,
+                Some(SerializedWorkspace {
+                    id: WorkspaceId::from_i64(1),
+                    location: SerializedWorkspaceLocation::Local,
+                    paths: PathList::default(),
+                    identity_paths: None,
+                    center_group: SerializedPaneGroup::Pane(SerializedPane::default()),
+                    window_bounds: None,
+                    display: None,
+                    docks: Default::default(),
+                    centered_layout: false,
+                    session_id: None,
+                    bookmarks: Default::default(),
+                    breakpoints: Default::default(),
+                    window_id: None,
+                    user_toolchains: Default::default(),
+                    recent_navigation_history: Default::default(),
+                    path_style: PathStyle::local(),
+                }),
+                Vec::new(),
+            );
+            workspace.end_item_restore(window, cx);
+            assert!(
+                workspace.is_starting_up(),
+                "the saved items have yet to come back"
+            );
+            opening_items
+        });
+
+        workspace
+            .update_in(cx, |_, window, cx| opening_items.open(window, cx))
+            .await
+            .expect("restore the saved items");
+        workspace.read_with(cx, |workspace, _| {
+            assert!(
+                !workspace.is_starting_up(),
+                "with the items back, nothing holds the startup any more"
+            );
+        });
+    }
+
     #[gpui::test]
     async fn test_a_panel_loaded_after_startup_gets_no_startup_placement(
         cx: &mut gpui::TestAppContext,
@@ -25847,6 +25914,81 @@ mod tests {
                 "an ordinary window still honours `starts_open`"
             );
         });
+    }
+
+    /// The new window opens asynchronously, so the one the tab comes from can
+    /// be closed before the tab has moved. Nothing is left to show then.
+    #[gpui::test]
+    async fn test_tearing_off_leaves_no_empty_window_when_the_source_closes(
+        cx: &mut TestAppContext,
+    ) {
+        init_test(cx);
+        let fs = FakeFs::new(cx.executor());
+        let project = Project::test(fs, [], cx).await;
+
+        let mut app_state = None;
+        for tears_off_a_panel in [false, true] {
+            let (source_window, workspace, pane) =
+                add_workspace_window(&project, app_state.clone(), cx);
+            app_state = Some(workspace.read_with(cx, |workspace, _| workspace.app_state().clone()));
+            let windows_before = cx.update(|cx| cx.windows().len());
+            let source = workspace.entity_id();
+            let opened = Rc::new(Cell::new(0));
+            let _close_source = cx.update(|cx| {
+                let opened = opened.clone();
+                cx.observe_new::<Workspace>(move |workspace, window, cx| {
+                    if cx.entity_id() == source {
+                        return;
+                    }
+                    opened.set(opened.get() + 1);
+                    if tears_off_a_panel {
+                        let panel = cx.new(|cx| TestPanel::new(DockPosition::Right, 100, cx));
+                        let window = window.expect("a workspace is built in its window");
+                        workspace.add_panel(panel, window, cx);
+                    }
+                    cx.defer(move |cx| {
+                        source_window
+                            .update(cx, |_, window, _| window.remove_window())
+                            .log_err();
+                    });
+                })
+            });
+            source_window
+                .update(cx, |_, window, cx| {
+                    workspace.update(cx, |workspace, cx| {
+                        if tears_off_a_panel {
+                            let panel = cx.new(|cx| TestPanel {
+                                pane: Some(pane.clone()),
+                                ..TestPanel::new(DockPosition::Right, 100, cx)
+                            });
+                            workspace.add_panel(panel.clone(), window, cx);
+                            workspace.move_panel_to_new_window(Arc::new(panel), None, window, cx);
+                        } else {
+                            let item = cx.new(TestItem::new);
+                            let item_id = item.item_id();
+                            workspace.add_item(
+                                pane.clone(),
+                                Box::new(item),
+                                None,
+                                false,
+                                false,
+                                window,
+                                cx,
+                            );
+                            workspace.move_item_to_new_window(pane, item_id, None, window, cx);
+                        }
+                    });
+                })
+                .expect("the source window is open");
+            cx.run_until_parked();
+
+            assert_eq!(opened.get(), 1, "the new window did open");
+            assert_eq!(
+                cx.update(|cx| cx.windows().len()),
+                windows_before - 1,
+                "the source window is closed and no empty one is left"
+            );
+        }
     }
 
     /// The tab's context menu runs its handler inside `pane.update`, so the

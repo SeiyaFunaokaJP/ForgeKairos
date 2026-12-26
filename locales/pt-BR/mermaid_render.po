@@ -74,6 +74,9 @@ msgstr "O rótulo de um nó não pode conter quebras de linha."
 msgid "A node name cannot contain line breaks."
 msgstr "O nome de um nó não pode conter quebras de linha."
 
+msgid "A participant appears in the diagram before the `box` that contains it. Move the `box` to the top, or edit it as text."
+msgstr "Um participante aparece no diagrama antes do `box` que o contém. Mova o `box` para o início ou edite o diagrama como texto."
+
 msgid "A space is needed after `:` ({trimmed})."
 msgstr "É necessário um espaço depois de `:` ({trimmed})."
 
@@ -750,9 +753,6 @@ msgstr "O Mermaid lê o `\"` de `<tag attribute=\"…\">` como `'`, o que muda q
 msgid "Mermaid reads the rest of the `eventmodeling` line ({tail}) as the first frame. Move it to the next line, then open it again."
 msgstr "O Mermaid lê o restante da linha `eventmodeling` ({tail}) como o primeiro quadro. Mova-o para a próxima linha e abra-o novamente."
 
-msgid "Mermaid reads the second `space` in `{line}` as a block named `space`. The structured editor does not support it."
-msgstr "O Mermaid lê o segundo `space` em `{line}` como um bloco chamado `space`. O editor estruturado não suporta isso."
-
 msgid "Mermaid removes the `;` that follows `:#…` after `style` or `classDef` before reading the line, so writing it back would change its meaning ({trimmed}). Add a space after the `:`, or edit it as text."
 msgstr "O Mermaid remove o `;` que vem depois de `:#…` após `style` ou `classDef` antes de ler a linha, então gravá-la de volta mudaria o significado ({trimmed}). Adicione um espaço depois do `:` ou edite-a como texto."
 
@@ -1014,8 +1014,8 @@ msgstr "Estádio ([ ])"
 msgid "Stadium ([start])"
 msgstr "Estádio ([início])"
 
-msgid "Start a new line after `{{` ({statement}). Mermaid cannot read a member block written on one line either."
-msgstr "Comece uma nova linha depois de `{{` ({statement}). O Mermaid também não consegue ler um bloco de membros escrito em uma linha."
+msgid "Start a new line after `{{` ({statement}), then open it again."
+msgstr "Comece uma nova linha depois de `{{` ({statement}) e abra o diagrama novamente."
 
 msgid "Start a new line after `{{` ({statement}). The structured editor does not support a composite state written on one line."
 msgstr "Comece uma nova linha depois de `{{` ({statement}). O editor estruturado não suporta um estado composto escrito em uma linha."
@@ -1061,6 +1061,9 @@ msgstr "O ID `{id}` não pode ser usado (sem `\"`, `%%` nem quebras de linha)."
 
 msgid "The ID `{id}` cannot be used (spaces and the symbols ( ) [ ] {{ }} < > : - \" ' , % = ~ ; # & | \\ / ` are not allowed, nor are end / space / columns / class / classDef / style / block / root)."
 msgstr "O ID `{id}` não pode ser usado (espaços e os símbolos ( ) [ ] {{ }} < > : - \" ' , % = ~ ; # & | \\ / ` não são permitidos, nem end / space / columns / class / classDef / style / block / root)."
+
+msgid "The ID `{id}` cannot be used because Mermaid reads the `{keyword}` at its start as a keyword."
+msgstr "O ID `{id}` não pode ser usado porque o Mermaid lê o `{keyword}` do início como uma palavra-chave."
 
 msgid "The ID `{id}` is not supported by the structured editor ({statement}). `,`, `#`, `;` and line breaks cannot be used, and tag names such as `done` cannot be IDs."
 msgstr "O ID `{id}` não é suportado pelo editor estruturado ({statement}). `,`, `#`, `;` e quebras de linha não podem ser usados, e nomes de tag como `done` não podem ser IDs."
@@ -1163,9 +1166,6 @@ msgstr "O ID de eixo `{}` não pode ser usado. {id_rule}"
 
 msgid "The block `{id}` is placed twice ({line}). Mermaid ignores the second one, so merge them into one, then open the editor again."
 msgstr "O bloco `{id}` está posicionado duas vezes ({line}). O Mermaid ignora o segundo, então junte-os em um só e abra o editor novamente."
-
-msgid "The block right after `space` in `{line}` cannot have a width (Mermaid cannot read it)."
-msgstr "O bloco logo depois de `space` em `{line}` não pode ter largura (o Mermaid não consegue lê-la)."
 
 msgid "The boundary `{alias}` is empty. Mermaid cannot draw an empty boundary, so put at least one element in it or delete the boundary."
 msgstr "O limite `{alias}` está vazio. O Mermaid não consegue desenhar um limite vazio, então coloque pelo menos um elemento nele ou exclua o limite."
@@ -1452,8 +1452,8 @@ msgstr "O nó `{name}` está aninhado profundamente demais (o Mermaid permite at
 msgid "The node `{}` is two or more levels deeper than its parent."
 msgstr "O nó `{}` está dois ou mais níveis mais profundo que o pai dele."
 
-msgid "The node name “{name}” cannot be used (it cannot be empty, have spaces at either end, or contain line breaks or `\"\"`)."
-msgstr "O nome de nó “{name}” não pode ser usado (não pode estar vazio, ter espaços nas extremidades nem conter quebras de linha ou `\"\"`)."
+msgid "The node name “{name}” cannot be used (only ASCII letters, digits and symbols, with no space at either end)."
+msgstr "O nome de nó “{name}” não pode ser usado (somente letras ASCII, dígitos e símbolos, sem espaços nas extremidades)."
 
 msgid "The number of columns must be a whole number of 1 or more, or auto."
 msgstr "O número de colunas deve ser um número inteiro igual ou maior que 1, ou auto."
@@ -2133,6 +2133,9 @@ msgstr "Não foi possível ler esta linha como uma fatia de um gráfico de pizza
 msgid "Tick count (ticks)"
 msgstr "Número de marcações (ticks)"
 
+msgid "To give `{target}` a class or a style, change its ID to one with only ASCII letters, digits and `_`."
+msgstr "Para atribuir uma classe ou um estilo a `{target}`, altere o ID para um que contenha somente letras ASCII, dígitos e `_`."
+
 msgid "To give task `{}` an ID, make its start a date or `after`."
 msgstr "Para dar um ID à tarefa `{}`, faça com que o início dela seja uma data ou `after`."
 
@@ -2615,9 +2618,6 @@ msgstr "`{}` não está ativado, então não pode ser desativado."
 
 msgid "accTitle / accDescr on a line with `;` is not supported by the structured editor ({trimmed}). Write one per line."
 msgstr "accTitle / accDescr em uma linha com `;` não é suportado pelo editor estruturado ({trimmed}). Escreva um por linha."
-
-msgid "accTitle / accDescr with an unclosed `\"` or `[` is not supported by the structured editor ({trimmed}). Mermaid reads the lines after it as part of the description."
-msgstr "accTitle / accDescr com um `\"` ou `[` não fechado não é suportado pelo editor estruturado ({trimmed}). O Mermaid lê as linhas seguintes como parte da descrição."
 
 msgid "arrow `{}`"
 msgstr "seta `{}`"

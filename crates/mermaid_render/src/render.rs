@@ -238,9 +238,9 @@ mod tests {
     }
 
     /// The wrapped lines survive the postprocessing: each keeps the theme's
-    /// text size, and stays inside its node.
+    /// text size and the color that suits its node, and stays inside the node.
     #[test]
-    fn wrapped_labels_keep_their_size_after_postprocessing() {
+    fn wrapped_labels_keep_the_theme_after_postprocessing() {
         let source = "flowchart TD\n    \
             A[\"Pass 2: search transcript with annotation blocks excised, \
             map offsets back to buffer space\"]";
@@ -272,6 +272,37 @@ mod tests {
             "{widest} {:?}",
             node.rect
         );
+
+        for (accent, light_ink) in [(0x000000, true), (0xffffff, false)] {
+            let theme = MermaidTheme {
+                accents: [gpui::rgb(accent).into(); 8],
+                ..MermaidTheme::default()
+            };
+            let svg = crate::render_to_svg(source, &theme, crate::test_svg_renderer())
+                .expect("render failed");
+            let tree = parse_svg(&svg);
+            let texts = text_nodes(tree.root());
+            assert_eq!(texts.len(), lines.len());
+            for span in texts
+                .iter()
+                .flat_map(|text| text.chunks())
+                .flat_map(|chunk| chunk.spans())
+            {
+                let Some(usvg::Paint::Color(ink)) = span.fill().map(|fill| fill.paint()) else {
+                    panic!("a line has no solid text fill: {svg}");
+                };
+                for channel in [ink.red, ink.green, ink.blue] {
+                    assert!(
+                        if light_ink {
+                            channel > 192
+                        } else {
+                            channel < 64
+                        },
+                        "{ink:?} on a node in {accent:06x}"
+                    );
+                }
+            }
+        }
     }
 
     /// The drawn lines of every foreignObject fallback label: where each is

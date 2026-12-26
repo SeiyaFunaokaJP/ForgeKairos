@@ -7470,6 +7470,131 @@ async fn test_unopened_thread_title_sync_preserves_newer_edits_and_local_fallbac
     assert_eq!(displayed_title(cx), "Closed project title");
 }
 
+/// Renaming a thread that is not open tells its agent only when the agent
+/// already runs where the thread's session was started, and never starts it.
+#[gpui::test]
+async fn test_renaming_an_unopened_thread_never_starts_its_agent(cx: &mut TestAppContext) {
+    let project = init_test_project_with_agent_panel("/my-project", cx).await;
+    let (multi_workspace, cx) =
+        cx.add_window_view(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
+    let (sidebar, panel) = setup_sidebar_with_agent_panel(&multi_workspace, cx);
+    let workspace =
+        multi_workspace.read_with(cx, |multi_workspace, _| multi_workspace.workspace().clone());
+    let session_id = acp::SessionId::new("saved/external");
+    save_named_thread_metadata("saved/external", "Original", &project, cx).await;
+    let store = cx.update(|_, cx| ThreadMetadataStore::global(cx));
+    cx.update(|_, cx| cx.update_flags(false, vec!["acp-beta".into()]));
+    let thread_id = store.update(cx, |store, cx| {
+        let mut metadata = store
+            .entry_by_session(&session_id)
+            .expect("saved thread")
+            .clone();
+        let thread_id = metadata.thread_id;
+        metadata.agent_id = "Test".into();
+        store.save(metadata, cx);
+        thread_id
+    });
+    let agent = Agent::from(AgentId::new("Test"));
+    let connections = panel.read_with(cx, |panel, _| panel.connection_store().clone());
+    // Counted as they are made: a start that fails leaves no entry to find.
+    let starts = Rc::new(std::cell::Cell::new(0));
+    let _count_starts = cx.update(|_, cx| {
+        let starts = starts.clone();
+        cx.observe_new::<agent_ui::agent_connection_store::AgentConnectionEntry>(move |_, _, _| {
+            starts.set(starts.get() + 1);
+        })
+    });
+    let rename = |title: &'static str, cx: &mut VisualTestContext| {
+        let starts_before = starts.get();
+        start_thread_rename(&sidebar, thread_id, cx);
+        cx.simulate_input(title);
+        cx.run_until_parked();
+        cx.dispatch_action(editor::actions::Newline);
+        cx.run_until_parked();
+        assert_eq!(
+            starts.get(),
+            starts_before,
+            "a rename must not start the agent"
+        );
+        store.read_with(cx, |store, _| {
+            assert_eq!(
+                store
+                    .entry(thread_id)
+                    .expect("saved thread")
+                    .display_title(),
+                title
+            );
+        });
+        workspace.read_with(cx, |workspace, _| {
+            assert!(
+                workspace.notification_ids().is_empty(),
+                "a title kept here is no error"
+            );
+        });
+    };
+
+    rename("while nothing runs", cx);
+
+    let outside = StubAgentConnection::new().with_runs_outside_sandbox(true);
+    connections.update(cx, |connections, cx| {
+        connections.request_connection(
+            agent.clone(),
+            Rc::new(agent_ui::test_support::StubAgentServer::new(
+                outside.clone(),
+            )),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    assert_eq!(starts.get(), 1, "the starts are counted");
+    rename("while it runs elsewhere", cx);
+    assert!(
+        outside.take_set_title_calls().is_empty(),
+        "the agent outside the sandbox does not have this session"
+    );
+
+    let in_sandbox = StubAgentConnection::new();
+    connections.update(cx, |connections, cx| {
+        connections.request_connection_in_sandbox(
+            agent.clone(),
+            Rc::new(agent_ui::test_support::StubAgentServer::new(
+                in_sandbox.clone(),
+            )),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    let response = in_sandbox.defer_next_title_response();
+    rename("while it runs", cx);
+    assert_eq!(
+        in_sandbox.take_set_title_calls(),
+        vec![(session_id.clone(), "while it runs".into())]
+    );
+    assert!(outside.take_set_title_calls().is_empty());
+
+    let still_runs = |cx: &mut VisualTestContext| {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(10 * 60));
+        cx.run_until_parked();
+        connections.update(cx, |connections, cx| {
+            connections
+                .lease_running_connection(&agent, false, cx)
+                .is_some()
+        })
+    };
+    assert!(
+        still_runs(cx),
+        "the idle disconnect waits for the title to be answered"
+    );
+    response
+        .send(Ok("while it runs".into()))
+        .expect("answer the rename");
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(10 * 60));
+    assert!(!still_runs(cx), "and takes the connection afterwards");
+}
+
 #[gpui::test]
 async fn test_sidebar_title_edit_cancels_saved_thread_regeneration(cx: &mut TestAppContext) {
     let project = init_test_project_with_agent_panel("/my-project", cx).await;

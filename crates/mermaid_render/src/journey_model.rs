@@ -7,9 +7,9 @@
 //!
 //! `merman` reads a journey line by line, and this module reads it the same way:
 //!
-//! - A line ends at its first `#` or `;` (a `#name;` entity excepted), and what
-//!   follows is dropped. A line with anything but a lone `;` there is refused
-//!   rather than written back without it.
+//! - A line ends at its first `#` (a `#name;` entity excepted), and what
+//!   follows is dropped, while a `;` anywhere makes the line unreadable. A line
+//!   with either is refused rather than written back without it.
 //! - A task is `name: score: person, person`. The name runs to the first `:`,
 //!   the score to the second, and the people to the third; anything after a
 //!   third `:` is dropped, so such a line is refused.
@@ -272,23 +272,15 @@ fn scan_journey(source: &str) -> Result<JourneyDocument> {
                 "Mermaid removes the `;` that follows `:#…` after `style` or `classDef` before reading the line, so writing it back would change its meaning ({trimmed}). Add a space after the `:`, or edit it as text."
             ));
         }
-        let statement = match statement_end(line) {
-            Some(end) => {
-                // A lone `;` at the end is a statement separator with nothing
-                // after it, so dropping it loses nothing.
-                if line.get(end..).unwrap_or_default().trim() != ";" {
-                    bail!(i18n::t!(
-                        "Mermaid skips everything from `#` or `;` on ({trimmed}). Remove it, or edit it as text."
-                    ));
-                }
-                line.get(..end).unwrap_or_default()
-            }
-            None => line,
-        };
+        if statement_end(line).is_some() {
+            bail!(i18n::t!(
+                "Mermaid skips everything from `#` or `;` on ({trimmed}). Remove it, or edit it as text."
+            ));
+        }
 
-        match classify(statement.trim_start()) {
+        match classify(line.trim_start()) {
             Statement::Accessibility { block } => {
-                if block && !statement.contains('}') {
+                if block && !line.contains('}') {
                     while lines.get(index).is_some_and(|line| !line.contains('}')) {
                         index += 1;
                     }
@@ -802,7 +794,7 @@ mod tests {
 
     #[test]
     fn tasks_before_the_first_section_and_the_people_forms_survive() {
-        let source = "journey\n  最初の作業: 3\n  section 準備\n    A: 5:Bob, Charlie\n    B: 1 : \n    C: 4\nsection 仕上げ\n    D:2: Alice;";
+        let source = "journey\n  最初の作業: 3\n  section 準備\n    A: 5:Bob, Charlie\n    B: 1 : \n    C: 4\nsection 仕上げ\n    D:2: Alice";
         let document = parse(source);
         assert_eq!(
             document.sections,
@@ -886,6 +878,7 @@ mod tests {
             ("journey\n    section \n    A: 5", "without a name"),
             ("journey\n    A: 5: Me # メモ", "from `#` or `;` on"),
             ("journey\n    A: 5: Me; B: 3: Me", "from `#` or `;` on"),
+            ("journey\n    A: 5: Me;", "from `#` or `;` on"),
             ("journey\n    A: 5: Me: 補足", "third `:`"),
             ("journey\n    A: 7: Me", "score `7`"),
             ("journey\n    A: 2.5: Me", "score `2.5`"),

@@ -555,7 +555,10 @@ fn scan_mindmap(source: &str) -> Result<MindmapDocument> {
                 node.classes = Some(classes);
             }
             BodyLine::Node { indent, spec } => {
-                let node = spec.into_node();
+                let mut node = spec.into_node();
+                // `merman` draws a `}` that Mermaid only reads in quotes, so the
+                // label gets them when the diagram is written.
+                node.fit_label_quoting();
                 if let Some((root_indent, _)) = written.first()
                     && indent <= *root_indent
                 {
@@ -960,7 +963,9 @@ fn preserved_at(
 ///
 /// Which texts a label can hold depends on the brackets around it, on whether
 /// it is quoted and on how `merman` scans for comments and decoration lines, so
-/// rather than repeat those rules the line is written and read back.
+/// rather than repeat those rules the line is written and read back. What that
+/// cannot tell is that Mermaid refuses a closing bracket of any kind, and a
+/// `(`, between brackets without quotes.
 pub fn is_valid_mindmap_label(node: &MindmapNode) -> bool {
     if node.label.trim().is_empty()
         || node.label.contains(['\n', '\r'])
@@ -972,6 +977,13 @@ pub fn is_valid_mindmap_label(node: &MindmapNode) -> bool {
         .id
         .as_deref()
         .is_some_and(|id| id.contains(['\n', '\r']))
+    {
+        return false;
+    }
+    if node.shape != MindmapShape::Default
+        && !node.quoted
+        && !node.markdown
+        && node.label.contains(['(', ')', ']', '}'])
     {
         return false;
     }
@@ -1279,6 +1291,35 @@ mod tests {
         assert!(dash.quoted);
         assert!(is_valid_mindmap_label(&dash));
 
+        // Mermaid refuses these without quotes in every shape, not only in the
+        // one whose own bracket they are.
+        for shape in MindmapShape::ALL {
+            if shape == MindmapShape::Default {
+                continue;
+            }
+            for label in ["a (b", "a ) b", "a ] b", "a } b"] {
+                let mut node = MindmapNode {
+                    shape,
+                    ..MindmapNode::new(label)
+                };
+                let unquoted = format!("mindmap\n  {}", emit_node_spec(&node));
+                assert!(!is_valid_mindmap_label(&node), "{unquoted}");
+                // `merman` reads the `}` bare; Mermaid does not.
+                if label.contains('}') {
+                    assert!(parse(&unquoted).root.is_some_and(|root| root.quoted));
+                } else {
+                    assert!(
+                        crate::parse_for_render_model(&unquoted).is_err(),
+                        "{unquoted}"
+                    );
+                }
+                node.fit_label_quoting();
+                assert!(node.quoted, "{unquoted}");
+                let quoted = format!("mindmap\n  {}", emit_node_spec(&node));
+                assert_eq!(parse(&quoted).root, Some(node), "{quoted}");
+            }
+        }
+
         // Going back to the default shape drops what only brackets carry.
         let mut shaped = parse("mindmap\n  root((中心))")
             .root
@@ -1313,12 +1354,13 @@ mod tests {
             (MindmapShape::Default, "日本語のラベル"),
             (MindmapShape::Default, "閉じ ] だけ"),
             (MindmapShape::Square, "かっこ (あり)"),
+            (MindmapShape::Square, "a) b } c"),
+            (MindmapShape::Cloud, "閉じ ] だけ"),
+            (MindmapShape::Hexagon, "開き [ と {"),
             (MindmapShape::Circle, "50%"),
         ] {
-            let node = MindmapNode {
-                shape,
-                ..MindmapNode::new(label)
-            };
+            let mut node = MindmapNode::new(label);
+            node.set_shape(shape);
             assert_eq!(
                 mindmap_node_problem(&node),
                 None,

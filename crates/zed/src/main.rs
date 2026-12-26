@@ -608,7 +608,7 @@ fn main() {
         ui::observe_scrollbar_settings::<SettingsStore>(cx);
 
         // ADR-F38: `node_runtime` reads the node settings itself now and puts
-        // node/npm on the IDE lane where it takes the HTTP client (`Npm::context`).
+        // node/npm on the IDE lane where it takes the HTTP client (`Npm::obtain`).
         let managed_resources = AppState::create_managed_resources(fs.clone(), cx);
 
         debug_adapter_extension::init(extension_host_proxy.clone(), cx);

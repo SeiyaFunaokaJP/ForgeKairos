@@ -12,7 +12,7 @@ use editor::Editor;
 use gpui::{AnyElement, App, Context, Entity, Window};
 use mermaid_render::er_model::{
     ErAttribute, ErAttributeKey, ErCardinality, ErDirection, ErDocument, ErEntity, ErRelationship,
-    is_valid_attribute_word, is_valid_class_name, is_valid_entity_name,
+    is_valid_attribute_type, is_valid_attribute_word, is_valid_class_name, is_valid_entity_name,
 };
 use ui::{
     Checkbox, ContextMenu, DropdownMenu, DropdownStyle, IconButtonShape, IconPosition, ToggleState,
@@ -253,8 +253,14 @@ pub(super) fn problem(document: &ErDocument) -> Option<SharedString> {
             return Some(i18n::t!("An entity has an empty name.").into());
         }
         for attribute in &entity.attributes {
-            for word in [&attribute.type_name, &attribute.name] {
-                if !is_valid_attribute_word(word) {
+            for (word, valid) in [
+                (
+                    &attribute.type_name,
+                    is_valid_attribute_type(&attribute.type_name),
+                ),
+                (&attribute.name, is_valid_attribute_word(&attribute.name)),
+            ] {
+                if !valid {
                     return Some(
                         i18n::t!(
                             "\"{word}\" cannot be used as an attribute type or name (no whitespace, symbols, or PK / FK / UK)."
@@ -760,7 +766,7 @@ impl MermaidEditor {
                             field_frame(
                                 &attribute_row.type_name,
                                 ID_FIELD_WIDTH,
-                                is_valid_attribute_word(
+                                is_valid_attribute_type(
                                     attribute_row.type_name.read(cx).text(cx).trim(),
                                 ),
                                 window,

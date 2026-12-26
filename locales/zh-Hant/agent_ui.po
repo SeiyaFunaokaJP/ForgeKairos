@@ -1629,6 +1629,9 @@ msgstr "設定檔名稱"
 msgid "Profiles"
 msgstr "設定檔"
 
+msgid "Prompts from external links must be reviewed in full before sending."
+msgstr "來自外部連結的提示必須完整檢閱後才能傳送。"
+
 msgid "Provider Unavailable"
 msgstr "提供者無法使用"
 
@@ -1854,6 +1857,9 @@ msgstr "捲動至頂端"
 msgid "Scroll to User Message"
 msgstr "捲動至使用者訊息"
 
+msgid "Scroll to the End to Send"
+msgstr "捲動至結尾才能傳送"
+
 msgid "Search MCP tools…"
 msgstr "搜尋 MCP 工具…"
 
@@ -1967,6 +1973,9 @@ msgstr "技能未納入模型目錄"
 
 msgid "Skills"
 msgstr "技能"
+
+msgid "Soft wrap is required until the prompt is reviewed."
+msgstr "檢閱完提示之前，無法關閉自動換行。"
 
 msgid "Some messages were not confirmed. The agent may already have acted on them. Zed has not sent them again."
 msgstr "部分訊息未獲確認。代理可能已經處理了這些訊息。ForgeKairos 未重新傳送這些訊息。"
@@ -2431,6 +2440,9 @@ msgstr "此模型只支援開啟或關閉思考（不支援思考深度層級）
 msgid "This prompt was pre-filled by an external link. Read it carefully before you submit it to the model."
 msgstr "此提示由外部連結預先填入。送出給模型前，請仔細閱讀內容。"
 
+msgid "This prompt was pre-filled by an external link. Scroll to the end and read it carefully before you submit it to the model."
+msgstr "此提示由外部連結預先填入。送出給模型前，請捲動至結尾並仔細閱讀內容。"
+
 msgid "This queued message contains unsupported content and cannot be edited."
 msgstr "此佇列訊息含有不支援的內容，無法編輯。"
 
@@ -2493,6 +2505,12 @@ msgstr "會話"
 
 msgid "Title generation failed. Click to retry."
 msgstr "標題產生失敗。按一下即可重試。"
+
+msgid "Title saved in Zed. Could not connect to the agent: {error}"
+msgstr "標題已儲存在 ForgeKairos 中，但無法連線至代理：{error}"
+
+msgid "Title saved in Zed. The agent could not save it: {error}"
+msgstr "標題已儲存在 ForgeKairos 中，但代理無法儲存：{error}"
 
 msgid "To continue, run /compact or start a new thread and @-mention this one"
 msgstr "若要繼續，可執行 /compact 或建立新會話並以 @ 提及此會話"

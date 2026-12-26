@@ -1633,6 +1633,9 @@ msgstr "Nome do perfil"
 msgid "Profiles"
 msgstr "Perfis"
 
+msgid "Prompts from external links must be reviewed in full before sending."
+msgstr "Prompts vindos de links externos precisam ser revisados por completo antes do envio."
+
 msgid "Provider Unavailable"
 msgstr "Provedor indisponível"
 
@@ -1858,6 +1861,9 @@ msgstr "Rolar para o início"
 msgid "Scroll to User Message"
 msgstr "Rolar até a mensagem do usuário"
 
+msgid "Scroll to the End to Send"
+msgstr "Role até o final para enviar"
+
 msgid "Search MCP tools…"
 msgstr "Pesquisar ferramentas MCP…"
 
@@ -1971,6 +1977,9 @@ msgstr "Habilidade omitida do catálogo de modelos"
 
 msgid "Skills"
 msgstr "Habilidades"
+
+msgid "Soft wrap is required until the prompt is reviewed."
+msgstr "A quebra automática de linha não pode ser desativada até que o prompt seja revisado."
 
 msgid "Some messages were not confirmed. The agent may already have acted on them. Zed has not sent them again."
 msgstr "Algumas mensagens não foram confirmadas. O agente pode já ter agido com base nelas. O ForgeKairos não as reenviou."
@@ -2436,6 +2445,9 @@ msgstr "Este modelo só permite ativar ou desativar o raciocínio (níveis de pr
 msgid "This prompt was pre-filled by an external link. Read it carefully before you submit it to the model."
 msgstr "Este prompt foi preenchido por um link externo. Leia-o com atenção antes de enviá-lo ao modelo."
 
+msgid "This prompt was pre-filled by an external link. Scroll to the end and read it carefully before you submit it to the model."
+msgstr "Este prompt foi preenchido por um link externo. Role até o final e leia-o com atenção antes de enviá-lo ao modelo."
+
 msgid "This queued message contains unsupported content and cannot be edited."
 msgstr "Esta mensagem na fila contém conteúdo sem suporte e não pode ser editada."
 
@@ -2498,6 +2510,12 @@ msgstr "Conversas"
 
 msgid "Title generation failed. Click to retry."
 msgstr "Falha ao gerar o título. Clique para tentar novamente."
+
+msgid "Title saved in Zed. Could not connect to the agent: {error}"
+msgstr "O título foi salvo no ForgeKairos, mas não foi possível conectar ao agente: {error}"
+
+msgid "Title saved in Zed. The agent could not save it: {error}"
+msgstr "O título foi salvo no ForgeKairos, mas o agente não conseguiu salvá-lo: {error}"
 
 msgid "To continue, run /compact or start a new thread and @-mention this one"
 msgstr "Para continuar, execute /compact ou inicie uma nova conversa e mencione esta com @"

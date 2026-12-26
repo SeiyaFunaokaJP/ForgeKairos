@@ -453,16 +453,7 @@ fn scan_xychart(source: &str) -> Result<XyChartDocument> {
                     index += 1;
                 }
             }
-            let block = join_lines(lines.get(start..index).unwrap_or_default());
-            // Mermaid's statement splitter runs an open quote or bracket on
-            // into the lines below, which the form would show as statements
-            // of their own.
-            if is_open(&block) {
-                bail!(i18n::t!(
-                    "accTitle / accDescr with an unclosed `\"` or `[` is not supported by the structured editor ({trimmed}). Mermaid reads the lines after it as part of the description."
-                ));
-            }
-            pending.push(block);
+            pending.push(join_lines(lines.get(start..index).unwrap_or_default()));
             continue;
         }
 
@@ -1809,15 +1800,24 @@ mod tests {
         assert_stable(source);
     }
 
-    /// Mermaid's statement splitter runs an open quote or bracket on into
-    /// the lines below, so an accessibility line with one swallows the
-    /// statements after it, which the form would still show.
+    /// An accessibility text is free text that ends with its line or its `}`,
+    /// so a quote or a bracket left open in it reaches no other statement.
     #[test]
-    fn an_open_quote_in_an_accessibility_line_is_refused() {
-        let source = "xychart\n  accTitle: 5\" の画面\n  title \"t\"\n  bar [1]";
-        assert_eq!(merman_model(source).map(|model| model.plots.len()), Some(0));
-        let message = format!("{}", parse_xychart(source).err().expect("refused"));
-        assert!(message.contains("accTitle"), "{message}");
+    fn an_open_quote_in_an_accessibility_line_ends_with_the_line() {
+        for source in [
+            "xychart\n  accTitle: 5\" の画面\n  title \"t\"\n  bar [1]",
+            "xychart\n  accTitle: a [b\n  title \"t\"\n  bar [1]",
+            "xychart\n  accDescr: 5\" [の画面\n  title \"t\"\n  bar [1]",
+            "xychart\n  accDescr {\n    5\" [の画面\n  }\n  title \"t\"\n  bar [1]",
+        ] {
+            let model = merman_model(source).unwrap_or_else(|| panic!("{source}"));
+            assert_eq!(model.plots.len(), 1, "{source}");
+            assert_eq!(model.title.as_deref(), Some("t"), "{source}");
+            let document = parse(source);
+            assert_eq!(document.series.len(), 1, "{source}");
+            assert!(document.title.is_some(), "{source}");
+            assert_stable(source);
+        }
 
         let source =
             "xychart\n  accTitle: \"引用\" あり\n  accDescr {\n    [1] と \"2\"\n  }\n  bar [1]";

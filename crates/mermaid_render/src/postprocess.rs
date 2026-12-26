@@ -12,6 +12,7 @@
 //! reasoning about lifetimes simpler, but these are private implementation
 //! details.
 
+mod back_c4_relation_labels;
 mod center_edge_labels;
 mod collect_geometry;
 #[cfg(test)]
@@ -21,18 +22,24 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use anyhow::{Context as _, Result};
+use gpui::SvgRenderer;
 use quick_xml::events::Event;
 use quick_xml::{Reader, XmlVersion};
 
 use crate::{DiagramGeometry, MermaidTheme};
 
-pub(super) fn postprocess(svg: &str, theme: &MermaidTheme) -> Result<(String, DiagramGeometry)> {
+pub(super) fn postprocess(
+    svg: &str,
+    theme: &MermaidTheme,
+    svg_renderer: &SvgRenderer,
+) -> Result<(String, DiagramGeometry)> {
     let svg_id = extract_svg_id(svg);
 
     let mut reader = Reader::from_str(svg);
     reader.config_mut().check_end_names = false;
     let events = ReaderIter::new(reader);
     let events = center_edge_labels::process(events);
+    let events = back_c4_relation_labels::process(events, theme, svg_renderer);
     // Geometry is read after the edge labels have been recentered, so the boxes
     // it reports are the ones that actually get painted.
     let geometry = Rc::new(RefCell::new(DiagramGeometry::default()));
@@ -42,16 +49,7 @@ pub(super) fn postprocess(svg: &str, theme: &MermaidTheme) -> Result<(String, Di
     for event in events {
         writer.write_event(event?)?;
     }
-    let mut svg =
-        String::from_utf8(writer.into_inner()).context("SVG output is not valid UTF-8")?;
-    // Sankey links are multiplied onto the background, which turns them black
-    // on a dark theme. They are also drawn after the node labels, so a plain
-    // blend would veil the light label text; screen only ever lightens it.
-    if theme.dark_mode && svg.contains("aria-roledescription=\"sankey\"") {
-        for multiply in ["mix-blend-mode:multiply", "mix-blend-mode: multiply"] {
-            svg = svg.replace(multiply, "mix-blend-mode:screen");
-        }
-    }
+    let svg = String::from_utf8(writer.into_inner()).context("SVG output is not valid UTF-8")?;
     Ok((svg, geometry.take()))
 }
 
@@ -114,21 +112,63 @@ impl<'a> Iterator for ReaderIter<'a> {
 mod tests {
     use crate::{MermaidTheme, render_to_svg};
 
+    /// The families each `<text>` asks for, `sans-serif` left out.
+    fn font_families(group: &usvg::Group, families: &mut Vec<Vec<String>>) {
+        for node in group.children() {
+            match node {
+                usvg::Node::Group(group) => font_families(group, families),
+                usvg::Node::Text(text) => {
+                    families.extend(text.chunks().iter().flat_map(|chunk| chunk.spans()).map(
+                        |span| {
+                            span.font()
+                                .families()
+                                .iter()
+                                .filter_map(|family| match family {
+                                    usvg::FontFamily::Named(name) => Some(name.clone()),
+                                    _ => None,
+                                })
+                                .collect()
+                        },
+                    ))
+                }
+                usvg::Node::Path(_) | usvg::Node::Image(_) => {}
+            }
+        }
+    }
+
     /// State and ER diagrams carry the font family in the `style` attribute of
     /// every `<text>`. `merman` 0.7 dropped the `;` of an escaped closing quote
-    /// there, which left an SVG no XML parser accepts.
+    /// there, which left an SVG no XML parser accepts, and cut a long stack
+    /// short.
     #[test]
     fn a_font_family_that_ends_with_a_quoted_name_still_renders() {
         for source in [
             "stateDiagram-v2\n    [*] --> Idle\n    Idle --> [*]",
-            "erDiagram\n    CUSTOMER ||--o{ ORDER : places",
-            "flowchart TD\n    A[開始] --> B[終了]",
+            "erDiagram\n    CUSTOMER ||--o{ ORDER : places\n    ORDER {\n        int id\n    }",
+            "flowchart TD\n    A[開始] -->|次| B[終了]",
+            "sequenceDiagram\n    A->>B: hello",
+            "C4Context\n    Person(a, \"A\")\n    System(b, \"B\")\n    Rel(a, b, \"uses\")",
         ] {
-            for font_family in [
-                "Inter, sans-serif, \"Noto Color Emoji\", \"Segoe UI Emoji\"",
-                "\"Segoe UI\"",
-                "Zed Plex Sans, sans-serif",
-                "Inter, \"Noto Sans JP\"",
+            for (font_family, expected) in [
+                (
+                    "Inter, sans-serif, \"Noto Color Emoji\", \"Segoe UI Emoji\"",
+                    &["Inter", "Noto Color Emoji", "Segoe UI Emoji"][..],
+                ),
+                ("\"Segoe UI\"", &["Segoe UI"]),
+                ("Zed Plex Sans, sans-serif", &["Zed Plex Sans"]),
+                ("Inter, \"Noto Sans JP\"", &["Inter", "Noto Sans JP"]),
+                // 300 bytes once its quotes are escaped.
+                (
+                    "\"A Font Family With Quite A Long Name\", \"B Font Family With Quite A Long Name\", \"C Font Family With Quite A Long Name\", \"D Font Family With Quite A Long Name\", \"E Font Family With Quite A Long Name\", \"Segoe UI Emoji\"",
+                    &[
+                        "A Font Family With Quite A Long Name",
+                        "B Font Family With Quite A Long Name",
+                        "C Font Family With Quite A Long Name",
+                        "D Font Family With Quite A Long Name",
+                        "E Font Family With Quite A Long Name",
+                        "Segoe UI Emoji",
+                    ],
+                ),
             ] {
                 let theme = MermaidTheme {
                     font_family: font_family.to_string(),
@@ -140,15 +180,15 @@ mod tests {
                 if let Err(error) = usvg::roxmltree::Document::parse(&svg) {
                     panic!("the SVG should parse back with {font_family:?}: {error}\n{svg}");
                 }
-                let first_family = font_family
-                    .split(',')
-                    .next()
-                    .unwrap_or_default()
-                    .trim_matches('"');
-                assert!(
-                    svg.contains(first_family),
-                    "the font family should reach the SVG with {font_family:?}"
-                );
+                let mut families = Vec::new();
+                font_families(crate::tests::parse_svg(&svg).root(), &mut families);
+                assert!(!families.is_empty(), "`{source}` should draw some text");
+                for family in families {
+                    assert_eq!(
+                        family, expected,
+                        "the font family should reach every text of `{source}` intact"
+                    );
+                }
             }
         }
     }

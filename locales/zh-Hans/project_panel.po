@@ -197,6 +197,9 @@ msgstr "粘贴"
 msgid "Project Panel"
 msgstr "项目面板"
 
+msgid "Quick Look"
+msgstr "快速查看"
+
 msgid "Redo"
 msgstr "重做"
 

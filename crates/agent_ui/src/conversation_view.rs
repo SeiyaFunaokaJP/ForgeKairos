@@ -1207,6 +1207,11 @@ pub struct ConversationView {
     /// its own to fill the box from (the draft store holds drafts, not the
     /// boxes of threads that have a session).
     mcp_reopen_draft: Option<AdoptedDraft>,
+    /// Set while the box holds a prompt that came from outside this
+    /// application (a link), with whether it has yet to be read to its end. A
+    /// draft built again from its text alone would otherwise lose the warning
+    /// and could be sent unread.
+    external_source_prompt_needs_review: Option<bool>,
     agent_server_store: Entity<AgentServerStore>,
     workspace: WeakEntity<Workspace>,
     project: Entity<Project>,
@@ -2139,6 +2144,7 @@ impl ConversationView {
             mcp_selection,
             mcp_reopen_pending: false,
             mcp_reopen_draft: None,
+            external_source_prompt_needs_review: None,
             agent_server_store,
             workspace,
             project: project.clone(),
@@ -2173,7 +2179,19 @@ impl ConversationView {
         }
     }
 
+    /// Notes what [`Self::external_source_prompt_needs_review`] says of the
+    /// thread shown now, before that thread goes away.
+    fn remember_external_source_prompt(&mut self, cx: &App) {
+        if let Some(view) = self.root_thread_view() {
+            let view = view.read(cx);
+            self.external_source_prompt_needs_review = (view.show_external_source_prompt_warning
+                || view.external_source_prompt_needs_review)
+                .then_some(view.external_source_prompt_needs_review);
+        }
+    }
+
     fn set_server_state(&mut self, state: ServerState, cx: &mut Context<Self>) {
+        self.remember_external_source_prompt(cx);
         if matches!(&state, ServerState::LoadError { .. })
             && let Some(view) = self.root_thread_view()
             && let Some(recovery) = view.read(cx).snapshot_recovery(cx)
@@ -2433,6 +2451,8 @@ impl ConversationView {
             }
             _ => session,
         };
+        // Before the session is forgotten, which is what finds the thread.
+        self.remember_external_source_prompt(cx);
         let (resume_session_id, title) = match session {
             ResetSession::Resume => (resume_session_id, title),
             ResetSession::Fresh => {
@@ -2867,6 +2887,16 @@ impl ConversationView {
                         if let Some(recovery) = &this.recovery {
                             current.update(cx, |view, cx| {
                                 view.restore_recovery(recovery, window, cx);
+                            });
+                        }
+                        if let Some(needs_review) = this.external_source_prompt_needs_review.take()
+                        {
+                            current.update(cx, |view, cx| {
+                                view.restore_external_source_prompt_warning(
+                                    needs_review,
+                                    window,
+                                    cx,
+                                );
                             });
                         }
 
@@ -9925,6 +9955,53 @@ pub(crate) mod tests {
             editor.read_with(cx, |editor, cx| editor.soft_wrap_mode(cx)),
             editor::SoftWrap::None
         );
+    }
+
+    /// A draft whose agent is started again is built from its text, which must
+    /// not let a prompt from a link past the review it still needs.
+    #[gpui::test]
+    async fn test_external_source_prompt_review_survives_a_restarted_agent(
+        cx: &mut TestAppContext,
+    ) {
+        init_test(cx);
+        let text = "Review this line.\n".repeat(500);
+        let prompt = crate::ExternalSourcePrompt::new(&text).expect("non-empty prompt");
+        let (conversation_view, cx) = setup_conversation_view_with_initial_content(
+            StubAgentServer::default_response(),
+            prompt.into(),
+            cx,
+        )
+        .await;
+        add_to_workspace_with_size(conversation_view.clone(), true, cx);
+        cx.run_until_parked();
+
+        for fails_first in [false, true] {
+            conversation_view.update_in(cx, |view, window, cx| {
+                if fails_first {
+                    let error = LoadError::Other("the agent went away".into());
+                    view.handle_load_error(error, window, cx);
+                    // Nothing was sent, so there is no session to go back to.
+                    view.root_session_id = None;
+                }
+                view.test_reset(window, cx);
+            });
+            cx.run_until_parked();
+
+            let thread_view = active_thread(&conversation_view, cx);
+            thread_view.update_in(cx, |view, window, cx| {
+                assert!(view.show_external_source_prompt_warning, "{fails_first}");
+                assert!(view.external_source_prompt_needs_review, "{fails_first}");
+                assert!(!view.message_editor.read(cx).text(cx).is_empty());
+                view.send(window, cx);
+            });
+            cx.run_until_parked();
+            thread_view.read_with(cx, |view, cx| {
+                assert!(
+                    view.thread.read(cx).entries().is_empty(),
+                    "an unread prompt must not be sent"
+                );
+            });
+        }
     }
 
     #[gpui::test]

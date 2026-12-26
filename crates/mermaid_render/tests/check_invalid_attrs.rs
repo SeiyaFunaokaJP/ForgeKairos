@@ -544,9 +544,13 @@ fn contrast(first: [u8; 3], second: [u8; 3]) -> f32 {
     (first.max(second) + 0.05) / (first.min(second) + 0.05)
 }
 
+fn rgb_bytes(color: Hsla) -> [u8; 3] {
+    let color = gpui::Rgba::from(color);
+    [color.r, color.g, color.b].map(|channel| (channel * 255.0).round() as u8)
+}
+
 fn background_of(theme: &MermaidTheme) -> [u8; 3] {
-    let background = gpui::Rgba::from(theme.background);
-    [background.r, background.g, background.b].map(|channel| (channel * 255.0).round() as u8)
+    rgb_bytes(theme.background)
 }
 
 /// Text must stand out from the shape or the preview background it is drawn on,
@@ -637,41 +641,69 @@ fn sankey_nodes_keep_their_colors_and_links_stay_visible_on_dark() {
             node_fills.len() >= 4,
             "{theme_name}: each of the four nodes should keep its own color: {node_fills:02x?}"
         );
-        // Links are drawn over the node labels, so on a dark theme they must
-        // lighten what is below them: a normal blend dims the label text.
-        if theme.dark_mode {
-            assert!(
-                !svg.contains("multiply"),
-                "{theme_name}: multiplied links vanish on a dark background"
-            );
-            assert!(svg.contains("mix-blend-mode:screen"), "{theme_name}: {svg}");
-        }
+        // Multiplied links vanish on a dark background, and links drawn after
+        // the labels would veil them.
+        assert!(!svg.contains("multiply"), "{theme_name}: {svg}");
+        let links = svg.find("class=\"links\"");
+        let labels = svg.find("class=\"node-labels\"");
         assert!(
-            !svg.contains("mix-blend-mode: normal"),
-            "{theme_name}: links drawn normally over the labels veil them"
+            links.is_some() && links < labels,
+            "{theme_name}: the links should be drawn below the labels: {svg}"
         );
+        let document = usvg::roxmltree::Document::parse(&svg).expect("the SVG should parse");
+        let link_opacity = document
+            .descendants()
+            .find(|node| node.attribute("class") == Some("links"))
+            .and_then(|links| links.attribute("stroke-opacity"))
+            .and_then(|opacity| opacity.parse::<f32>().ok())
+            .expect("the links should have an opacity");
+        let background = background_of(&theme);
+        for stop in document
+            .descendants()
+            .filter(|node| node.has_tag_name("stop"))
+        {
+            let color = stop
+                .attribute("stop-color")
+                .and_then(|color| u32::from_str_radix(color.trim_start_matches('#'), 16).ok())
+                .expect("a link's color should be in hex");
+            let mut drawn = background.map(f32::from);
+            for (channel, link) in drawn.iter_mut().zip([color >> 16, color >> 8, color]) {
+                *channel += ((link & 0xff) as f32 - *channel) * link_opacity;
+            }
+            let drawn = drawn.map(|channel| channel.round() as u8);
+            assert!(
+                contrast(drawn, background) > 1.2,
+                "{theme_name}: a link in {drawn:02x?} vanishes on {background:02x?}"
+            );
+        }
     }
 }
 
 #[test]
-fn treemap_labels_keep_class_def_colors() {
+fn treemap_labels_follow_the_theme_but_keep_class_def_colors() {
     let source = "treemap-beta\n\"Products\"\n    \"Electronics\":::whiteText\n        \"Phones\": 40\n    \"Furniture\"\n        \"Chairs\": 25\n\nclassDef whiteText fill:#2c3e50,color:#ffffff;";
     for (theme_name, theme) in both_themes() {
         let svg =
             mermaid_render::render_to_svg(source, &theme, &svg_renderer()).expect("render failed");
-        let electronics_label = svg
-            .split("<text")
-            .find(|element| element.contains("Electronics"))
-            .expect("the Electronics section label should be drawn");
-        let last_fill = electronics_label
-            .rsplit("fill:")
-            .next()
-            .and_then(|value| value.split(';').next())
-            .map(str::trim);
+        let mut colors = PaintedColors::new(background_of(&theme));
+        collect_colors(parse_with_fonts(&svg).root(), 1.0, &mut colors);
+        let fill_of = |label: &str| {
+            colors
+                .texts
+                .iter()
+                .find(|text| text.content == label)
+                .unwrap_or_else(|| panic!("{theme_name}: {label} should be drawn"))
+                .fill
+        };
         assert_eq!(
-            last_fill,
-            Some("#ffffff"),
-            "{theme_name}: the classDef color must still win: {electronics_label}"
+            fill_of("Furniture"),
+            rgb_bytes(theme.text),
+            "{theme_name}: an unstyled label should use the theme text color"
+        );
+        assert_eq!(
+            fill_of("Electronics"),
+            [0xff, 0xff, 0xff],
+            "{theme_name}: the classDef color must still win"
         );
     }
 }

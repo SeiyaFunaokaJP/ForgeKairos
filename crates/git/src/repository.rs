@@ -11842,6 +11842,16 @@ mod tests {
             !marker.exists(),
             "blame ran the repository's textconv filter"
         );
+
+        let content = repository
+            .load_textconv_revision(format!("{}:f", head.trim()))
+            .await
+            .unwrap();
+        assert_eq!(content, b"two\n");
+        assert!(
+            !marker.exists(),
+            "reading a revision ran the repository's textconv filter"
+        );
     }
 
     /// An untrusted repository's own configuration names programs for `.gitattributes` to run on

@@ -407,6 +407,12 @@ msgstr "ログファイルの場所を開く"
 msgid "Open Log in Editor"
 msgstr "ログをエディターで開く"
 
+msgid "Open Output in Editor"
+msgstr "出力をエディターで開く"
+
+msgid "Open Selection in Editor"
+msgstr "選択範囲をエディターで開く"
+
 msgid "Open Settings"
 msgstr "設定を開く"
 

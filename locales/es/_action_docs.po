@@ -517,6 +517,11 @@ msgctxt "action documentation"
 msgid "agents_sidebar::FocusSidebarFilter"
 msgstr "Mueve el foco al editor de búsqueda/filtro de la barra lateral."
 
+#. Opens the modal that imports threads from external agents.
+msgctxt "action documentation"
+msgid "agents_sidebar::ImportThreads"
+msgstr "Abre el cuadro de diálogo para importar conversaciones de agentes externos."
+
 #. Creates a new thread in the currently selected or active project group.
 msgctxt "action documentation"
 msgid "agents_sidebar::NewThreadInGroup"
@@ -4681,6 +4686,11 @@ msgctxt "action documentation"
 msgid "project_panel::Paste"
 msgstr "Pega el elemento cortado o copiado anteriormente."
 
+#. Previews the selected local file with Quick Look on macOS.
+msgctxt "action documentation"
+msgid "project_panel::QuickLook"
+msgstr "Muestra una vista previa del archivo local seleccionado con Vista rápida en macOS."
+
 #. Redoes the last undone file operation.
 msgctxt "action documentation"
 msgid "project_panel::Redo"
@@ -5220,6 +5230,16 @@ msgstr "Inicia la CLI de Claude Code fuera del sandbox (con los permisos propios
 msgctxt "action documentation"
 msgid "terminal::OpenFileTransfer"
 msgstr "Abre una vista de dos paneles para intercambiar archivos con un host remoto por SFTP, SCP o FTP."
+
+#. Opens the terminal output in a new untitled buffer.
+msgctxt "action documentation"
+msgid "terminal::OpenOutputInEditor"
+msgstr "Abre la salida del terminal en un búfer nuevo sin título."
+
+#. Opens the selected terminal text in a new untitled buffer.
+msgctxt "action documentation"
+msgid "terminal::OpenSelectionInEditor"
+msgstr "Abre el texto seleccionado en el terminal en un búfer nuevo sin título."
 
 #. Reveals the log file being recorded in the file manager.
 msgctxt "action documentation"

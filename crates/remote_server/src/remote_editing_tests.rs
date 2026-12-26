@@ -10679,6 +10679,10 @@ async fn managed_resource_approvals_reach_the_client(
             workspace.read_with(cx, |workspace, _| {
                 assert_eq!(workspace.notification_views().len(), 1)
             });
+            assert!(
+                cx.debug_bounds("Resource approval host").is_some(),
+                "the card names the connection, whatever its kind"
+            );
             let bounds = cx.debug_bounds(answer).expect("approval button");
             cx.simulate_click(
                 gpui::point(bounds.left() + gpui::px(12.), bounds.center().y),
@@ -10696,6 +10700,39 @@ async fn managed_resource_approvals_reach_the_client(
         }
         assert!(!cx.has_pending_prompt());
     }
+
+    // The store outlives every client, so a request can come up with none to ask.
+    server_cx.update_global(|store: &mut SettingsStore, cx| {
+        store
+            .set_server_settings(
+                r#"{"experimental":{"permissions":{"management":"ask"}}}"#,
+                cx,
+            )
+            .expect("server settings");
+    });
+    let store = server_cx
+        .update(|cx| HeadlessProject::create_managed_resources_with_session_source(|| None, cx));
+    let result = store
+        .update(server_cx, |store, cx| {
+            store.execute_command::<ManagementProbe, _>(
+                "remote-runtime".into(),
+                Rc::new(()),
+                ResourceExecutionBill {
+                    root: ExecutionBillRoot::Extension {
+                        id: "remote-extension".into(),
+                    },
+                    reasoning: vec!["Install dependencies".into()],
+                    source: None,
+                },
+                ManagementProbe,
+                cx,
+            )
+        })
+        .await;
+    assert!(
+        matches!(result, Err(ResourceAccessError::Denied)),
+        "with no client to ask, the request is refused"
+    );
 }
 
 #[gpui::test]

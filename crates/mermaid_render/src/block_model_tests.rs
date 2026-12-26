@@ -283,11 +283,10 @@ fn model_layout(document: &BlockDocument) -> (Value, Vec<Value>) {
             _ => None,
         })
         .map(|edge| {
-            let head = edge.link.trim_matches('-');
-            let arrow = match head {
-                "x" => "arrow_cross",
-                "o" => "arrow_circle",
-                ">" => "arrow_point",
+            let arrow = match edge.link.chars().next_back() {
+                Some('x') => "arrow_cross",
+                Some('o') => "arrow_circle",
+                Some('>') => "arrow_point",
                 _ => "",
             };
             serde_json::json!({
@@ -728,8 +727,21 @@ fn constructs_that_would_be_changed_are_refused() {
         ("block-beta\n  block\n    a\n  end b", "right after `end`"),
         ("block-beta\n  columns 2\n  columns 3", "two `columns`"),
         ("block-beta\n  a[/\"x\"]", "as a shape"),
-        ("block-beta\n  a space space b", "second `space`"),
-        ("block-beta\n  a space b:2", "cannot have a width"),
+        ("block-beta\n  a:2 --> b", "could not be read as a block"),
+        ("block-beta\n  a:2 x--> b", "could not be read as a block"),
+        ("block-beta\n  spaceship", "`space` at its start"),
+        (
+            "block-beta\n  a b\n  class b.c hot",
+            "a class or a style, change its ID",
+        ),
+        (
+            "block-beta\n  a 開始\n  class a,開始 hot",
+            "a class or a style, change its ID",
+        ),
+        (
+            "block-beta\n  開始\n  style 開始 fill:#f00",
+            "a class or a style, change its ID",
+        ),
         (
             "block-beta\n  a[\"x\"]\n  a --> b\n  arrow<[\"x\"]>(right)\n  arrow[\"y\"] --> a",
             "changed inside an edge",
@@ -786,26 +798,57 @@ fn a_group_left_open_is_refused_and_a_block_line_with_blocks_is_split() {
     assert_drawn_alike(source, &emitted);
 }
 
-/// `a space b:2` is not something `merman` can read, so a width on the block
-/// after an infix `space` starts a new line, and so does a second `space`.
 #[test]
-fn a_line_is_broken_where_merman_would_read_it_differently() {
-    let mut document = parse("block-beta\n  a space b");
-    if let Some(BlockItem::Node(node)) = document.entries.get_mut(2).map(|entry| &mut entry.item) {
-        node.width = Some(2);
+fn blocks_and_spaces_share_a_line_in_any_order() {
+    for source in [
+        "block-beta\n    a space b:2",
+        "block-beta\n    a space space b",
+        "block-beta\n    a:2 space:2 b --> c",
+        "block-beta\n    a space\n    space b:2",
+    ] {
+        let document = parse(source);
+        assert_same_layout(source, &document);
+        let emitted = assert_stable(source);
+        assert_same_layout(&emitted, &document);
+        assert_drawn_alike(source, &emitted);
     }
-    let emitted = emit_block(&document);
-    assert_eq!(emitted, "block-beta\n    a space\n    b:2");
-    assert_stable(&emitted);
+    assert_eq!(
+        assert_stable("block-beta\n  a space space b:2"),
+        "block-beta\n    a space space b:2"
+    );
+}
 
-    document
-        .entries
-        .insert(2, entry(0, true, BlockItem::Space { width: None }));
-    let emitted = emit_block(&document);
-    assert_eq!(emitted, "block-beta\n    a space\n    space b:2");
-    let reparsed = parse(&emitted);
-    assert_same_layout(&emitted, &reparsed);
-    assert_renders(&emitted);
+/// `spaceship` is a block in Mermaid, but `merman` draws a space and a block
+/// `ship`.
+#[test]
+fn an_id_that_starts_with_space_is_read_differently_by_merman() {
+    let (layout, _) = merman_layout("block-beta\n  spaceship");
+    assert_eq!(layout["children"].as_array().map(Vec::len), Some(2));
+}
+
+#[test]
+fn an_id_mermaid_cannot_take_as_a_target_is_reported() {
+    for statement in ["class a hot", "style a stroke:#000"] {
+        let mut document = parse(&format!(
+            "block-beta\n  a b\n  classDef hot fill:#f00\n  {statement}"
+        ));
+        assert_eq!(document.structure_error(), None);
+        document.rename_ids(&[("a".to_string(), "開始".to_string())]);
+        let error = document.structure_error().unwrap_or_default();
+        assert!(
+            error.contains("a class or a style, change its ID"),
+            "{error}"
+        );
+        assert!(
+            render_to_svg(
+                &emit_block(&document),
+                &MermaidTheme::default(),
+                crate::test_svg_renderer()
+            )
+            .is_err(),
+            "the reason no longer holds"
+        );
+    }
 }
 
 #[test]
@@ -814,12 +857,12 @@ fn renaming_an_id_follows_into_edges_classes_and_styles() {
         "block-beta\n  a b\n  block:g\n    c\n  end\n  a --> b\n  g --> a\n  classDef hot fill:#f00\n  class a,c hot\n  style a stroke:#000",
     );
     document.rename_ids(&[
-        ("a".to_string(), "開始".to_string()),
+        ("a".to_string(), "start".to_string()),
         ("g".to_string(), "枠".to_string()),
     ]);
     assert_eq!(
         emit_block(&document),
-        "block-beta\n    開始 b\n    block:枠\n        c\n    end\n    開始 --> b\n    枠 --> 開始\n    classDef hot fill:#f00\n    class 開始,c hot\n    style 開始 stroke:#000"
+        "block-beta\n    start b\n    block:枠\n        c\n    end\n    start --> b\n    枠 --> start\n    classDef hot fill:#f00\n    class start,c hot\n    style start stroke:#000"
     );
     assert_eq!(document.structure_error(), None);
     assert_stable(&emit_block(&document));
@@ -1087,7 +1130,7 @@ fn every_value_the_validators_accept_round_trips() {
         columns: Some(BlockColumns::Auto),
         entries,
         statements: vec![
-            edge("n0", "n1", Some(""), "==>"),
+            edge("n0", "n1", None, "==>"),
             edge("n1", "中", Some("ラベル: 付き"), "-.->"),
             edge("中", "group_1", None, "--o"),
             BlockStatement::ClassDef {
@@ -1095,7 +1138,7 @@ fn every_value_the_validators_accept_round_trips() {
                 css: String::new(),
             },
             BlockStatement::Class {
-                targets: vec!["n0".to_string(), "矢印".to_string()],
+                targets: vec!["n0".to_string(), "n1".to_string()],
                 class_name: "hot_1".to_string(),
             },
             BlockStatement::Style {
@@ -1116,13 +1159,50 @@ fn every_value_the_validators_accept_round_trips() {
 #[test]
 fn values_are_validated() {
     for id in [
-        "a", "入力", "id2.1", "x", "o", "x.o", "A_1", "block2", "endpoint", "spacer",
+        "a",
+        "入力",
+        "id2.1",
+        "x",
+        "o",
+        "x.o",
+        "A_1",
+        "block2",
+        "endpoint",
+        "end1",
+        "default_x",
     ] {
         assert!(is_valid_block_id(id), "{id}");
     }
     for id in [
-        "", "a b", "a-b", "a:b", "a,b", "a%b", "a=b", "x==", "~~~", "a;", "a#b", "a\"b", "end",
-        "space", "columns", "class", "classDef", "style", "block", "root", "a[b", "a]", "a/b",
+        "",
+        "a b",
+        "a-b",
+        "a:b",
+        "a,b",
+        "a%b",
+        "a=b",
+        "x==",
+        "~~~",
+        "a;",
+        "a#b",
+        "a\"b",
+        "end",
+        "space",
+        "columns",
+        "class",
+        "classDef",
+        "style",
+        "block",
+        "root",
+        "a[b",
+        "a]",
+        "a/b",
+        "spacer",
+        "space1",
+        "default",
+        "end表",
+        "block.x",
+        "default.x",
     ] {
         assert!(!is_valid_block_id(id), "{id}");
     }
@@ -1234,6 +1314,7 @@ fn a_line_merman_reads_as_the_rest_of_an_edge_is_refused() {
         "block-beta\n  a c\n  x-.->b",
         "block-beta\n  block:g\n  x-->b\n  end",
         "block-beta\n  block:g[\"G\"]\n  o---b\n  end",
+        "block-beta\n  a space c\n  x-->b",
     ] {
         let error = error_of(source);
         assert!(
@@ -1247,7 +1328,6 @@ fn a_line_merman_reads_as_the_rest_of_an_edge_is_refused() {
         "block-beta\n  a:2\n  x-->b",
         "block-beta\n  a --> c\n  x-->b",
         "block-beta\n  a space\n  x-->b",
-        "block-beta\n  a space c\n  x-->b",
         "block-beta\n  space\n  x-->b",
         "block-beta\n  columns 2\n  x-->b",
         "block-beta\n  block:g:2\n  x-->b\n  end",
@@ -1335,4 +1415,18 @@ fn the_id_rules_show_single_braces_in_japanese() {
         error_of("block-beta\n  a=b"),
         "`a=b` の `a=b` は構造化編集に対応していません。ID `a=b` は使えません (空白と記号 ( ) [ ] { } < > : - \" ' , % = ~ ; # & | \\ / ` は不可。end / space / columns / class / classDef / style / block / root も不可)。"
     );
+}
+
+/// Mermaid cannot read an arrow with an empty text, though `merman` can, so the
+/// quotes are dropped when the diagram is written.
+#[test]
+fn an_empty_arrow_label_is_written_as_no_label() {
+    let written = "block-beta\n    a\n    b\n    a --> b";
+    let mut document = parse("block-beta\n  a\n  b\n  a -- \"\" --> b");
+    assert_eq!(document.statements, vec![edge("a", "b", None, "-->")]);
+    assert_eq!(emit_block(&document), written);
+
+    document.statements = vec![edge("a", "b", Some(""), "-->")];
+    assert_eq!(emit_block(&document), written);
+    assert_renders(written);
 }

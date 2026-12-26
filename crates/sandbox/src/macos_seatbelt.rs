@@ -159,9 +159,22 @@ impl SeatbeltConfigFile {
             readable_paths,
             permissions,
         )?;
-        append_ordered_path_rules(&mut config, ordered_paths)?;
-        // Last, because the last matching rule wins: an ordered rule that
-        // allows reading must not uncover a credential store.
+        if !ordered_paths.is_empty() {
+            append_ordered_path_rules(&mut config, ordered_paths)?;
+            // Again, because the last matching rule wins: an ordered rule for a
+            // directory above an enclosure must not open it.
+            let writable_directories: Vec<PathBuf> = writable_directories
+                .iter()
+                .map(|path| path.to_path_buf())
+                .collect();
+            config.push_str(&enclosure_rules(
+                enclosures,
+                &writable_directories,
+                readable_paths,
+            )?);
+        }
+        // Last, for the same reason: an ordered rule that allows reading must
+        // not uncover a credential store.
         config.push_str(&read_hidden_rules(read_hidden_paths)?);
         file.write_all(config.as_bytes())
             .context("failed to write Seatbelt config")?;
@@ -214,7 +227,7 @@ impl SeatbeltConfigFile {
 ///   data directory that is otherwise covered whole (ADR-F49 decision 14).
 /// * `permissions` - Sandbox relaxations requested for this command.
 /// * `ordered_paths` - Rules of which the last matching one wins, over all of
-///   the above except `read_hidden_paths`.
+///   the above except `read_hidden_paths` and `enclosures`.
 ///
 /// # Returns
 /// A tuple of `(program, args, config_file)` where `config_file` must be
@@ -1340,6 +1353,66 @@ mod tests {
                 .unwrap()
                 .contains("(deny file-read*"),
             "nothing is hidden when nothing is asked for"
+        );
+    }
+
+    /// ADR-F49 decisions 11, 14 and 15: an ordered rule that opens a directory
+    /// above a covered one or a credential store, or the directory itself, opens
+    /// neither, because the denials come after it.
+    #[test]
+    fn test_ordered_rules_open_neither_an_enclosure_nor_a_hidden_path() {
+        let directory = tempfile::tempdir().expect("create root dir");
+        let root = directory.path().canonicalize().expect("canonical root");
+        let data = root.join("data");
+        let ssh = root.join(".ssh");
+        std::fs::create_dir_all(&data).expect("create data dir");
+        std::fs::create_dir_all(&ssh).expect("create ssh dir");
+        let opened = |path: &Path| OrderedPathRule {
+            path: crate::HostFilesystemLocation::capture(path).expect("capture location"),
+            matching: OrderedPathMatch::Subtree,
+            access: OrderedPathAccess::ReadWrite,
+        };
+        let config_file = SeatbeltConfigFile::new(
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            &[ssh.as_path()],
+            &[data.as_path()],
+            &[],
+            SandboxPermissions::default(),
+            &[
+                opened(Path::new("/")),
+                opened(&root),
+                opened(&data),
+                opened(&ssh),
+            ],
+        )
+        .unwrap();
+        let config = std::fs::read_to_string(&config_file.path).unwrap();
+
+        let last_allow = config
+            .rfind("(allow file-write* (subpath")
+            .expect("the ordered rules are in the profile");
+        let after = config.get(last_allow..).unwrap_or_default();
+        for operation in ["file-read*", "file-write*"] {
+            assert!(
+                after.contains(&format!(
+                    "(deny {operation}\n    (require-all\n        (subpath \"{}\")))",
+                    data.display()
+                )),
+                "{operation} in the enclosure must be denied last:\n{after}"
+            );
+        }
+        assert!(
+            after.contains(&format!(
+                "(deny file-read*\n    (subpath \"{}\"))",
+                ssh.display()
+            )),
+            "the credential store must be hidden last:\n{after}"
         );
     }
 

@@ -1461,8 +1461,8 @@ msgstr "연결선 ID \"{id}\"이(가) 노드 또는 그룹의 ID와 같습니다
 msgid "The link ID \"{id}\" is used more than once."
 msgstr "연결선 ID \"{id}\"이(가) 두 번 이상 사용되었습니다."
 
-msgid "The member \"{member}\" is not valid (no line starting with `}}`, no `%%{{`, and no leading or trailing whitespace)."
-msgstr "멤버 \"{member}\"은(는) 유효하지 않습니다 (`}}`로 시작하는 줄, `%%{{`, 앞뒤 공백 불가)."
+msgid "The member \"{member}\" is not valid (no `{{` or `}}`, and no leading or trailing whitespace)."
+msgstr "멤버 \"{member}\"은(는) 유효하지 않습니다 (`{{`, `}}`, 앞뒤 공백 불가)."
 
 msgid "The member \"{text}\" is not valid (no leading or trailing whitespace, no `%%{{`, and not a line of only `}}`)."
 msgstr "멤버 \"{text}\"은(는) 유효하지 않습니다 (앞뒤 공백, `%%{{`, `}}`만 있는 줄 불가)."
@@ -1584,9 +1584,6 @@ msgstr "종류: 기본"
 
 msgid "Unfold All Headings"
 msgstr "모든 제목 펼치기"
-
-msgid "Unsupported diagram type"
-msgstr "지원되지 않는 다이어그램 종류"
 
 msgid "Untitled"
 msgstr "제목 없음"

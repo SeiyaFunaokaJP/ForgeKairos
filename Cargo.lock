@@ -9935,6 +9935,7 @@ name = "managed_resources"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "branding",
  "futures 0.3.34",
  "gpui",
  "semver",

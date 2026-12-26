@@ -267,8 +267,16 @@ msgid "Ask a separate, cheap language model whether the operation is dangerous,\
 msgstr "Demande à un modèle de langage distinct et peu coûteux si l'opération est dangereuse, et ne l'approuve automatiquement que lorsque ce modèle répond qu'elle est sûre. Toutes les règles prioritaires sur la valeur par défaut (les règles de sécurité intégrées et les motifs `always_deny`/`always_confirm`/`always_allow` de l'utilisateur) sont appliquées en premier ; cette option ne remplace donc que l'étape \"demander à chaque fois\"."
 
 msgctxt "settings schema"
+msgid "Ask before each management attempt, including network checks."
+msgstr "Demande confirmation avant chaque opération de gestion, y compris les vérifications réseau."
+
+msgctxt "settings schema"
 msgid "Auto-approve without prompting."
 msgstr "Approuver automatiquement sans demande de confirmation."
+
+msgctxt "settings schema"
+msgid "Auto-generated discriminant enum variants"
+msgstr "Valeurs d'énumération générées automatiquement"
 
 msgctxt "settings schema"
 msgid "Auto-reject with an error."
@@ -1887,6 +1895,10 @@ msgid "Maximum open tabs in a pane. Will not close an unsaved\ntab. Set to `None
 msgstr "Nombre maximal d'onglets ouverts dans un volet. Un onglet non enregistré n'est jamais fermé. Définissez `None` pour un nombre illimité d'onglets.\n\nValeur par défaut : none"
 
 msgctxt "settings schema"
+msgid "Maximum size in bytes of a terminal tool command's output that is sent\nto the agent, when the command didn't request specific head/tail lines.\nOutput beyond this limit is truncated; a value of `0` discards all\ncommand output. Larger values give the agent more context from verbose\ncommands, but use more of the model's context window per tool call.\n\nDefault: 16384"
+msgstr "Taille maximale, en octets, de la sortie d'une commande de l'outil de terminal envoyée à l'agent lorsque la commande n'a pas demandé un nombre précis de lignes de début ou de fin. Au-delà de cette limite, la sortie est tronquée ; avec la valeur `0`, toute la sortie des commandes est ignorée. Des valeurs plus élevées donnent à l'agent plus de contexte pour les commandes à la sortie volumineuse, mais occupent davantage la fenêtre de contexte du modèle à chaque appel d'outil.\n\nValeur par défaut : 16384"
+
+msgctxt "settings schema"
 msgid "Maximum tokens to generate for FIM models and self-hosted Sweep rewrite responses.\n\nDefault: 256"
 msgstr "Nombre maximal de jetons à générer pour les modèles FIM et les réponses de réécriture de Sweep auto-hébergé.\n\nValeur par défaut : 256"
 
@@ -2067,6 +2079,10 @@ msgid "Only the symbol index's name matches."
 msgstr "Uniquement les correspondances de nom de l'index des symboles."
 
 msgctxt "settings schema"
+msgid "Only use existing binaries; never check for downloads or updates."
+msgstr "Utilise uniquement les binaires existants, sans jamais rechercher de téléchargements ni de mises à jour."
+
+msgctxt "settings schema"
 msgid "Opacity of inactive panels.\nWhen set to 1.0, the inactive panes have the same opacity as the active one.\nIf set to 0, the inactive panes content will not be visible at all.\nValues are clamped to the [0.0, 1.0] range.\n\nDefault: `1.0`"
 msgstr "Opacité des panneaux inactifs. Avec 1.0, les volets inactifs ont la même opacité que le volet actif. Avec 0, le contenu des volets inactifs n'est pas visible du tout. Les valeurs sont limitées à la plage [0.0, 1.0].\n\nValeur par défaut : `1.0`"
 
@@ -2127,6 +2143,14 @@ msgid "Options passed to the language server at startup.\n\nRef: https://microso
 msgstr "Options transmises au serveur de langage au démarrage.\n\nRéf. : https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#initialize\n\nConsultez la documentation du serveur de langage concerné pour connaître les paramètres pris en charge."
 
 msgctxt "settings schema"
+msgid "Ordered command rules. The first matching command wins."
+msgstr "Règles de commandes ordonnées. La première règle correspondant à la commande s'applique."
+
+msgctxt "settings schema"
+msgid "Ordered resource rules. The first matching entry wins."
+msgstr "Règles de ressources ordonnées. La première entrée correspondante s'applique."
+
+msgctxt "settings schema"
 msgid "Override this model with a different Anthropic model for tool calls."
 msgstr "Remplace ce modèle par un autre modèle Anthropic pour les appels d'outils."
 
@@ -2155,6 +2179,14 @@ msgid "Per-tool permission rules.\nKeys are tool names (e.g. terminal, edit_file
 msgstr "Règles d'autorisation par outil. Les clés sont des noms d'outils (p. ex. terminal, edit_file, fetch), y compris les outils MCP (p. ex. mcp:server_name:tool_name). Tout nom d'outil est accepté ; même les outils sans entrée textuelle significative peuvent avoir un `default` défini."
 
 msgctxt "settings schema"
+msgid "Permission for commands without an explicit override."
+msgstr "Autorisation appliquée aux commandes sans règle spécifique."
+
+msgctxt "settings schema"
+msgid "Permissions for acquiring and executing managed resources."
+msgstr "Autorisations d'obtention et d'exécution des ressources gérées."
+
+msgctxt "settings schema"
 msgid "Persistent sandbox permission grants for agent-run terminal commands.\nThese are populated when choosing \"Allow always\" from a sandbox\nescalation prompt."
 msgstr "Autorisations persistantes du bac à sable pour les commandes de terminal exécutées par l'agent. Elles sont ajoutées lorsque vous choisissez \"Toujours autoriser\" dans une demande d'élévation du bac à sable."
 
@@ -2169,6 +2201,14 @@ msgstr "Place les extraits de code en haut de la liste de complétion"
 msgctxt "settings schema"
 msgid "Play an OS-specific alert sound."
 msgstr "Joue un son d'alerte propre au système d'exploitation."
+
+msgctxt "settings schema"
+msgid "Policies for managing binaries and executing commands."
+msgstr "Règles de gestion des binaires et d'exécution des commandes."
+
+msgctxt "settings schema"
+msgid "Policy for management attempts, including network checks, downloads and updates."
+msgstr "Règle appliquée aux opérations de gestion, y compris les vérifications réseau, les téléchargements et les mises à jour."
 
 msgctxt "settings schema"
 msgid "Position of the close button in a tab.\n\nDefault: right"
@@ -5277,6 +5317,10 @@ msgstr "Couleur de terminal ANSI jaune."
 msgctxt "settings schema"
 msgid "Zed draws its own window decorations/titlebar (client-side decoration)."
 msgstr "ForgeKairos dessine ses propres décorations de fenêtre et sa barre de titre (décoration côté client)."
+
+msgctxt "settings schema"
+msgid "Zed may check for, install, and update its managed binaries."
+msgstr "ForgeKairos peut rechercher, installer et mettre à jour les binaires qu'il gère."
 
 msgctxt "settings schema"
 msgid "Zed's Prettier integration settings.\nAllows to enable/disable formatting with Prettier\nand configure default Prettier, used when no project-level Prettier installation is found.\n\nDefault: off"
