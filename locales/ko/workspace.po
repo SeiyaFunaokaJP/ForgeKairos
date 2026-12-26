@@ -134,6 +134,9 @@ msgstr "요청한 주체와 관계없이 이 리소스에 대한 이 작업을 �
 msgid "Details"
 msgstr "세부 정보"
 
+msgid "Dev containers from starting"
+msgstr "Dev Container 시작"
+
 msgid "Discard Edits"
 msgstr "편집 내용 버리기"
 
@@ -401,8 +404,8 @@ msgstr "온보딩으로 돌아가기"
 msgid "Reveal In Project Panel"
 msgstr "프로젝트 패널에서 보기"
 
-msgid "Review .zed/settings.json for any extensions or commands configured by this project."
-msgstr "이 프로젝트에서 구성한 확장 프로그램이나 명령이 있는지 .zed/settings.json을 검토하세요."
+msgid "Review .zed/settings.json and .devcontainer for any extensions or commands configured by this project."
+msgstr "이 프로젝트에서 구성한 확장 프로그램이나 명령이 있는지 .zed/settings.json과 .devcontainer를 검토하세요."
 
 msgid "Right"
 msgstr "오른쪽"

@@ -90,16 +90,6 @@ msgctxt "action documentation"
 msgid "agent::CycleModeSelector"
 msgstr "Alterna entre los modos de sesión disponibles."
 
-#. Cycles to the next inline assist suggestion.
-msgctxt "action documentation"
-msgid "agent::CycleNextInlineAssist"
-msgstr "Pasa a la siguiente sugerencia del asistente en línea."
-
-#. Cycles to the previous inline assist suggestion.
-msgctxt "action documentation"
-msgid "agent::CyclePreviousInlineAssist"
-msgstr "Pasa a la sugerencia anterior del asistente en línea."
-
 #. Switches between Fast and Ultrafast when faster responses are enabled.
 msgctxt "action documentation"
 msgid "agent::CycleResponseSpeed"
@@ -567,11 +557,6 @@ msgstr "Activa el menú de la derecha en el menú de aplicación del lado del cl
 msgctxt "action documentation"
 msgid "app_menu::OpenApplicationMenu"
 msgstr "Abre el menú indicado en el menú de la aplicación del lado del cliente.\n\nNo se aplica a las barras de menús de la plataforma (p. ej., en macOS)."
-
-#. Deploys the assistant interface with the specified configuration.
-msgctxt "action documentation"
-msgid "assistant::InlineAssist"
-msgstr "Despliega la interfaz del asistente con la configuración especificada."
 
 #. Checks for available updates.
 msgctxt "action documentation"

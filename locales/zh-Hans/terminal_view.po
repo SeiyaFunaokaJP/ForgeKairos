@@ -302,9 +302,6 @@ msgstr "主机名 / IP 地址"
 msgid "How Branches and Variables Work"
 msgstr "分支和变量的工作方式"
 
-msgid "Inline Assist"
-msgstr "内联辅助"
-
 msgid "Install Claude Code"
 msgstr "安装 Claude Code"
 

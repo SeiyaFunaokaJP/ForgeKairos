@@ -134,6 +134,9 @@ msgstr "拒絕所有要求者對此資源執行此作業。"
 msgid "Details"
 msgstr "詳細資料"
 
+msgid "Dev containers from starting"
+msgstr "Dev Container 的啟動"
+
 msgid "Discard Edits"
 msgstr "捨棄編輯"
 
@@ -401,8 +404,8 @@ msgstr "返回新手導覽"
 msgid "Reveal In Project Panel"
 msgstr "在專案面板中顯示"
 
-msgid "Review .zed/settings.json for any extensions or commands configured by this project."
-msgstr "請檢閱 .zed/settings.json，確認此專案設定的擴充功能或命令。"
+msgid "Review .zed/settings.json and .devcontainer for any extensions or commands configured by this project."
+msgstr "請檢閱 .zed/settings.json 與 .devcontainer，確認此專案設定的擴充功能或命令。"
 
 msgid "Right"
 msgstr "右"

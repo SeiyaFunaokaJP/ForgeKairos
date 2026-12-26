@@ -32,9 +32,6 @@ msgstr "Expandir diagnósticos"
 msgid "Include Warnings"
 msgstr "Incluir avisos"
 
-msgid "Inline Assist"
-msgstr "Assistência embutida"
-
 msgid "Next Diagnostic"
 msgstr "Próximo diagnóstico"
 

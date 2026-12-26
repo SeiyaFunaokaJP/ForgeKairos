@@ -306,17 +306,15 @@ mod tests {
     }
 
     /// The drawn lines of every foreignObject fallback label: where each is
-    /// anchored (its center) and how wide it is at most. A CJK character is
-    /// taken as a full em and anything else as half of one, which is wider
-    /// than the fonts draw it, so the check does not depend on the fonts
-    /// installed.
-    /// Each line of fallback text with where it is drawn, in `viewBox`
-    /// coordinates, and a rough width.
+    /// anchored (its center), in `viewBox` coordinates, and how wide the
+    /// renderer draws it in the font the `<text>` itself asks for. The width
+    /// has to come from the font: the kana of a UI font such as Yu Gothic UI
+    /// are narrower than an em, those of Meiryo are not.
     fn fallback_lines(svg: &str) -> Vec<(String, f32, f32, f32)> {
         let svg = crate::inline_label_uses(svg);
         let mut reader = Reader::from_str(&svg);
         let mut offsets = vec![(0.0_f32, 0.0_f32)];
-        let mut open_line: Option<(f32, f32, f32, String)> = None;
+        let mut open_line: Option<(f32, f32, String, String)> = None;
         let mut lines = Vec::new();
         loop {
             match reader
@@ -333,15 +331,12 @@ mod tests {
                             .contains("merman-foreignobject-fallback-text")
                     {
                         let number = |name: &str| attribute(&element, name).parse::<f32>().ok();
-                        let font_size = attribute(&element, "style")
-                            .split("font-size:")
-                            .nth(1)
-                            .and_then(|rest| rest.split("px").next())
-                            .and_then(|size| size.trim().parse::<f32>().ok())
-                            .unwrap_or(16.0);
                         if let (Some(x), Some(y)) = (number("x"), number("y")) {
-                            open_line =
-                                Some((parent_x + x, parent_y + y, font_size, String::new()));
+                            let style = attribute(&element, "style");
+                            let style = quick_xml::escape::unescape(&style)
+                                .expect("style is not well-formed")
+                                .into_owned();
+                            open_line = Some((parent_x + x, parent_y + y, style, String::new()));
                         }
                     }
                 }
@@ -352,17 +347,26 @@ mod tests {
                 }
                 Event::End(_) => {
                     offsets.pop();
-                    if let Some((x, y, font_size, content)) = open_line.take() {
-                        let width = content
-                            .chars()
-                            .map(|character| {
-                                if character.is_ascii() {
-                                    font_size * 0.5
-                                } else {
-                                    font_size
-                                }
-                            })
-                            .sum();
+                    if let Some((x, y, style, content)) = open_line.take() {
+                        let declared = |name: &str| {
+                            style
+                                .split(';')
+                                .filter_map(|declaration| declaration.split_once(':'))
+                                .find_map(|(key, value)| (key.trim() == name).then(|| value.trim()))
+                                .unwrap_or_else(|| panic!("the line sets no {name}: {style}"))
+                        };
+                        let font = SvgTextFont {
+                            family: declared("font-family"),
+                            size: declared("font-size")
+                                .trim_end_matches("px")
+                                .parse()
+                                .expect("font-size is not in pixels"),
+                            weight: declared("font-weight"),
+                            style: declared("font-style"),
+                        };
+                        let width = crate::test_svg_renderer()
+                            .measure_text_width(&content, &font)
+                            .expect("the line should be measurable");
                         lines.push((content, x, y, width));
                     }
                 }
@@ -404,79 +408,87 @@ mod tests {
     /// layout did.
     #[test]
     fn long_japanese_labels_wrap_inside_their_node() {
-        let theme = MermaidTheme::default();
-        for source in [
-            format!("flowchart TD\n    B{{{LONG_JAPANESE}}}"),
-            format!("flowchart TD\n    B[{LONG_JAPANESE}]"),
-            format!("flowchart TD\n    B({LONG_JAPANESE})"),
-            format!("flowchart TD\n    B(({LONG_JAPANESE}))"),
-            format!("flowchart TD\n    B[\"日本語と English が混在した{LONG_JAPANESE}\"]"),
-            format!("flowchart TD\n    B[\"一行目<br>{LONG_JAPANESE}\"]"),
-            format!("flowchart TD\n    B[\"`**太字**の{LONG_JAPANESE}`\"]"),
-            format!("flowchart LR\n    A -->|{LONG_JAPANESE}| B"),
-            format!(
-                "stateDiagram-v2\n    state \"{LONG_JAPANESE}\" as s1\n    s1 --> s2 : {LONG_JAPANESE}"
-            ),
-            format!("classDiagram\n    class A[\"{LONG_JAPANESE}\"]"),
-            format!("erDiagram\n    顧客 ||--o{{ 注文 : \"{LONG_JAPANESE}\""),
-        ] {
-            let (svg, geometry) =
-                crate::render_to_svg_with_geometry(&source, &theme, crate::test_svg_renderer())
-                    .expect("render failed");
-            let lines = fallback_lines(&svg);
-            let drawn = lines
-                .iter()
-                .map(|(content, ..)| content.as_str())
-                .collect::<String>();
-            assert!(
-                drawn.contains("はみ出さないかを確かめる"),
-                "the label should be drawn as fallback text: {source}
-{lines:?}"
-            );
-            let boxes = geometry
-                .nodes
-                .iter()
-                .map(|node| node.rect)
-                .chain(geometry.edges.iter().filter_map(|edge| edge.label_rect))
-                .collect::<Vec<_>>();
-            for (content, x, y, width) in &lines {
-                let Some(rect) = boxes
+        // Proportional and full-width kana wrap at different characters. Where
+        // Meiryo is not installed, its label is drawn in the platform's
+        // sans-serif font.
+        for family in ["IBM Plex Sans", "Meiryo"] {
+            let theme = MermaidTheme {
+                font_family: family.to_string(),
+                ..MermaidTheme::default()
+            };
+            for source in [
+                format!("flowchart TD\n    B{{{LONG_JAPANESE}}}"),
+                format!("flowchart TD\n    B[{LONG_JAPANESE}]"),
+                format!("flowchart TD\n    B({LONG_JAPANESE})"),
+                format!("flowchart TD\n    B(({LONG_JAPANESE}))"),
+                format!("flowchart TD\n    B[\"日本語と English が混在した{LONG_JAPANESE}\"]"),
+                format!("flowchart TD\n    B[\"一行目<br>{LONG_JAPANESE}\"]"),
+                format!("flowchart TD\n    B[\"`**太字**の{LONG_JAPANESE}`\"]"),
+                format!("flowchart LR\n    A -->|{LONG_JAPANESE}| B"),
+                format!(
+                    "stateDiagram-v2\n    state \"{LONG_JAPANESE}\" as s1\n    s1 --> s2 : {LONG_JAPANESE}"
+                ),
+                format!("classDiagram\n    class A[\"{LONG_JAPANESE}\"]"),
+                format!("erDiagram\n    顧客 ||--o{{ 注文 : \"{LONG_JAPANESE}\""),
+            ] {
+                let (svg, geometry) =
+                    crate::render_to_svg_with_geometry(&source, &theme, crate::test_svg_renderer())
+                        .expect("render failed");
+                let lines = fallback_lines(&svg);
+                let drawn = lines
                     .iter()
-                    .filter(|rect| {
-                        rect[0] <= *x
-                            && *x <= rect[0] + rect[2]
-                            && rect[1] <= *y
-                            && *y <= rect[1] + rect[3]
-                    })
-                    .min_by(|a, b| (a[2] * a[3]).total_cmp(&(b[2] * b[3])))
-                else {
-                    continue;
-                };
+                    .map(|(content, ..)| content.as_str())
+                    .collect::<String>();
                 assert!(
-                    *width <= rect[2],
-                    "{source}\nthe line {content:?} (about {width}px) is wider than its box {rect:?}"
+                    drawn.contains("はみ出さないかを確かめる"),
+                    "the label should be drawn as fallback text: {source}
+{lines:?}"
                 );
-            }
-            // Mermaid wraps neither a class name nor an ER relationship's
-            // label; their box grows to the whole line instead.
-            if !source.starts_with("classDiagram") && !source.starts_with("erDiagram") {
-                let long_lines = lines
+                let boxes = geometry
+                    .nodes
                     .iter()
-                    .filter(|(content, ..)| content.chars().count() > 20)
-                    .count();
-                assert_eq!(long_lines, 0, "{source}: {lines:?}");
+                    .map(|node| node.rect)
+                    .chain(geometry.edges.iter().filter_map(|edge| edge.label_rect))
+                    .collect::<Vec<_>>();
+                for (content, x, y, width) in &lines {
+                    let Some(rect) = boxes
+                        .iter()
+                        .filter(|rect| {
+                            rect[0] <= *x
+                                && *x <= rect[0] + rect[2]
+                                && rect[1] <= *y
+                                && *y <= rect[1] + rect[3]
+                        })
+                        .min_by(|a, b| (a[2] * a[3]).total_cmp(&(b[2] * b[3])))
+                    else {
+                        continue;
+                    };
+                    assert!(
+                        *width <= rect[2],
+                        "{family}: {source}\nthe line {content:?} ({width}px) is wider than its box {rect:?}"
+                    );
+                }
+                // Mermaid wraps neither a class name nor an ER relationship's
+                // label; their box grows to the whole line instead.
+                if !source.starts_with("classDiagram") && !source.starts_with("erDiagram") {
+                    let long_lines = lines
+                        .iter()
+                        .filter(|(content, ..)| content.chars().count() > 20)
+                        .count();
+                    assert_eq!(long_lines, 0, "{source}: {lines:?}");
+                }
             }
-        }
 
-        // A mind map is not mapped for clicking, so its lines are held to the
-        // 200px Mermaid wraps its labels at.
-        let source = format!("mindmap\n  root(({LONG_JAPANESE}))\n    {LONG_JAPANESE}");
-        let svg = crate::render_to_svg(&source, &theme, crate::test_svg_renderer())
-            .expect("render failed");
-        let lines = fallback_lines(&svg);
-        assert!(lines.len() > 2, "{lines:?}");
-        for (content, _, _, width) in &lines {
-            assert!(*width <= 200.0, "{content:?} is about {width}px wide");
+            // A mind map is not mapped for clicking, so its lines are held to the
+            // 200px Mermaid wraps its labels at.
+            let source = format!("mindmap\n  root(({LONG_JAPANESE}))\n    {LONG_JAPANESE}");
+            let svg = crate::render_to_svg(&source, &theme, crate::test_svg_renderer())
+                .expect("render failed");
+            let lines = fallback_lines(&svg);
+            assert!(lines.len() > 2, "{lines:?}");
+            for (content, _, _, width) in &lines {
+                assert!(*width <= 200.0, "{content:?} is {width}px wide");
+            }
         }
     }
 

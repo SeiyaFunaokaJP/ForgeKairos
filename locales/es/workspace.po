@@ -134,6 +134,9 @@ msgstr "Deniega esta operación en este recurso, sea cual sea el solicitante."
 msgid "Details"
 msgstr "Detalles"
 
+msgid "Dev containers from starting"
+msgstr "Que se inicien los contenedores de desarrollo"
+
 msgid "Discard Edits"
 msgstr "Descartar ediciones"
 
@@ -401,8 +404,8 @@ msgstr "Volver a la introducción"
 msgid "Reveal In Project Panel"
 msgstr "Mostrar en el panel de proyecto"
 
-msgid "Review .zed/settings.json for any extensions or commands configured by this project."
-msgstr "Revise .zed/settings.json para ver las extensiones o comandos configurados por este proyecto."
+msgid "Review .zed/settings.json and .devcontainer for any extensions or commands configured by this project."
+msgstr "Revise .zed/settings.json y .devcontainer para ver las extensiones o comandos configurados por este proyecto."
 
 msgid "Right"
 msgstr "Derecha"

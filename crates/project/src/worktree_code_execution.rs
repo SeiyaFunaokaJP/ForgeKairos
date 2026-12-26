@@ -1387,7 +1387,7 @@ impl WorktreeCodeExecution {
                     is_guard_file(path, names) || is_guard_file(path, &[PROJECT_SETTINGS_FILE])
                 })
                 .collect::<GuardFiles>();
-            current == confirmed
+            current.unchanged_since(&confirmed)
         })
     }
 
@@ -2214,23 +2214,40 @@ async fn guard_layout(fs: Arc<dyn Fs>, snapshot: Snapshot) -> GuardLayout {
     layout
 }
 
-/// The guard files named in `names` (and the project settings files) as they
-/// are on disk now, looked for as `layout` says.
+/// The guard files as they are on disk now.
+struct GuardFilesOnDisk {
+    hashes: GuardFiles,
+    /// One of them is a FIFO. What it gives a language server next cannot be
+    /// known, so these files never count as unchanged.
+    holds_fifo: bool,
+}
+
+impl GuardFilesOnDisk {
+    fn unchanged_since(&self, confirmed: &GuardFiles) -> bool {
+        !self.holds_fifo && self.hashes == *confirmed
+    }
+}
+
+/// The guard files named in `names` (and the project settings files), looked
+/// for as `layout` says.
 async fn hash_guard_files(
     fs: &dyn Fs,
     root: &Path,
     layout: &GuardLayout,
     names: &[&str],
-) -> GuardFiles {
+) -> GuardFilesOnDisk {
     let absolute = |relative: &str| {
         relative
             .split('/')
             .fold(root.to_path_buf(), |path, component| path.join(component))
     };
     let mut hashes = GuardFiles::new();
+    let mut holds_fifo = false;
     for path in &layout.scanned {
         if is_guard_file(path, names) || is_guard_file(path, &[PROJECT_SETTINGS_FILE]) {
-            let hash = hash_file(fs, &absolute(path)).await;
+            let absolute = absolute(path);
+            let hash = hash_file(fs, &absolute).await;
+            holds_fifo |= hash.is_none() && is_fifo(fs, &absolute).await;
             hashes.insert(fold_case(path).into_owned(), hash);
         }
     }
@@ -2244,13 +2261,16 @@ async fn hash_guard_files(
             let path = absolute(&relative);
             if let btree_map::Entry::Vacant(vacant) =
                 hashes.entry(fold_case(&relative).into_owned())
-                && fs.is_file(&path).await
             {
-                vacant.insert(hash_file(fs, &path).await);
+                if fs.is_file(&path).await {
+                    vacant.insert(hash_file(fs, &path).await);
+                } else {
+                    holds_fifo |= is_fifo(fs, &path).await;
+                }
             }
         }
     }
-    hashes
+    GuardFilesOnDisk { hashes, holds_fifo }
 }
 
 async fn current_guard_files(
@@ -2260,7 +2280,13 @@ async fn current_guard_files(
 ) -> GuardFiles {
     let root = snapshot.abs_path().to_path_buf();
     let layout = guard_layout(fs.clone(), snapshot).await;
-    hash_guard_files(fs.as_ref(), &root, &layout, names).await
+    hash_guard_files(fs.as_ref(), &root, &layout, names)
+        .await
+        .hashes
+}
+
+async fn is_fifo(fs: &dyn Fs, path: &Path) -> bool {
+    matches!(fs.metadata(path).await, Ok(Some(metadata)) if metadata.is_fifo)
 }
 
 async fn hash_file(fs: &dyn Fs, path: &Path) -> Option<String> {
@@ -2277,4 +2303,61 @@ fn key_value_store(cx: &App) -> Result<KeyValueStore> {
     cx.try_global::<db::AppDatabase>()
         .map(KeyValueStore::from_app_db)
         .context("the database is not open")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guard_files_holding_a_fifo_never_count_as_unchanged() {
+        let hashes = GuardFiles::from([
+            ("rustfmt.toml".to_string(), Some("hash".to_string())),
+            (".clangd".to_string(), None),
+        ]);
+        let on_disk = |holds_fifo| GuardFilesOnDisk {
+            hashes: hashes.clone(),
+            holds_fifo,
+        };
+        assert!(on_disk(false).unchanged_since(&hashes));
+        assert!(!on_disk(true).unchanged_since(&hashes));
+        assert!(!on_disk(false).unchanged_since(&GuardFiles::new()));
+    }
+
+    #[cfg(unix)]
+    #[gpui::test]
+    async fn a_fifo_is_noticed_whether_or_not_the_scan_lists_it(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        std::fs::write(directory.path().join("rustfmt.toml"), "").expect("writing a guard file");
+        let fs = fs::RealFs::new(None, cx.executor());
+        let scanned = GuardLayout {
+            scanned: vec![".clangd".to_string()],
+            ..Default::default()
+        };
+        let ignored = GuardLayout {
+            directories: [String::new()].into_iter().collect(),
+            ..Default::default()
+        };
+        let names = [".clangd", "rustfmt.toml"];
+        for layout in [&scanned, &ignored] {
+            let on_disk = hash_guard_files(fs.as_ref(), directory.path(), layout, &names).await;
+            assert!(!on_disk.holds_fifo);
+        }
+
+        let path = std::ffi::CString::new(
+            directory
+                .path()
+                .join(".clangd")
+                .into_os_string()
+                .into_encoded_bytes(),
+        )
+        .expect("a path without NUL");
+        // SAFETY: `path` is a NUL-terminated string that outlives the call.
+        assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+        for layout in [&scanned, &ignored] {
+            let on_disk = hash_guard_files(fs.as_ref(), directory.path(), layout, &names).await;
+            assert!(on_disk.holds_fifo);
+        }
+    }
 }

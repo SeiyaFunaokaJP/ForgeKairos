@@ -486,13 +486,11 @@ fn collect_colors(group: &usvg::Group, opacity: f32, colors: &mut PaintedColors)
             usvg::Node::Path(path) => {
                 if let Some(fill) = path.fill()
                     && let Some(color) = solid(fill.paint())
+                    && let Some(bounds) = path.abs_bounding_box()
                 {
-                    colors.shapes.push((
-                        path.abs_bounding_box()
-                            .expect("a filled path has a bounding box"),
-                        color,
-                        opacity * fill.opacity().get(),
-                    ));
+                    colors
+                        .shapes
+                        .push((bounds, color, opacity * fill.opacity().get()));
                 }
                 if let Some(stroke) = path.stroke()
                     && stroke.opacity().get() > 0.0

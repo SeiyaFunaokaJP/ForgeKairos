@@ -107,12 +107,6 @@ msgstr "接続先のホストの CPU で AVX2 を確認できないため、Linu
 msgid "About {tokens} tokens"
 msgstr "概算 {tokens} トークン"
 
-msgid "Accept Generation"
-msgstr "生成を採用"
-
-msgid "Accept Transform"
-msgstr "変換を採用"
-
 msgid "Account"
 msgstr "アカウント"
 
@@ -139,9 +133,6 @@ msgstr "新しいプロファイルを追加"
 
 msgid "Add Server…"
 msgstr "サーバーを追加…"
-
-msgid "Add a prompt…"
-msgstr "プロンプトを追加…"
 
 msgid "Add to Allowlist and Check"
 msgstr "許可リストに追加して確認"
@@ -239,9 +230,6 @@ msgstr "サンドボックスの外での実行を許可しますか？"
 msgid "Allowed for this thread:"
 msgstr "このスレッドでの許可:"
 
-msgid "Already rated this completion"
-msgstr "この生成結果は評価済みです"
-
 msgid "Also possible by placing your cursor inside the terminal and using regular terminal bindings."
 msgstr "ターミナル内にカーソルを置いて通常のターミナルのキーバインドを使うこともできます。"
 
@@ -321,9 +309,6 @@ msgstr "バックグラウンドのタスク"
 msgid "Background Tasks: {}"
 msgstr "バックグラウンドのタスク: {}"
 
-msgid "Bad Result"
-msgstr "悪い結果"
-
 msgid "Branch Diff"
 msgstr "ブランチ差分"
 
@@ -335,9 +320,6 @@ msgstr "サンドボックスで起動できません"
 
 msgid "Can't Start {} in the Sandbox"
 msgstr "{} をサンドボックスで起動できません"
-
-msgid "Can't rate, still generating..."
-msgstr "生成中のため評価できません..."
 
 msgid "Cancel"
 msgstr "キャンセル"
@@ -392,12 +374,6 @@ msgstr "ツールの権限を変更"
 
 msgid "Changes to the model, profile and other options in this thread aren't saved as your defaults."
 msgstr "このスレッドでモデルやプロファイルなどのオプションを変更しても、既定の設定には保存されません。"
-
-msgid "Changes will be discarded"
-msgstr "変更は破棄されます"
-
-msgid "Changes won't be discarded"
-msgstr "変更は破棄されません"
 
 msgid "Chat about anything with no tools."
 msgstr "ツールを使わずに何でも対話します。"
@@ -462,9 +438,6 @@ msgstr "クリックすると折りたたみます"
 msgid "Click to Preview"
 msgstr "クリックするとプレビューします"
 
-msgid "Click to copy rating ID"
-msgstr "クリックして評価 ID をコピー"
-
 msgid "Click to update. Running sessions are not stopped: the agent's next start installs the new version, and running threads show an update banner."
 msgstr "クリックすると更新します。実行中のセッションは止めません。エージェントの次回の起動時に新しいバージョンをインストールし、実行中のスレッドには更新バナーが出ます。"
 
@@ -473,9 +446,6 @@ msgstr "クリップボードにテキストが含まれていません。"
 
 msgid "Close"
 msgstr "閉じる"
-
-msgid "Close Assistant"
-msgstr "アシスタントを閉じる"
 
 msgid "Close Search"
 msgstr "検索を閉じる"
@@ -904,9 +874,6 @@ msgstr "添付の概算トークン数です (4 バイトを 1 トークンと�
 msgid "Everything below this line was sent as output from this subagent to the main agent."
 msgstr "この線より下の内容は、このサブエージェントからメインエージェントへの出力として送信されました。"
 
-msgid "Execute Generated Command"
-msgstr "生成されたコマンドを実行"
-
 msgid "Exited with code {code}"
 msgstr "終了コード {code} で終了しました"
 
@@ -1015,14 +982,14 @@ msgstr "最良の性能を得るには、Codex を Windows Subsystem for Linux (
 msgid "Fork Profile"
 msgstr "このプロファイルを基に作成"
 
+msgid "Fork Thread"
+msgstr "スレッドを分岐"
+
 msgid "Fork {base_profile}"
 msgstr "{base_profile} を基に作成"
 
 msgid "Free Usage Exceeded"
 msgstr "無料利用の上限を超えました"
-
-msgid "Generate"
-msgstr "生成"
 
 msgid "Generating Changes…"
 msgstr "変更を生成しています…"
@@ -1041,9 +1008,6 @@ msgstr "戻る"
 
 msgid "Go to File"
 msgstr "ファイルへ移動"
-
-msgid "Good Result"
-msgstr "良い結果"
 
 msgid "Google"
 msgstr "Google"
@@ -1113,9 +1077,6 @@ msgstr "サンドボックスの {} は次のホストに接続しますが、ID
 msgid "Includes the active file, which is attached automatically."
 msgstr "自動で添付するアクティブなファイルを含みます。"
 
-msgid "Inline assistant error: {}"
-msgstr "インラインアシスタントのエラー: {}"
-
 msgid "Input Requested by {}"
 msgstr "{} からの入力要求"
 
@@ -1142,12 +1103,6 @@ msgstr "{name} を ACP レジストリからインストールし、そのまま
 
 msgid "Install…"
 msgstr "インストール…"
-
-msgid "Interrupt Generation"
-msgstr "生成を中断"
-
-msgid "Interrupt Transform"
-msgstr "変換を中断"
 
 msgid "Interrupt the agent at its next step to send this message. When off, queued messages wait for the agent to finish."
 msgstr "エージェントを次のステップで中断してこのメッセージを送信します。オフの場合、キュー内のメッセージはエージェントの完了を待ちます。"
@@ -1272,9 +1227,6 @@ msgstr "メッセージエディターを最小化"
 msgid "Minimize Subagent"
 msgstr "サブエージェントを最小化"
 
-msgid "Missing registry entry."
-msgstr "レジストリの項目が見つかりません。"
-
 msgid "Model {} was not found"
 msgstr "モデル {} が見つかりません"
 
@@ -1326,9 +1278,6 @@ msgstr "新しいメッセージ"
 msgid "New {} Thread"
 msgstr "{} の新規スレッド"
 
-msgid "Next Alternative"
-msgstr "次の候補"
-
 msgid "Next Hunk"
 msgstr "次の変更箇所"
 
@@ -1358,9 +1307,6 @@ msgstr "レビューする変更はありません"
 
 msgid "No clipboard content available"
 msgstr "クリップボードに内容がありません。"
-
-msgid "No configured model"
-msgstr "モデルが設定されていません"
 
 msgid "No credentials are configured for {provider}."
 msgstr "{provider} の資格情報が設定されていません。"
@@ -1545,9 +1491,6 @@ msgstr "設定を開いて選択中のプロバイダーを設定してくださ
 msgid "OpenAI"
 msgstr "OpenAI"
 
-msgid "Or type @ to include context"
-msgstr "@ を入力してコンテキストを追加することもできます"
-
 msgid "Other"
 msgstr "その他"
 
@@ -1611,14 +1554,14 @@ msgstr "Claude Code (サンドボックス) を準備しています…"
 msgid "Preparing the sandbox and IDE integration…"
 msgstr "サンドボックスと IDE 連携を準備しています…"
 
-msgid "Previous Alternative"
-msgstr "前の候補"
-
 msgid "Previous Hunk"
 msgstr "前の変更箇所"
 
 msgid "Previous Match"
 msgstr "前の一致"
+
+msgid "Previous Messages Unavailable"
+msgstr "以前のメッセージを表示できません"
 
 msgid "Profile name"
 msgstr "プロファイル名"
@@ -1731,14 +1674,8 @@ msgstr "応答速度: 標準"
 msgid "Response Speed: Ultrafast"
 msgstr "応答速度: 超高速"
 
-msgid "Restart Generation"
-msgstr "生成を再実行"
-
 msgid "Restart Outside the Sandbox…"
 msgstr "サンドボックスの外で起動し直す…"
-
-msgid "Restart Transform"
-msgstr "変換を再実行"
 
 msgid "Restore"
 msgstr "元に戻す"
@@ -1751,9 +1688,6 @@ msgstr "制限モード"
 
 msgid "Resume Outside the Sandbox…"
 msgstr "サンドボックスの外で再開…"
-
-msgid "Resumed Session"
-msgstr "セッションを再開しました"
 
 msgid "Retry"
 msgstr "再試行"
@@ -2127,9 +2061,6 @@ msgstr "ターミナルのコマンドはサンドボックスの中で実行さ
 msgid "Terminal commands run outside the sandbox, and each one asks first. Click to turn the sandbox back on for this thread. Right-click to set the default for this project."
 msgstr "ターミナルのコマンドはサンドボックスの外で実行され、1 件ずつ確認します。クリックすると、このスレッドでサンドボックスをオンに戻します。右クリックで、このプロジェクトの既定を設定します。"
 
-msgid "Terminal inline assistant error: {}"
-msgstr "ターミナルインラインアシスタントのエラー: {}"
-
 msgid "Thanks for your feedback!"
 msgstr "フィードバックをありがとうございます。"
 
@@ -2371,9 +2302,6 @@ msgstr "このエージェントは ForgeKairos の IDE ツールを使えます
 msgid "This agent can't open its session again, so its MCP servers stay as it started with them. Start a new thread to change them."
 msgstr "このエージェントはセッションを開き直せないため、MCP サーバーは起動したときのままです。変更するには新しいスレッドを始めてください。"
 
-msgid "This agent does not support viewing previous messages. However, your session will still continue from where you last left off."
-msgstr "このエージェントは過去のメッセージの表示に対応していません。ただし、セッションは前回の続きから再開されます。"
-
 msgid "This agent doesn't currently support multi-root workspaces"
 msgstr "このエージェントは現在マルチルートワークスペースに対応していません"
 
@@ -2535,9 +2463,6 @@ msgstr "ツール非対応"
 
 msgid "Track the agent's location as it reads and edits files."
 msgstr "エージェントがファイルを読み書きする位置を追跡します。"
-
-msgid "Transform"
-msgstr "変換"
 
 msgid "Try Again"
 msgstr "もう一度試す"
@@ -2701,8 +2626,8 @@ msgstr "書き込みの制限がなくなります。通信の制限はプロキ
 msgid "Yesterday"
 msgstr "昨日"
 
-msgid "You already rated this result"
-msgstr "この結果は評価済みです"
+msgid "You can continue this session, but the agent can’t show earlier messages."
+msgstr "このセッションは続行できますが、このエージェントでは以前のメッセージを表示できません。"
 
 msgid "You can discard this interrupted partial edit and restore the original file content."
 msgstr "中断された部分的な編集を破棄して、元のファイル内容に戻せます。"
@@ -2785,9 +2710,6 @@ msgstr "Git メタデータを除き制限なし"
 msgid "verifying the uploaded Claude Code"
 msgstr "送った Claude Code の検証"
 
-msgid "{action}… ({agent_panel_keybinding} ― ↓↑ for history — @ to include context)"
-msgstr "{action}… ({agent_panel_keybinding} ― ↓↑ で履歴 — @ でコンテキストを追加)"
-
 msgid "{count} IDE integration relays are already running, so no more can be started. Close the agent threads and terminals you are not using and try again."
 msgstr "IDE 連携の中継がすでに {count} 本動いているため、これ以上は起動できません。使っていないエージェントのスレッドやターミナルを閉じてからやり直してください。"
 
@@ -2836,9 +2758,6 @@ msgstr "{host} (未登録)"
 
 msgid "{hours} hours ago"
 msgstr "{hours} 時間前"
-
-msgid "{keybinding} to chat"
-msgstr "{keybinding} でチャット"
 
 msgid "{minutes} minutes ago"
 msgstr "{minutes} 分前"
@@ -2923,6 +2842,13 @@ msgstr "{title} は選択肢のいずれかである必要があります。"
 
 msgid "{title} must be {format}"
 msgstr "{title} は{format}である必要があります。"
+
+msgid "{tokens} token used"
+msgid_plural "{tokens} tokens used"
+msgstr[0] "{tokens} トークン使用"
+
+msgid "{tokens} token window"
+msgstr "コンテキストウィンドウ {tokens} トークン"
 
 msgid "{warning_count} Skills Loaded with Long Descriptions"
 msgstr "説明が長いスキルを {warning_count} 件読み込みました"

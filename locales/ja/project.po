@@ -297,6 +297,9 @@ msgstr "Go ツールチェーン"
 msgid "Ignored while \"Allow Running Outside the Sandbox\" is off (Settings > AI > Sandbox)."
 msgstr "「サンドボックスの外での実行を許可する」(設定 > AI > サンドボックス) がオフの間は無視されます。"
 
+msgid "Installing {version}…"
+msgstr "{version} をインストールしています…"
+
 msgid "Language server `{name}` cannot format"
 msgstr "言語サーバー `{name}` はフォーマットに使えません"
 
@@ -509,6 +512,9 @@ msgstr "プロジェクトは閉じられています"
 
 msgid "The range to rewrite has \"{subject}\". This operation would fold fixup! / squash! commits in along with it, so deal with them first, then try again."
 msgstr "書き換える範囲に「{subject}」があります。fixup! / squash! のコミットはこの操作で一緒に畳まれてしまうため、先に片付けてからやり直してください。"
+
+msgid "The remote connection of this terminal is closed"
+msgstr "このターミナルのリモート接続は切断されています"
 
 msgid "The remote host asked about a kind of launch this IDE does not know"
 msgstr "接続先から、この IDE が知らない種類の起動の問い合わせが届きました"

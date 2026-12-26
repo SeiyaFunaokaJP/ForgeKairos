@@ -90,16 +90,6 @@ msgctxt "action documentation"
 msgid "agent::CycleModeSelector"
 msgstr "循環切換可用的工作階段模式。"
 
-#. Cycles to the next inline assist suggestion.
-msgctxt "action documentation"
-msgid "agent::CycleNextInlineAssist"
-msgstr "切換至下一個內嵌輔助建議。"
-
-#. Cycles to the previous inline assist suggestion.
-msgctxt "action documentation"
-msgid "agent::CyclePreviousInlineAssist"
-msgstr "切換至上一個內嵌輔助建議。"
-
 #. Switches between Fast and Ultrafast when faster responses are enabled.
 msgctxt "action documentation"
 msgid "agent::CycleResponseSpeed"
@@ -567,11 +557,6 @@ msgstr "啟用用戶端應用程式選單右側的選單。\n\n不適用於平�
 msgctxt "action documentation"
 msgid "app_menu::OpenApplicationMenu"
 msgstr "在用戶端應用程式選單中開啟指定名稱的選單。\n\n不適用於平台的選單列（例如 macOS）。"
-
-#. Deploys the assistant interface with the specified configuration.
-msgctxt "action documentation"
-msgid "assistant::InlineAssist"
-msgstr "以指定設定啟動助理介面。"
 
 #. Checks for available updates.
 msgctxt "action documentation"

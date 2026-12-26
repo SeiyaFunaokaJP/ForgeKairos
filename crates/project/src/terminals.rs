@@ -943,9 +943,9 @@ impl Project {
                 remote_launch.working_directory = Some(Arc::from(remote_cwd));
             }
             let Some(remote_client) = remote_client.upgrade() else {
-                return Task::ready(Err(anyhow!(
+                return Task::ready(Err(anyhow!(i18n::t!(
                     "The remote connection of this terminal is closed"
-                )));
+                ))));
             };
             let shell = create_remote_shell(remote_launch.clone(), &remote_client, cx);
             let template = terminal.read(cx).clone_template();

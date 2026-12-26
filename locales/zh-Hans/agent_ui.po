@@ -110,12 +110,6 @@ msgstr "无法确认远程主机的 CPU 支持 AVX2，因此 Linux 版 Claude Co
 msgid "About {tokens} tokens"
 msgstr "约 {tokens} 个 Token"
 
-msgid "Accept Generation"
-msgstr "接受生成"
-
-msgid "Accept Transform"
-msgstr "接受转换"
-
 msgid "Account"
 msgstr "账户"
 
@@ -142,9 +136,6 @@ msgstr "添加新配置文件"
 
 msgid "Add Server…"
 msgstr "添加服务器…"
-
-msgid "Add a prompt…"
-msgstr "添加提示词…"
 
 msgid "Add to Allowlist and Check"
 msgstr "添加到允许列表并检查"
@@ -242,9 +233,6 @@ msgstr "允许在沙盒外运行？"
 msgid "Allowed for this thread:"
 msgstr "本次会话中允许："
 
-msgid "Already rated this completion"
-msgstr "已评价过此生成结果"
-
 msgid "Also possible by placing your cursor inside the terminal and using regular terminal bindings."
 msgstr "也可以将光标置于终端内并使用常规终端键绑定。"
 
@@ -324,9 +312,6 @@ msgstr "后台任务"
 msgid "Background Tasks: {}"
 msgstr "后台任务：{}"
 
-msgid "Bad Result"
-msgstr "结果不佳"
-
 msgid "Branch Diff"
 msgstr "分支差异"
 
@@ -338,9 +323,6 @@ msgstr "无法在沙盒中启动"
 
 msgid "Can't Start {} in the Sandbox"
 msgstr "无法在沙盒中启动 {}"
-
-msgid "Can't rate, still generating..."
-msgstr "仍在生成，无法评价..."
 
 msgid "Cancel"
 msgstr "取消"
@@ -395,12 +377,6 @@ msgstr "更改工具权限"
 
 msgid "Changes to the model, profile and other options in this thread aren't saved as your defaults."
 msgstr "在此会话中对模型、配置文件和其他选项所做的更改不会保存为你的默认设置。"
-
-msgid "Changes will be discarded"
-msgstr "更改将被放弃"
-
-msgid "Changes won't be discarded"
-msgstr "更改不会被放弃"
 
 msgid "Chat about anything with no tools."
 msgstr "不使用工具，聊任何内容。"
@@ -465,9 +441,6 @@ msgstr "点击折叠"
 msgid "Click to Preview"
 msgstr "点击预览"
 
-msgid "Click to copy rating ID"
-msgstr "点击以复制评价 ID"
-
 msgid "Click to update. Running sessions are not stopped: the agent's next start installs the new version, and running threads show an update banner."
 msgstr "点击以更新。不会停止正在运行的会话：智能体下次启动时会安装新版本，正在运行的线程会显示更新横幅。"
 
@@ -476,9 +449,6 @@ msgstr "剪贴板中没有文本"
 
 msgid "Close"
 msgstr "关闭"
-
-msgid "Close Assistant"
-msgstr "关闭助手"
 
 msgid "Close Search"
 msgstr "关闭搜索"
@@ -907,9 +877,6 @@ msgstr "附件的估计 Token 数（按每 4 字节 1 个 Token 估算）。"
 msgid "Everything below this line was sent as output from this subagent to the main agent."
 msgstr "此行以下的内容是该子智能体发送给主智能体的输出。"
 
-msgid "Execute Generated Command"
-msgstr "执行生成的命令"
-
 msgid "Exited with code {code}"
 msgstr "已退出，退出码 {code}"
 
@@ -1018,14 +985,14 @@ msgstr "为获得最佳性能，在 Windows Subsystem for Linux (WSL2) 中运行
 msgid "Fork Profile"
 msgstr "基于此配置文件创建"
 
+msgid "Fork Thread"
+msgstr "创建会话分支"
+
 msgid "Fork {base_profile}"
 msgstr "基于 {base_profile} 创建"
 
 msgid "Free Usage Exceeded"
 msgstr "已超出免费使用额度"
-
-msgid "Generate"
-msgstr "生成"
 
 msgid "Generating Changes…"
 msgstr "正在生成更改…"
@@ -1044,9 +1011,6 @@ msgstr "返回"
 
 msgid "Go to File"
 msgstr "转到文件"
-
-msgid "Good Result"
-msgstr "结果良好"
 
 msgid "Google"
 msgstr "Google"
@@ -1116,9 +1080,6 @@ msgstr "在沙盒中，{} 会连接不在 IDE 全局允许列表中的主机：{
 msgid "Includes the active file, which is attached automatically."
 msgstr "包括自动附加的活动文件。"
 
-msgid "Inline assistant error: {}"
-msgstr "内联助手错误：{}"
-
 msgid "Input Requested by {}"
 msgstr "{} 请求输入"
 
@@ -1145,12 +1106,6 @@ msgstr "从 ACP 注册表安装 {name}，然后开始与其进行会话。在智
 
 msgid "Install…"
 msgstr "安装…"
-
-msgid "Interrupt Generation"
-msgstr "中断生成"
-
-msgid "Interrupt Transform"
-msgstr "中断转换"
 
 msgid "Interrupt the agent at its next step to send this message. When off, queued messages wait for the agent to finish."
 msgstr "在智能体下一步时打断它以发送此消息。关闭时，排队消息会等待智能体完成。"
@@ -1275,9 +1230,6 @@ msgstr "最小化消息编辑器"
 msgid "Minimize Subagent"
 msgstr "最小化子智能体"
 
-msgid "Missing registry entry."
-msgstr "缺少注册表条目。"
-
 msgid "Model {} was not found"
 msgstr "未找到模型 {}"
 
@@ -1329,9 +1281,6 @@ msgstr "新消息"
 msgid "New {} Thread"
 msgstr "新建 {} 会话"
 
-msgid "Next Alternative"
-msgstr "下一个备选项"
-
 msgid "Next Hunk"
 msgstr "下一个差异块"
 
@@ -1361,9 +1310,6 @@ msgstr "没有可审阅的更改"
 
 msgid "No clipboard content available"
 msgstr "剪贴板没有可用内容"
-
-msgid "No configured model"
-msgstr "未配置模型"
 
 msgid "No credentials are configured for {provider}."
 msgstr "未为 {provider} 配置凭据。"
@@ -1548,9 +1494,6 @@ msgstr "打开设置以配置所选提供商"
 msgid "OpenAI"
 msgstr "OpenAI"
 
-msgid "Or type @ to include context"
-msgstr "或输入 @ 以包含上下文"
-
 msgid "Other"
 msgstr "其他"
 
@@ -1614,14 +1557,14 @@ msgstr "正在准备 Claude Code（沙盒）…"
 msgid "Preparing the sandbox and IDE integration…"
 msgstr "正在准备沙盒和 IDE 集成…"
 
-msgid "Previous Alternative"
-msgstr "上一个备选项"
-
 msgid "Previous Hunk"
 msgstr "上一个差异块"
 
 msgid "Previous Match"
 msgstr "上一个匹配项"
+
+msgid "Previous Messages Unavailable"
+msgstr "无法显示之前的消息"
 
 msgid "Profile name"
 msgstr "配置文件名称"
@@ -1734,14 +1677,8 @@ msgstr "响应速度：标准"
 msgid "Response Speed: Ultrafast"
 msgstr "响应速度：极速"
 
-msgid "Restart Generation"
-msgstr "重新生成"
-
 msgid "Restart Outside the Sandbox…"
 msgstr "在沙盒外重启…"
-
-msgid "Restart Transform"
-msgstr "重新转换"
 
 msgid "Restore"
 msgstr "还原"
@@ -1754,9 +1691,6 @@ msgstr "受限模式"
 
 msgid "Resume Outside the Sandbox…"
 msgstr "在沙盒外恢复…"
-
-msgid "Resumed Session"
-msgstr "已恢复的会话"
 
 msgid "Retry"
 msgstr "重试"
@@ -2130,9 +2064,6 @@ msgstr "终端命令在沙盒内运行。点击以在沙盒外运行此会话的
 msgid "Terminal commands run outside the sandbox, and each one asks first. Click to turn the sandbox back on for this thread. Right-click to set the default for this project."
 msgstr "终端命令在沙盒外运行，每条命令都会先询问。点击以为此会话重新开启沙盒。右键点击以设置此项目的默认值。"
 
-msgid "Terminal inline assistant error: {}"
-msgstr "终端内联助手错误：{}"
-
 msgid "Thanks for your feedback!"
 msgstr "感谢你的反馈！"
 
@@ -2374,9 +2305,6 @@ msgstr "此智能体可以使用 ForgeKairos 的 IDE 工具：高亮、注释、
 msgid "This agent can't open its session again, so its MCP servers stay as it started with them. Start a new thread to change them."
 msgstr "此智能体无法重新打开其会话，因此其 MCP 服务器保持启动时的状态。要更改，请新建一个会话。"
 
-msgid "This agent does not support viewing previous messages. However, your session will still continue from where you last left off."
-msgstr "此智能体不支持查看之前的消息，但会话将从上次中断的地方继续。"
-
 msgid "This agent doesn't currently support multi-root workspaces"
 msgstr "此智能体目前不支持多根工作区"
 
@@ -2538,9 +2466,6 @@ msgstr "不支持工具"
 
 msgid "Track the agent's location as it reads and edits files."
 msgstr "跟踪智能体在读取和编辑文件时的位置。"
-
-msgid "Transform"
-msgstr "转换"
 
 msgid "Try Again"
 msgstr "重试"
@@ -2704,8 +2629,8 @@ msgstr "写入不再受限制。网络限制只对读取代理设置的程序生
 msgid "Yesterday"
 msgstr "昨天"
 
-msgid "You already rated this result"
-msgstr "你已评价过此结果"
+msgid "You can continue this session, but the agent can’t show earlier messages."
+msgstr "你可以继续此会话，但智能体无法显示之前的消息。"
 
 msgid "You can discard this interrupted partial edit and restore the original file content."
 msgstr "你可以放弃此中断的部分编辑并还原原始文件内容。"
@@ -2788,9 +2713,6 @@ msgstr "除 Git 元数据外不受限制"
 msgid "verifying the uploaded Claude Code"
 msgstr "验证已上传的 Claude Code"
 
-msgid "{action}… ({agent_panel_keybinding} ― ↓↑ for history — @ to include context)"
-msgstr "{action}…（{agent_panel_keybinding} ― ↓↑ 查看历史 — @ 引用上下文）"
-
 msgid "{count} IDE integration relays are already running, so no more can be started. Close the agent threads and terminals you are not using and try again."
 msgstr "已有 {count} 个 IDE 集成中继在运行，无法再启动更多。请关闭未使用的智能体会话和终端后重试。"
 
@@ -2839,9 +2761,6 @@ msgstr "{host}（未添加）"
 
 msgid "{hours} hours ago"
 msgstr "{hours} 小时前"
-
-msgid "{keybinding} to chat"
-msgstr "{keybinding} 打开聊天"
 
 msgid "{minutes} minutes ago"
 msgstr "{minutes} 分钟前"
@@ -2926,6 +2845,13 @@ msgstr "{title} 必须是提供的选项之一"
 
 msgid "{title} must be {format}"
 msgstr "{title} 必须是 {format}"
+
+msgid "{tokens} token used"
+msgid_plural "{tokens} tokens used"
+msgstr[0] "已使用 {tokens} 个 Token"
+
+msgid "{tokens} token window"
+msgstr "上下文窗口 {tokens} 个 Token"
 
 msgid "{warning_count} Skills Loaded with Long Descriptions"
 msgstr "已加载 {warning_count} 个描述过长的技能"

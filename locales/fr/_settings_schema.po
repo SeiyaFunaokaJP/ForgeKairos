@@ -131,10 +131,6 @@ msgid "Additional environment variables to pass to the agent.\n\nDefault: {}"
 msgstr "Variables d'environnement supplémentaires à transmettre à l'agent.\n\nValeur par défaut : {}"
 
 msgctxt "settings schema"
-msgid "Additional models with which to generate alternatives when performing inline assists."
-msgstr "Modèles supplémentaires utilisés pour générer des variantes lors des assistances inline."
-
-msgctxt "settings schema"
 msgid "Additional parameters for language model requests. When making a request\nto a model, parameters will be taken from the last entry in this list\nthat matches the model's provider and name. In each entry, both provider\nand model are optional, so that you can specify parameters for either\none.\n\nDefault: []"
 msgstr "Paramètres supplémentaires pour les requêtes aux modèles de langage. Lors d'une requête à un modèle, les paramètres sont pris dans la dernière entrée de cette liste qui correspond au fournisseur et au nom du modèle. Dans chaque entrée, le fournisseur et le modèle sont tous deux facultatifs, ce qui permet de spécifier des paramètres pour l'un ou l'autre.\n\nValeur par défaut : []"
 
@@ -1957,14 +1953,6 @@ msgstr "Modèle à utiliser pour générer les résumés de conversation. Utilis
 msgctxt "settings schema"
 msgid "Model to use for subagents. Defaults to the parent thread's model and its\nthinking, effort, and speed settings when not specified. If the configured\nmodel is unavailable, the parent thread's model is used instead."
 msgstr "Modèle à utiliser pour les sous-agents. S'il n'est pas spécifié, le modèle de la conversation parente et ses paramètres de réflexion, de niveau de réflexion et de vitesse sont utilisés. Si le modèle configuré n'est pas disponible, le modèle de la conversation parente est utilisé à la place."
-
-msgctxt "settings schema"
-msgid "Model to use for the inline assistant when streaming tools are enabled.\n\nDefault: true"
-msgstr "Modèle à utiliser pour l'assistant en ligne lorsque les outils en streaming sont activés.\n\nValeur par défaut : true"
-
-msgctxt "settings schema"
-msgid "Model to use for the inline assistant. Defaults to default_model when not specified."
-msgstr "Modèle à utiliser pour l'assistant en ligne. Utilise default_model si non spécifié."
 
 msgctxt "settings schema"
 msgid "Modified version control color."

@@ -32,9 +32,6 @@ msgstr "Développer les diagnostics"
 msgid "Include Warnings"
 msgstr "Inclure les avertissements"
 
-msgid "Inline Assist"
-msgstr "Assistance inline"
-
 msgid "Next Diagnostic"
 msgstr "Diagnostic suivant"
 

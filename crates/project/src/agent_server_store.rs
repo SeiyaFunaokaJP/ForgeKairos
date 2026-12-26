@@ -1719,7 +1719,7 @@ async fn install_host_registry_archive(
     let installed = archive
         .ensure_installed(installation_dir, fs, http_client.clone(), executor, || {
             if let Some(mut tx) = loading_status_tx {
-                tx.send(Some(format!("Installing {version}…"))).ok();
+                tx.send(Some(i18n::t!("Installing {version}…"))).ok();
             }
         })
         .await?;

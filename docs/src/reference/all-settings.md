@@ -6042,6 +6042,8 @@ See Buffer Font Features
 }
 ```
 
+In a remote project, the program runs on the remote host, so it must be installed there.
+
 ## Terminal: Detect Virtual Environments {#terminal-detect_venv}
 
 - Description: Activate the [Python Virtual Environment](https://docs.python.org/3/library/venv.html), if one is found, in the terminal's working directory (as resolved by the `working_directory` setting), automatically activating the virtual environment.

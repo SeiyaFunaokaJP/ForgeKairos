@@ -90,16 +90,6 @@ msgctxt "action documentation"
 msgid "agent::CycleModeSelector"
 msgstr "循环切换可用的会话模式。"
 
-#. Cycles to the next inline assist suggestion.
-msgctxt "action documentation"
-msgid "agent::CycleNextInlineAssist"
-msgstr "切换到下一个内联辅助建议。"
-
-#. Cycles to the previous inline assist suggestion.
-msgctxt "action documentation"
-msgid "agent::CyclePreviousInlineAssist"
-msgstr "切换到上一个内联辅助建议。"
-
 #. Switches between Fast and Ultrafast when faster responses are enabled.
 msgctxt "action documentation"
 msgid "agent::CycleResponseSpeed"
@@ -567,11 +557,6 @@ msgstr "激活客户端应用程序菜单中右侧的菜单。\n\n不适用于�
 msgctxt "action documentation"
 msgid "app_menu::OpenApplicationMenu"
 msgstr "在客户端应用程序菜单中打开指定名称的菜单。\n\n不适用于平台菜单栏（例如 macOS 上）。"
-
-#. Deploys the assistant interface with the specified configuration.
-msgctxt "action documentation"
-msgid "assistant::InlineAssist"
-msgstr "使用指定配置打开助手界面。"
 
 #. Checks for available updates.
 msgctxt "action documentation"

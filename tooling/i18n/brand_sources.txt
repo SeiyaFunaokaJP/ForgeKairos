@@ -33,7 +33,6 @@ crates/auto_update/src/auto_update.rs	log	failed to copy Zed update from {:?} to
 crates/auto_update_helper/src/appx.rs	identifier	appx/Zed.appx
 crates/auto_update_helper/src/auto_update_helper.rs	log	======= Starting Zed update =======
 crates/auto_update_helper/src/auto_update_helper.rs	log	Zed update failed: {error:?}
-crates/auto_update_helper/src/updater.rs	log	Failed to launch Zed after update
 crates/benchmarks/benches/markdown_renderer.rs	dev	author: Zed benchmark\n
 crates/branding/src/branding.rs	identifier	Zed Dev
 crates/branding/src/branding.rs	identifier	Zed Editor Dev Instance Running

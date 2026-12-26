@@ -79,16 +79,6 @@ msgctxt "action"
 msgid "agent::CycleModeSelector"
 msgstr "Agent: Durch Modi wechseln"
 
-#. agent: cycle next inline assist
-msgctxt "action"
-msgid "agent::CycleNextInlineAssist"
-msgstr "Agent: Nächster Inline-Assistent-Vorschlag"
-
-#. agent: cycle previous inline assist
-msgctxt "action"
-msgid "agent::CyclePreviousInlineAssist"
-msgstr "Agent: Vorheriger Inline-Assistent-Vorschlag"
-
 #. agent: cycle response speed
 msgctxt "action"
 msgid "agent::CycleResponseSpeed"
@@ -553,11 +543,6 @@ msgstr "Anwendungsmenü: Zum rechten Menü"
 msgctxt "action"
 msgid "app_menu::OpenApplicationMenu"
 msgstr "Anwendungsmenü: Menü öffnen"
-
-#. assistant: inline assist
-msgctxt "action"
-msgid "assistant::InlineAssist"
-msgstr "Agent: Inline-Assistent"
 
 #. auto update: check
 msgctxt "action"
@@ -3803,16 +3788,6 @@ msgstr "Bild: Verkleinern"
 msgctxt "action"
 msgid "image_viewer::ZoomToActualSize"
 msgstr "Bild: Tatsächliche Größe"
-
-#. inline assistant: thumbs down result
-msgctxt "action"
-msgid "inline_assistant::ThumbsDownResult"
-msgstr "Inline-Assistent: Ergebnis negativ bewerten"
-
-#. inline assistant: thumbs up result
-msgctxt "action"
-msgid "inline_assistant::ThumbsUpResult"
-msgstr "Inline-Assistent: Ergebnis positiv bewerten"
 
 #. journal: new journal entry
 msgctxt "action"

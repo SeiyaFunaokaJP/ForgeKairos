@@ -59,6 +59,8 @@ To pass arguments to your shell:
 }
 ```
 
+In a remote project, the shell runs on the remote host, so it must be installed there.
+
 ## Working Directory
 
 Control where new terminals start:

@@ -213,9 +213,6 @@ msgstr "水平線"
 msgid "Inlay Hints"
 msgstr "內嵌提示"
 
-msgid "Inline Assist"
-msgstr "內嵌輔助"
-
 msgid "Inline Code"
 msgstr "內嵌程式碼"
 

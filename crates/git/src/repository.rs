@@ -4127,6 +4127,9 @@ impl GitRepository for RealGitRepository {
     ) -> BoxFuture<'_, Result<()>> {
         let git = self.git_binary_in_worktree();
         async move {
+            if let Some(commit) = &commit {
+                ensure_revision_is_not_an_option(commit)?;
+            }
             let git = git?;
             if paths.is_empty() {
                 return Ok(());
@@ -9835,6 +9838,44 @@ mod tests {
             git_command_output(repo_dir.path(), ["show", ":file.txt"]),
             "head"
         );
+    }
+
+    #[gpui::test]
+    async fn test_checkout_files_refuses_a_commit_git_would_read_as_an_option(
+        cx: &mut TestAppContext,
+    ) {
+        disable_git_global_config();
+        cx.executor().allow_parking();
+
+        let repo_dir = tempfile::tempdir().unwrap();
+        git_init_repo(repo_dir.path());
+        let file_path = repo_dir.path().join("file.txt");
+        fs::write(&file_path, "head\n").unwrap();
+        git_command(repo_dir.path(), ["add", "file.txt"]);
+        git_command(repo_dir.path(), ["commit", "-m", "head"]);
+        fs::write(&file_path, "unstaged\n").unwrap();
+
+        let repository = RealGitRepository::new(
+            &repo_dir.path().join(".git"),
+            None,
+            Some("git".into()),
+            cx.executor(),
+        )
+        .unwrap();
+
+        let error = repository
+            .checkout_files(
+                Some("--force".into()),
+                vec![RepoPath::new("file.txt").unwrap()],
+                Arc::default(),
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            error.to_string().contains("revisions cannot start with"),
+            "{error:#}"
+        );
+        assert_eq!(fs::read_to_string(&file_path).unwrap(), "unstaged\n");
     }
 
     #[gpui::test]

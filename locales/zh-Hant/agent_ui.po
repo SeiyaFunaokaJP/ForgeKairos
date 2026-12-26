@@ -110,12 +110,6 @@ msgstr "無法確認遠端主機的 CPU 支援 AVX2，因此 Claude Code 的 Lin
 msgid "About {tokens} tokens"
 msgstr "大約 {tokens} 個 Token"
 
-msgid "Accept Generation"
-msgstr "接受產生"
-
-msgid "Accept Transform"
-msgstr "接受轉換"
-
 msgid "Account"
 msgstr "帳戶"
 
@@ -142,9 +136,6 @@ msgstr "新增設定檔"
 
 msgid "Add Server…"
 msgstr "新增伺服器…"
-
-msgid "Add a prompt…"
-msgstr "新增提示…"
 
 msgid "Add to Allowlist and Check"
 msgstr "加入允許清單並檢查"
@@ -242,9 +233,6 @@ msgstr "允許在沙箱外執行？"
 msgid "Allowed for this thread:"
 msgstr "此會話允許："
 
-msgid "Already rated this completion"
-msgstr "已評分過此產生結果"
-
 msgid "Also possible by placing your cursor inside the terminal and using regular terminal bindings."
 msgstr "也可以將游標置於終端機內，並使用一般的終端機按鍵繫結。"
 
@@ -324,9 +312,6 @@ msgstr "背景任務"
 msgid "Background Tasks: {}"
 msgstr "背景任務：{}"
 
-msgid "Bad Result"
-msgstr "不良結果"
-
 msgid "Branch Diff"
 msgstr "分支差異"
 
@@ -338,9 +323,6 @@ msgstr "無法在沙箱中啟動"
 
 msgid "Can't Start {} in the Sandbox"
 msgstr "無法在沙箱中啟動 {}"
-
-msgid "Can't rate, still generating..."
-msgstr "仍在產生中，無法評分..."
 
 msgid "Cancel"
 msgstr "取消"
@@ -395,12 +377,6 @@ msgstr "變更工具權限"
 
 msgid "Changes to the model, profile and other options in this thread aren't saved as your defaults."
 msgstr "在此會話中對模型、設定檔和其他選項所做的變更不會儲存為您的預設值。"
-
-msgid "Changes will be discarded"
-msgstr "變更將被捨棄"
-
-msgid "Changes won't be discarded"
-msgstr "變更不會被捨棄"
 
 msgid "Chat about anything with no tools."
 msgstr "不使用工具，隨意聊天。"
@@ -465,9 +441,6 @@ msgstr "按一下以摺疊"
 msgid "Click to Preview"
 msgstr "按一下以預覽"
 
-msgid "Click to copy rating ID"
-msgstr "按一下以複製評分 ID"
-
 msgid "Click to update. Running sessions are not stopped: the agent's next start installs the new version, and running threads show an update banner."
 msgstr "按一下即可更新。不會停止執行中的工作階段：代理下次啟動時會安裝新版本，執行中的對話串會顯示更新橫幅。"
 
@@ -476,9 +449,6 @@ msgstr "剪貼簿不含文字內容"
 
 msgid "Close"
 msgstr "關閉"
-
-msgid "Close Assistant"
-msgstr "關閉助理"
 
 msgid "Close Search"
 msgstr "關閉搜尋"
@@ -907,9 +877,6 @@ msgstr "附件的估計 Token 數（以每個 Token 4 位元組計算）。"
 msgid "Everything below this line was sent as output from this subagent to the main agent."
 msgstr "此行以下的所有內容均為此子代理傳送給主代理的輸出。"
 
-msgid "Execute Generated Command"
-msgstr "執行產生的命令"
-
 msgid "Exited with code {code}"
 msgstr "已結束，結束代碼為 {code}"
 
@@ -1018,14 +985,14 @@ msgstr "為取得最佳效能，請在 Windows Subsystem for Linux (WSL2) 中執
 msgid "Fork Profile"
 msgstr "以此為基礎建立設定檔"
 
+msgid "Fork Thread"
+msgstr "建立會話分支"
+
 msgid "Fork {base_profile}"
 msgstr "以 {base_profile} 為基礎建立"
 
 msgid "Free Usage Exceeded"
 msgstr "已超出免費使用額度"
-
-msgid "Generate"
-msgstr "產生"
 
 msgid "Generating Changes…"
 msgstr "正在產生變更…"
@@ -1044,9 +1011,6 @@ msgstr "返回"
 
 msgid "Go to File"
 msgstr "移至檔案"
-
-msgid "Good Result"
-msgstr "良好結果"
 
 msgid "Google"
 msgstr "Google"
@@ -1116,9 +1080,6 @@ msgstr "在沙箱中，{} 會連線至不在整個 IDE 允許清單中的主機�
 msgid "Includes the active file, which is attached automatically."
 msgstr "包含會自動附加的使用中檔案。"
 
-msgid "Inline assistant error: {}"
-msgstr "內嵌助理錯誤：{}"
-
 msgid "Input Requested by {}"
 msgstr "{} 要求輸入"
 
@@ -1145,12 +1106,6 @@ msgstr "從 ACP 登錄庫安裝 {name}，然後以其開始新的會話。請在
 
 msgid "Install…"
 msgstr "安裝…"
-
-msgid "Interrupt Generation"
-msgstr "中斷產生"
-
-msgid "Interrupt Transform"
-msgstr "中斷轉換"
 
 msgid "Interrupt the agent at its next step to send this message. When off, queued messages wait for the agent to finish."
 msgstr "在代理進入下一個步驟時中斷，以傳送此訊息。關閉時，佇列訊息會等待代理完成。"
@@ -1275,9 +1230,6 @@ msgstr "最小化訊息編輯器"
 msgid "Minimize Subagent"
 msgstr "最小化子代理"
 
-msgid "Missing registry entry."
-msgstr "缺少登錄庫項目。"
-
 msgid "Model {} was not found"
 msgstr "找不到模型 {}"
 
@@ -1329,9 +1281,6 @@ msgstr "新訊息"
 msgid "New {} Thread"
 msgstr "新增 {} 會話"
 
-msgid "Next Alternative"
-msgstr "下一個候選"
-
 msgid "Next Hunk"
 msgstr "下一個區塊"
 
@@ -1361,9 +1310,6 @@ msgstr "沒有可檢閱的變更"
 
 msgid "No clipboard content available"
 msgstr "剪貼簿沒有內容"
-
-msgid "No configured model"
-msgstr "未設定模型"
 
 msgid "No credentials are configured for {provider}."
 msgstr "尚未為 {provider} 設定認證資訊。"
@@ -1548,9 +1494,6 @@ msgstr "開啟設定以設定所選提供者"
 msgid "OpenAI"
 msgstr "OpenAI"
 
-msgid "Or type @ to include context"
-msgstr "或輸入 @ 以加入上下文"
-
 msgid "Other"
 msgstr "其他"
 
@@ -1614,14 +1557,14 @@ msgstr "正在準備 Claude Code（沙箱）…"
 msgid "Preparing the sandbox and IDE integration…"
 msgstr "正在準備沙箱與 IDE 整合…"
 
-msgid "Previous Alternative"
-msgstr "上一個候選"
-
 msgid "Previous Hunk"
 msgstr "上一個區塊"
 
 msgid "Previous Match"
 msgstr "上一個符合項目"
+
+msgid "Previous Messages Unavailable"
+msgstr "無法顯示先前的訊息"
 
 msgid "Profile name"
 msgstr "設定檔名稱"
@@ -1734,14 +1677,8 @@ msgstr "回應速度：標準"
 msgid "Response Speed: Ultrafast"
 msgstr "回應速度：極速"
 
-msgid "Restart Generation"
-msgstr "重新開始產生"
-
 msgid "Restart Outside the Sandbox…"
 msgstr "在沙箱外重新啟動…"
-
-msgid "Restart Transform"
-msgstr "重新啟動轉換"
 
 msgid "Restore"
 msgstr "還原"
@@ -1754,9 +1691,6 @@ msgstr "受限模式"
 
 msgid "Resume Outside the Sandbox…"
 msgstr "在沙箱外繼續…"
-
-msgid "Resumed Session"
-msgstr "已繼續的工作階段"
 
 msgid "Retry"
 msgstr "重試"
@@ -2130,9 +2064,6 @@ msgstr "終端機命令在沙箱內執行。按一下以在沙箱外執行此會
 msgid "Terminal commands run outside the sandbox, and each one asks first. Click to turn the sandbox back on for this thread. Right-click to set the default for this project."
 msgstr "終端機命令在沙箱外執行，每個命令都會先詢問。按一下以為此會話重新開啟沙箱。按右鍵以設定此專案的預設值。"
 
-msgid "Terminal inline assistant error: {}"
-msgstr "終端機內嵌助理錯誤：{}"
-
 msgid "Thanks for your feedback!"
 msgstr "感謝您的意見回饋！"
 
@@ -2374,9 +2305,6 @@ msgstr "此代理可以使用 ForgeKairos 的 IDE 工具：醒目提示、註記
 msgid "This agent can't open its session again, so its MCP servers stay as it started with them. Start a new thread to change them."
 msgstr "此代理無法重新開啟其工作階段，因此其 MCP 伺服器會維持啟動時的狀態。若要變更，請開始新的會話。"
 
-msgid "This agent does not support viewing previous messages. However, your session will still continue from where you last left off."
-msgstr "此代理不支援檢視先前的訊息。不過，工作階段仍會從上次離開的位置繼續。"
-
 msgid "This agent doesn't currently support multi-root workspaces"
 msgstr "此代理目前不支援多根目錄工作區"
 
@@ -2538,9 +2466,6 @@ msgstr "不支援工具"
 
 msgid "Track the agent's location as it reads and edits files."
 msgstr "追蹤代理讀取和編輯檔案時的位置。"
-
-msgid "Transform"
-msgstr "轉換"
 
 msgid "Try Again"
 msgstr "再試一次"
@@ -2704,8 +2629,8 @@ msgstr "寫入不再受限制。網路限制只適用於會讀取 Proxy 設定�
 msgid "Yesterday"
 msgstr "昨天"
 
-msgid "You already rated this result"
-msgstr "已評分此結果"
+msgid "You can continue this session, but the agent can’t show earlier messages."
+msgstr "您可以繼續此工作階段，但代理無法顯示先前的訊息。"
 
 msgid "You can discard this interrupted partial edit and restore the original file content."
 msgstr "可以捨棄此中斷的部分編輯，並還原原始檔案內容。"
@@ -2788,9 +2713,6 @@ msgstr "不受限制（Git 中繼資料除外）"
 msgid "verifying the uploaded Claude Code"
 msgstr "驗證已上傳的 Claude Code"
 
-msgid "{action}… ({agent_panel_keybinding} ― ↓↑ for history — @ to include context)"
-msgstr "{action}…（{agent_panel_keybinding} ― ↓↑ 瀏覽歷程記錄 — @ 以加入上下文）"
-
 msgid "{count} IDE integration relays are already running, so no more can be started. Close the agent threads and terminals you are not using and try again."
 msgstr "已有 {count} 個 IDE 整合轉送程式正在執行，因此無法再啟動更多。請關閉未使用的代理會話與終端機後再試一次。"
 
@@ -2839,9 +2761,6 @@ msgstr "{host}（未加入）"
 
 msgid "{hours} hours ago"
 msgstr "{hours} 小時前"
-
-msgid "{keybinding} to chat"
-msgstr "{keybinding} 開啟聊天"
 
 msgid "{minutes} minutes ago"
 msgstr "{minutes} 分鐘前"
@@ -2926,6 +2845,13 @@ msgstr "{title} 必須是提供的選項之一"
 
 msgid "{title} must be {format}"
 msgstr "{title} 必須是 {format}"
+
+msgid "{tokens} token used"
+msgid_plural "{tokens} tokens used"
+msgstr[0] "已使用 {tokens} 個 Token"
+
+msgid "{tokens} token window"
+msgstr "上下文視窗 {tokens} 個 Token"
 
 msgid "{warning_count} Skills Loaded with Long Descriptions"
 msgstr "已載入 {warning_count} 個含過長描述的技能"

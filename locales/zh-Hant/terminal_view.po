@@ -302,9 +302,6 @@ msgstr "主機名稱 / IP 位址"
 msgid "How Branches and Variables Work"
 msgstr "分支與變數的運作方式"
 
-msgid "Inline Assist"
-msgstr "內嵌輔助"
-
 msgid "Install Claude Code"
 msgstr "安裝 Claude Code"
 

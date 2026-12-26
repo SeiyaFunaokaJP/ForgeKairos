@@ -79,16 +79,6 @@ msgctxt "action"
 msgid "agent::CycleModeSelector"
 msgstr "代理: 循環切換模式"
 
-#. agent: cycle next inline assist
-msgctxt "action"
-msgid "agent::CycleNextInlineAssist"
-msgstr "代理: 下一個內嵌輔助候選"
-
-#. agent: cycle previous inline assist
-msgctxt "action"
-msgid "agent::CyclePreviousInlineAssist"
-msgstr "代理: 上一個內嵌輔助候選"
-
 #. agent: cycle response speed
 msgctxt "action"
 msgid "agent::CycleResponseSpeed"
@@ -553,11 +543,6 @@ msgstr "應用程式選單: 移至右側選單"
 msgctxt "action"
 msgid "app_menu::OpenApplicationMenu"
 msgstr "應用程式選單: 開啟選單"
-
-#. assistant: inline assist
-msgctxt "action"
-msgid "assistant::InlineAssist"
-msgstr "代理: 內嵌輔助"
 
 #. auto update: check
 msgctxt "action"
@@ -3803,16 +3788,6 @@ msgstr "影像: 縮小"
 msgctxt "action"
 msgid "image_viewer::ZoomToActualSize"
 msgstr "影像: 實際大小"
-
-#. inline assistant: thumbs down result
-msgctxt "action"
-msgid "inline_assistant::ThumbsDownResult"
-msgstr "內嵌輔助: 給予結果負評"
-
-#. inline assistant: thumbs up result
-msgctxt "action"
-msgid "inline_assistant::ThumbsUpResult"
-msgstr "內嵌輔助: 給予結果好評"
 
 #. journal: new journal entry
 msgctxt "action"

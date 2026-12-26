@@ -5837,8 +5837,8 @@ msgid "Whether to display inline and alongside documentation for items in the co
 msgstr "Indique si la documentation doit être affichée en ligne et à côté des éléments dans le menu de complétion."
 
 msgctxt "settings"
-msgid "Whether to enable agent features such as the agent panel, the inline assistant and commit message generation. Disabled by default."
-msgstr "Indique s'il faut activer les fonctionnalités de l'agent, comme le panneau de l'agent, l'assistant en ligne et la génération des messages de validation. Désactivé par défaut."
+msgid "Whether to enable agent features such as the agent panel and commit message generation. Disabled by default."
+msgstr "Indique s'il faut activer les fonctionnalités de l'agent, comme le panneau de l'agent et la génération des messages de validation. Désactivé par défaut."
 
 msgctxt "settings"
 msgid "Whether to enable automatic language detection in unsaved buffers."

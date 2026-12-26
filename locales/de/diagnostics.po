@@ -32,9 +32,6 @@ msgstr "Diagnosen aufklappen"
 msgid "Include Warnings"
 msgstr "Warnungen einschließen"
 
-msgid "Inline Assist"
-msgstr "Inline-Assistent"
-
 msgid "Next Diagnostic"
 msgstr "Nächste Diagnose"
 

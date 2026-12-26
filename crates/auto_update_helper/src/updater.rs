@@ -342,7 +342,12 @@ pub(crate) fn perform_update(
         #[allow(clippy::disallowed_methods, reason = "doesn't run in the main binary")]
         let _child = zed_launch_command(app_dir, launch_arguments)
             .spawn()
-            .context("Failed to launch Zed after update")?;
+            .with_context(|| {
+                format!(
+                    "Failed to launch {} after update",
+                    branding::CURRENT.product_name
+                )
+            })?;
     }
     log::info!("Update completed successfully");
     Ok(())
