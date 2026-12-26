@@ -6417,10 +6417,11 @@ async fn the_sandbox_status_item_menu_turns_off_sharing_the_open_file(cx: &mut T
 
     let menu_window = cx
         .update(|cx| {
-            cx.open_window(Default::default(), |window, cx| {
+            cx.open_window(Default::default(), move |window, cx| {
                 menu_builder(window, cx).expect("the menu builds")
             })
         })
+        .await
         .expect("the menu window opens");
     cx.run_until_parked();
     menu_window

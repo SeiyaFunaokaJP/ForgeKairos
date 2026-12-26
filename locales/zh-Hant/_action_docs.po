@@ -517,6 +517,11 @@ msgctxt "action documentation"
 msgid "agents_sidebar::FocusSidebarFilter"
 msgstr "將焦點移至側邊欄的搜尋／篩選編輯器。"
 
+#. Opens the modal that imports threads from external agents.
+msgctxt "action documentation"
+msgid "agents_sidebar::ImportThreads"
+msgstr "開啟從外部代理匯入會話的對話方塊。"
+
 #. Creates a new thread in the currently selected or active project group.
 msgctxt "action documentation"
 msgid "agents_sidebar::NewThreadInGroup"
@@ -4681,6 +4686,11 @@ msgctxt "action documentation"
 msgid "project_panel::Paste"
 msgstr "貼上先前剪下或複製的項目。"
 
+#. Previews the selected local file with Quick Look on macOS.
+msgctxt "action documentation"
+msgid "project_panel::QuickLook"
+msgstr "在 macOS 上使用「快速查看」預覽所選的本機檔案。"
+
 #. Redoes the last undone file operation.
 msgctxt "action documentation"
 msgid "project_panel::Redo"
@@ -5220,6 +5230,16 @@ msgstr "在沙箱外啟動 Claude Code CLI（使用 ForgeKairos 本身的權限�
 msgctxt "action documentation"
 msgid "terminal::OpenFileTransfer"
 msgstr "開啟雙窗格檢視，透過 SFTP、SCP 或 FTP 與遠端主機交換檔案。"
+
+#. Opens the terminal output in a new untitled buffer.
+msgctxt "action documentation"
+msgid "terminal::OpenOutputInEditor"
+msgstr "在新的未命名緩衝區中開啟終端機輸出。"
+
+#. Opens the selected terminal text in a new untitled buffer.
+msgctxt "action documentation"
+msgid "terminal::OpenSelectionInEditor"
+msgstr "在新的未命名緩衝區中開啟終端機中選取的文字。"
 
 #. Reveals the log file being recorded in the file manager.
 msgctxt "action documentation"

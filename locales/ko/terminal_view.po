@@ -410,6 +410,12 @@ msgstr "로그 파일 위치 열기"
 msgid "Open Log in Editor"
 msgstr "편집기에서 로그 열기"
 
+msgid "Open Output in Editor"
+msgstr "편집기에서 출력 열기"
+
+msgid "Open Selection in Editor"
+msgstr "편집기에서 선택 영역 열기"
+
 msgid "Open Settings"
 msgstr "설정 열기"
 

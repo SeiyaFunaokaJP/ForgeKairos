@@ -517,6 +517,11 @@ msgctxt "action documentation"
 msgid "agents_sidebar::FocusSidebarFilter"
 msgstr "Déplace le focus vers l'éditeur de recherche/filtre de la barre latérale."
 
+#. Opens the modal that imports threads from external agents.
+msgctxt "action documentation"
+msgid "agents_sidebar::ImportThreads"
+msgstr "Ouvre la boîte de dialogue d'importation des conversations d'agents externes."
+
 #. Creates a new thread in the currently selected or active project group.
 msgctxt "action documentation"
 msgid "agents_sidebar::NewThreadInGroup"
@@ -4681,6 +4686,11 @@ msgctxt "action documentation"
 msgid "project_panel::Paste"
 msgstr "Colle l'élément précédemment coupé ou copié."
 
+#. Previews the selected local file with Quick Look on macOS.
+msgctxt "action documentation"
+msgid "project_panel::QuickLook"
+msgstr "Affiche un aperçu du fichier local sélectionné avec Coup d'œil sous macOS."
+
 #. Redoes the last undone file operation.
 msgctxt "action documentation"
 msgid "project_panel::Redo"
@@ -5220,6 +5230,16 @@ msgstr "Lance la CLI Claude Code hors du bac à sable (avec les autorisations pr
 msgctxt "action documentation"
 msgid "terminal::OpenFileTransfer"
 msgstr "Ouvre une vue à deux volets pour échanger des fichiers avec un hôte distant via SFTP, SCP ou FTP."
+
+#. Opens the terminal output in a new untitled buffer.
+msgctxt "action documentation"
+msgid "terminal::OpenOutputInEditor"
+msgstr "Ouvre la sortie du terminal dans un nouveau tampon sans titre."
+
+#. Opens the selected terminal text in a new untitled buffer.
+msgctxt "action documentation"
+msgid "terminal::OpenSelectionInEditor"
+msgstr "Ouvre le texte sélectionné dans le terminal dans un nouveau tampon sans titre."
 
 #. Reveals the log file being recorded in the file manager.
 msgctxt "action documentation"

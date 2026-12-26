@@ -340,8 +340,11 @@ fn windows_native_sandbox_shell(system_shell: String, system_root: Option<String
 }
 
 pub(crate) fn terminal_shell(project: &Project, cx: &App) -> String {
-    // ADR-F107: Git Bash (MSYS2) and Store apps don't run in the Windows-native
-    // sandbox, so it gets the shell upstream picks for its own.
+    // ADR-F107: Store apps don't run in the Windows-native sandbox, and neither
+    // does Git Bash (MSYS2) before Git for Windows 2.98. Upstream picks Git Bash
+    // from that version on; this fork's sandbox also hides `AppData` (where a
+    // per-user Git is installed) and most of the environment, and Git Bash is
+    // not verified in it, so it always gets PowerShell.
     #[cfg(target_os = "windows")]
     if windows_sandbox_backend(project, cx) == sandbox::WindowsSandboxBackend::Native {
         return windows_native_sandbox_shell(

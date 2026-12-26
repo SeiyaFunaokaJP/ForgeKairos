@@ -1,7 +1,7 @@
 //! The settings structs that deserialize through `flattened_deserialize!` read each key by the
 //! name written in the macro invocation, not by the field's serde attributes. A field placed in
 //! `sections` without `#[serde(flatten)]`, or whose JSON key differs from its name without an
-//! `as "key"` (the fork's `remote_host` is written as `"remote"`), still compiles and is then
+//! `field: "key"` (the fork's `remote_host: "remote"`), still compiles and is then
 //! silently never read. Upstream introduced the macro in v1.19, after the fork had added fields
 //! to these structs. The JSON schema is derived from the serde attributes, so it is the reference
 //! for which keys exist.
@@ -44,7 +44,7 @@ fn assert_keys_match(
          struct's JSON schema.\n  in the schema but never read: {never_read:?}\n  read but not \
          in the schema: {not_in_schema:?}\nA field is missing from `options`/`defaults`, sits in \
          `sections` without `#[serde(flatten)]`, or has a `#[serde(rename)]` without a matching \
-         `as \"key\"` in the macro invocation."
+         `field: \"key\"` in the macro invocation."
     );
 }
 

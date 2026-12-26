@@ -5,20 +5,21 @@
 //! the names the flows use, in the order they first appear, which is what
 //! [`SankeyDocument::node_names`] returns.
 //!
-//! Three decisions are specific to Sankey diagrams:
+//! Four decisions are specific to Sankey diagrams:
 //!
-//! - `merman` trims every field and then reads `""` as `"` even outside
-//!   quotes, and only a field whose very first character is `"` is a quoted
-//!   one. [`parse_sankey`] reads a record the same way, and [`emit_sankey`]
-//!   quotes a name only when it has to — and then writes the record without
-//!   indentation, since an indented `"` is read as part of the name.
+//! - Mermaid trims every field, and only a field whose very first character
+//!   is `"` may contain quotes. [`parse_sankey`] reads a record the same way,
+//!   and [`emit_sankey`] quotes a name only when it has to — and then writes
+//!   the record without indentation, since Mermaid refuses an indented `"`.
+//! - Mermaid's grammar only knows printable ASCII, quoted or not, so
+//!   [`is_valid_sankey_node`] refuses any other name.
 //! - A value keeps the spelling it was written with, as a pie slice's does.
 //! - A document is opened only when writing it back gives `merman` the same
 //!   flows the fence gave it, so a record this module reads differently from
 //!   `merman` is refused instead of being quietly rewritten.
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 use crate::mermaid_model::{INDENT, first_statement_line, join_lines, keyword_tail, scan_preamble};
@@ -86,7 +87,7 @@ impl SankeyDocument {
             for name in [&flow.source, &flow.target] {
                 if !is_valid_sankey_node(name) {
                     return Some(i18n::t!(
-                        "The node name “{name}” cannot be used (it cannot be empty, have spaces at either end, or contain line breaks or `\"\"`)."
+                        "The node name “{name}” cannot be used (only ASCII letters, digits and symbols, with no space at either end)."
                     ));
                 }
             }
@@ -310,7 +311,7 @@ fn merman_flows(source: &str) -> Result<MermanFlows> {
 
 /// Reads one CSV record the way `merman` does: a field that starts with `"` is
 /// quoted and doubles its quotes, any other runs to the next comma, and every
-/// field is trimmed and has `""` read as `"` afterwards.
+/// field is trimmed afterwards.
 fn parse_record(line: &str) -> Result<SankeyFlow> {
     let line = line.trim_end();
     let refuse = || {
@@ -338,8 +339,8 @@ fn parse_record(line: &str) -> Result<SankeyFlow> {
         ));
     }
     Ok(SankeyFlow {
-        source: normalize_name(&source),
-        target: normalize_name(&target),
+        source: source.trim().to_string(),
+        target: target.trim().to_string(),
         value,
     })
 }
@@ -388,10 +389,6 @@ pub(crate) fn refuse_statement_after_directive(text: &str) -> Result<()> {
     Ok(())
 }
 
-fn normalize_name(field: &str) -> String {
-    field.trim().replace("\"\"", "\"")
-}
-
 /// Writes the document back as Mermaid source, without a trailing newline.
 pub fn emit_sankey(document: &SankeyDocument) -> String {
     let mut out = String::new();
@@ -408,8 +405,8 @@ pub fn emit_sankey(document: &SankeyDocument) -> String {
     }
     for flow in &document.flows {
         let source = write_field(&flow.source);
-        // Only a field that starts the record right at the `"` is read as a
-        // quoted one, so a record that opens with a quote cannot be indented.
+        // Mermaid refuses a quote after indentation, so a record that opens
+        // with one cannot be indented.
         if !source.starts_with('"') {
             out.push_str(INDENT);
         }
@@ -453,13 +450,12 @@ fn write_field(name: &str) -> String {
 
 /// Whether `name` can be written as a node of a Sankey diagram.
 ///
-/// `merman` trims every field and reads `""` as `"` after unquoting it, so a
-/// name with blanks at either end or two quotes in a row cannot be written.
+/// Mermaid trims every field, and its grammar has no way to write a character
+/// outside printable ASCII, not even inside quotes.
 pub fn is_valid_sankey_node(name: &str) -> bool {
     !name.is_empty()
         && name.trim() == name
-        && !name.contains(['\n', '\r'])
-        && !name.contains("\"\"")
+        && name.chars().all(|character| matches!(character, ' '..='~'))
 }
 
 /// Whether `text` can be written as the value of a flow: a non-negative number
@@ -585,34 +581,60 @@ mod tests {
     }
 
     #[test]
-    fn an_indented_quote_is_part_of_the_name() {
-        // `merman` reads the quotes of an indented field as text, so the node is
-        // `"A"` with its quotes, and writing it back has to keep them.
-        let source = "sankey-beta\n    \"A\",B,1";
-        let document = parse_sankey(source).expect("source should parse");
-        assert_eq!(
-            document.flows.first().map(|flow| flow.source.as_str()),
-            Some("\"A\"")
-        );
-        let emitted = assert_stable(source);
-        assert_eq!(emitted, "sankey-beta\n\"\"\"A\"\"\",B,1");
+    fn a_quote_after_indentation_is_refused_and_never_written() {
+        // Mermaid's lexer has no quote inside an unquoted field, and an indented
+        // field is an unquoted one.
+        for source in [
+            "sankey-beta\n    \"A\",B,1",
+            "sankey-beta\nA, \"B\",1",
+            "sankey-beta\nA\"x,B,1",
+        ] {
+            assert!(parse_sankey(source).is_err(), "{source}");
+        }
+
+        let emitted = assert_stable("sankey-beta\n\"\"\"A\"\"\",\"B, c\",1\n    C,D,2");
+        assert_eq!(emitted, "sankey-beta\n\"\"\"A\"\"\",\"B, c\",1\n    C,D,2");
+    }
+
+    /// Mermaid's grammar only has printable ASCII in a name. The form has to
+    /// refuse the rest itself, because the fence it wrote would not draw.
+    #[test]
+    fn names_outside_printable_ascii_are_refused() {
+        for name in ["日本語", "カンマ, あり", "café", "a\tb", "半角　全角"] {
+            assert!(!is_valid_sankey_node(name), "{name:?}");
+            let document = SankeyDocument {
+                keyword: "sankey-beta",
+                flows: vec![SankeyFlow {
+                    source: name.to_string(),
+                    target: "B".to_string(),
+                    value: "1".to_string(),
+                }],
+                preserved_lines: Vec::new(),
+            };
+            assert!(document.structure_error().is_some(), "{name:?}");
+            assert!(
+                merman_flows(&emit_sankey(&document)).is_err(),
+                "the reason for the refusal no longer holds: {name:?}"
+            );
+        }
     }
 
     #[test]
     fn names_that_need_quotes_survive_a_round_trip() {
         for name in [
-            "カンマ, あり",
-            "引用 \" あり",
-            "%% 先頭がコメント記号",
-            "日本語",
-            "末尾が\"",
+            "with, a comma",
+            "a quote \" inside",
+            "two quotes \"\" inside",
+            "%% like a comment",
+            "a quote at the end\"",
             "\"",
+            "~|{}#;[]()<>&",
         ] {
             let document = SankeyDocument {
                 keyword: "sankey-beta",
                 flows: vec![SankeyFlow {
                     source: name.to_string(),
-                    target: "先".to_string(),
+                    target: "to".to_string(),
                     value: "1".to_string(),
                 }],
                 preserved_lines: Vec::new(),
@@ -710,7 +732,7 @@ mod tests {
         for value in ["0", "1", "0.597", ".5", "1.", "1e3", "12345"] {
             assert!(is_valid_sankey_value(value), "{value:?}");
         }
-        for name in ["", " A", "A ", "a\"\"b", "改\n行"] {
+        for name in ["", " A", "A ", "a\nb"] {
             assert!(!is_valid_sankey_node(name), "{name:?}");
         }
     }

@@ -13,8 +13,9 @@
 //!   `<text class="sectionTitle …">` with a `<tspan>` per line; the title is a
 //!   `<text class="titleText">`.
 //! * ER attributes: each attribute row of an entity is a
-//!   `<g class="row-rect-odd">` / `<g class="row-rect-even">` of paths inside
-//!   the entity's node, and the attribute's name is a `<foreignObject>` label
+//!   `<rect class="row-rect-odd">` / `<rect class="row-rect-even">` inside the
+//!   entity's `outer-path` group (without a native theme, a `<g>` of paths
+//!   with the same classes beside that group), and the attribute's name is a `<foreignObject>` label
 //!   lifted out to the end of the document (see the parent module), anchored at
 //!   the centre of its cell.
 //!
@@ -26,7 +27,7 @@ use quick_xml::events::BytesStart;
 
 use super::{
     BoundingBox, CollectGeometry, DiagramKind, Frame, PendingFallback, attribute, attribute_f64,
-    extend_optional, has_class, own_translate, shape_bounds,
+    extend_optional, has_class, own_translate, shape_bounds, untransformed_bounds,
 };
 use crate::{LabelGeometry, LabelItem};
 
@@ -288,7 +289,14 @@ impl<I> CollectGeometry<I> {
                 else {
                     return;
                 };
-                if let Some(bounds) = shape_bounds(element) {
+                // A milestone's bar is a square turned and shrunk about its own
+                // centre, so the square itself is close enough to click on.
+                let bounds = if has_class(element, "milestone") {
+                    untransformed_bounds(element)
+                } else {
+                    shape_bounds(element)
+                };
+                if let Some(bounds) = bounds {
                     self.chart
                         .task_bars
                         .push((task_id, bounds.translated(frame.dx, frame.dy)));
@@ -473,7 +481,8 @@ impl<I> CollectGeometry<I> {
     }
 
     /// Reads an ER entity's attribute rows. Returns whether `element` was part
-    /// of one, in which case it says nothing about the entity's own box.
+    /// of a row that is drawn over the entity's own box, and so says nothing
+    /// about that box.
     pub(super) fn on_er_row_element(
         &mut self,
         element: &BytesStart<'_>,
@@ -489,9 +498,10 @@ impl<I> CollectGeometry<I> {
             }
             return true;
         }
-        if element.name().as_ref() == b"g"
-            && (has_class(element, "row-rect-odd") || has_class(element, "row-rect-even"))
-        {
+        if !has_class(element, "row-rect-odd") && !has_class(element, "row-rect-even") {
+            return false;
+        }
+        if element.name().as_ref() == b"g" {
             if !empty {
                 self.chart.row = Some(OpenRow {
                     start_depth: depth,
@@ -500,7 +510,25 @@ impl<I> CollectGeometry<I> {
             }
             return true;
         }
+        // The rows of a table drawn as `<rect>`s make up the entity's box
+        // together with its heading.
+        let bounds = frame
+            .usable
+            .then(|| shape_bounds(element))
+            .flatten()
+            .map(|bounds| bounds.translated(frame.dx, frame.dy));
+        self.push_er_row(bounds);
         false
+    }
+
+    /// An unusable row is still a row: dropping it would shift every attribute
+    /// below it onto the wrong name.
+    fn push_er_row(&mut self, bounds: Option<BoundingBox>) {
+        self.chart.rows.push(
+            bounds
+                .filter(BoundingBox::is_usable)
+                .unwrap_or(BoundingBox::point(f64::NAN, f64::NAN)),
+        );
     }
 
     pub(super) fn on_er_row_end(&mut self, depth: usize) {
@@ -511,13 +539,7 @@ impl<I> CollectGeometry<I> {
             .is_some_and(|row| row.start_depth == depth)
             && let Some(row) = self.chart.row.take()
         {
-            // An unusable row is still a row: dropping it would shift every
-            // attribute below it onto the wrong name.
-            self.chart.rows.push(
-                row.bounds
-                    .filter(BoundingBox::is_usable)
-                    .unwrap_or(BoundingBox::point(f64::NAN, f64::NAN)),
-            );
+            self.push_er_row(row.bounds);
         }
     }
 

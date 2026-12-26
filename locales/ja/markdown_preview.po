@@ -1458,8 +1458,8 @@ msgstr "つながりの ID「{id}」がノードまたはグループの ID と�
 msgid "The link ID \"{id}\" is used more than once."
 msgstr "つながりの ID「{id}」が重複しています。"
 
-msgid "The member \"{member}\" is not valid (no line starting with `}}`, no `%%{{`, and no leading or trailing whitespace)."
-msgstr "メンバー「{member}」は使えません (`}}` で始まる行、`%%{{` と前後の空白は不可)。"
+msgid "The member \"{member}\" is not valid (no `{{` or `}}`, and no leading or trailing whitespace)."
+msgstr "メンバー「{member}」は使えません (`{{`、`}}` と前後の空白は不可)。"
 
 msgid "The member \"{text}\" is not valid (no leading or trailing whitespace, no `%%{{`, and not a line of only `}}`)."
 msgstr "メンバー「{text}」は使えません (前後の空白、`%%{{` と `}}` だけの行は不可)。"
@@ -1581,9 +1581,6 @@ msgstr "種類: 既定"
 
 msgid "Unfold All Headings"
 msgstr "見出しをすべて展開"
-
-msgid "Unsupported diagram type"
-msgstr "未対応の図の種類です"
 
 msgid "Untitled"
 msgstr "無題"

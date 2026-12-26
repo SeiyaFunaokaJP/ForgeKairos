@@ -122,58 +122,27 @@ struct TableState {
 /// The theme Mermaid diagrams are drawn with when printing.
 ///
 /// It is a fixed light palette matching [`DOCUMENT_CSS`] rather than the user's
-/// editor theme, because the PDF is printed on white paper. The font stack is
-/// deliberately short: `merman` truncates the `style` attribute it writes onto
-/// text elements, and a long stack loses its tail mid-entity, which makes the
-/// SVG fail to parse.
+/// editor theme, because the PDF is printed on white paper.
 pub(crate) fn print_mermaid_theme() -> mermaid_render::MermaidTheme {
-    let git_branch_colors = [
-        gpui::rgb(0x0969da).into(),
-        gpui::rgb(0x1a7f37).into(),
-        gpui::rgb(0x8250df).into(),
-        gpui::rgb(0xbc4c00).into(),
-        gpui::rgb(0x0f6cbd).into(),
-        gpui::rgb(0x6e7781).into(),
-        gpui::rgb(0xbf3989).into(),
-        gpui::rgb(0xcf222e).into(),
-    ];
-
     mermaid_render::MermaidTheme {
         dark_mode: false,
         font_family: "\"Yu Gothic UI\", \"Meiryo\", sans-serif".to_owned(),
         background: gpui::rgb(0xffffff).into(),
-        primary_color: gpui::rgb(0xf6f8fa).into(),
-        primary_text_color: gpui::rgb(0x1f2328).into(),
-        primary_border_color: gpui::rgb(0x8c959f).into(),
-        secondary_color: gpui::rgb(0xeff1f3).into(),
-        tertiary_color: gpui::rgb(0xffffff).into(),
-        line_color: gpui::rgb(0x59636e).into(),
-        text_color: gpui::rgb(0x1f2328).into(),
-        edge_label_background: gpui::rgb(0xffffff).into(),
-        cluster_background: gpui::rgb(0xf6f8fa).into(),
-        cluster_border: gpui::rgb(0xd1d9e0).into(),
-        note_background: gpui::rgb(0xfff8c5).into(),
-        note_border: gpui::rgb(0xd4a72c).into(),
-        actor_background: gpui::rgb(0xf6f8fa).into(),
-        actor_border: gpui::rgb(0x8c959f).into(),
-        activation_background: gpui::rgb(0xeff1f3).into(),
-        activation_border: gpui::rgb(0x8c959f).into(),
-        git_branch_colors,
-        git_branch_label_colors: git_branch_colors.map(mermaid_render::text_color_for_background),
-        er_attr_bg_odd: gpui::rgb(0xf6f8fa).into(),
-        er_attr_bg_even: gpui::rgb(0xeff1f3).into(),
-        error_color: gpui::rgb(0xcf222e).into(),
-        warning_color: gpui::rgb(0x9a6700).into(),
-        accent_colors: Vec::new(),
+        surface: gpui::rgb(0xf6f8fa).into(),
+        container: gpui::rgb(0xf6f8fa).into(),
+        border: gpui::rgb(0x8c959f).into(),
+        text: gpui::rgb(0x1f2328).into(),
+        warning: gpui::rgb(0x9a6700).into(),
+        error: gpui::rgb(0xcf222e).into(),
+        accents: [
+            0x0969da, 0x1a7f37, 0x8250df, 0xbc4c00, 0x0f6cbd, 0x6e7781, 0xbf3989, 0xcf222e,
+        ]
+        .map(|color| gpui::rgb(color).into()),
     }
 }
 
 /// The SVG for a fenced mermaid block, or the reason it could not be drawn.
 fn render_mermaid_block(contents: &str, svg_renderer: &SvgRenderer) -> Result<String, String> {
-    if !markdown::is_supported_diagram_type(contents) {
-        return Err(i18n::t!("Unsupported diagram type").to_owned());
-    }
-
     mermaid_render::render_to_svg(contents, &print_mermaid_theme(), svg_renderer)
         .map_err(|error| format!("{error:#}"))
 }
@@ -919,9 +888,8 @@ mod tests {
 
         let unsupported = render("```mermaid\nzenuml\n    A->B: x\n```\n");
         assert!(
-            unsupported.starts_with(
-                "<p class=\"mermaid-error\">Failed to render the Mermaid diagram: Unsupported diagram type</p>\n"
-            ),
+            unsupported
+                .starts_with("<p class=\"mermaid-error\">Failed to render the Mermaid diagram: "),
             "{unsupported}"
         );
         assert!(

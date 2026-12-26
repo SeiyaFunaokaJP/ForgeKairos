@@ -662,7 +662,7 @@ fn parse_source_keep_list(text: &str) -> Result<Vec<SourceKeepEntry>> {
     Ok(entries)
 }
 
-/// Every literal outside tests in `crates/` that names upstream's application, leaving out
+/// Every literal outside tests in the crates that names upstream's application, leaving out
 /// the kept phrases and the messages the catalogs rename: the msgids of the i18n macros, and
 /// text that one of the `_` files has as a msgid (tables translated where they are drawn, such
 /// as the menus and the settings window).
@@ -744,7 +744,8 @@ pub fn check_sources(repository: &Path, crates: &[String], list: bool) -> Result
         crates.is_empty()
             || crates
                 .iter()
-                .any(|name| path.starts_with(&format!("crates/{name}/")))
+                .flat_map(|name| crate::sources::crate_prefixes(name))
+                .any(|prefix| path.starts_with(&format!("{prefix}/")))
     };
     let mut ok = true;
     for mention in &mentions {

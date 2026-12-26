@@ -330,7 +330,7 @@ pub(crate) fn gather_ai_choice_inputs(
 ) -> AiChoiceInputs {
     let registry = LanguageModelRegistry::read_global(cx);
     let native_providers = registry
-        .visible_providers()
+        .providers()
         .into_iter()
         .map(|provider| NativeProviderInput {
             id: provider.id().0,

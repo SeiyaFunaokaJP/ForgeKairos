@@ -271,7 +271,7 @@ fn gather_sections(
     cx: &App,
 ) -> Vec<(AiVendor, Vec<ConnectionRow>)> {
     let providers = LanguageModelRegistry::read_global(cx)
-        .visible_providers()
+        .providers()
         .into_iter()
         .map(|provider| ProviderState {
             id: provider.id().0,

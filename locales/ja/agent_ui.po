@@ -1626,6 +1626,9 @@ msgstr "プロファイル名"
 msgid "Profiles"
 msgstr "プロファイル"
 
+msgid "Prompts from external links must be reviewed in full before sending."
+msgstr "外部リンクから入力されたプロンプトは、送信する前に全体を確認する必要があります。"
+
 msgid "Provider Unavailable"
 msgstr "プロバイダーを利用できません"
 
@@ -1851,6 +1854,9 @@ msgstr "先頭へスクロール"
 msgid "Scroll to User Message"
 msgstr "ユーザーメッセージへスクロール"
 
+msgid "Scroll to the End to Send"
+msgstr "送信するには末尾までスクロールしてください"
+
 msgid "Search MCP tools…"
 msgstr "MCP ツールを検索…"
 
@@ -1964,6 +1970,9 @@ msgstr "スキルはモデルのカタログから除外されました"
 
 msgid "Skills"
 msgstr "スキル"
+
+msgid "Soft wrap is required until the prompt is reviewed."
+msgstr "プロンプトの確認が終わるまで、折り返しはオフにできません。"
 
 msgid "Some messages were not confirmed. The agent may already have acted on them. Zed has not sent them again."
 msgstr "一部のメッセージは、エージェントが受け付けたことを確認できませんでした。エージェントがすでに処理している可能性があります。ForgeKairos はこれらのメッセージを再送信していません。"
@@ -2428,6 +2437,9 @@ msgstr "このモデルは思考のオン/オフのみ対応しています (レ
 msgid "This prompt was pre-filled by an external link. Read it carefully before you submit it to the model."
 msgstr "このプロンプトは外部リンクによってあらかじめ入力されました。モデルに送信する前によく確認してください。"
 
+msgid "This prompt was pre-filled by an external link. Scroll to the end and read it carefully before you submit it to the model."
+msgstr "このプロンプトは外部リンクによってあらかじめ入力されました。モデルに送信する前に、末尾までスクロールしてよく確認してください。"
+
 msgid "This queued message contains unsupported content and cannot be edited."
 msgstr "このキュー内のメッセージにはサポートされていない内容が含まれているため、編集できません。"
 
@@ -2490,6 +2502,12 @@ msgstr "スレッド"
 
 msgid "Title generation failed. Click to retry."
 msgstr "タイトルの生成に失敗しました。クリックすると再試行します。"
+
+msgid "Title saved in Zed. Could not connect to the agent: {error}"
+msgstr "タイトルは ForgeKairos に保存しましたが、エージェントに接続できませんでした: {error}"
+
+msgid "Title saved in Zed. The agent could not save it: {error}"
+msgstr "タイトルは ForgeKairos に保存しましたが、エージェント側には保存できませんでした: {error}"
 
 msgid "To continue, run /compact or start a new thread and @-mention this one"
 msgstr "続けるには /compact を実行するか、新しいスレッドを開始してこのスレッドを @ メンションしてください"

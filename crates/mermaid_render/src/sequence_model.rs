@@ -41,8 +41,8 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
-use merman::diagrams::sequence::{SequenceDiagramRenderModel, SequenceMessagePayload};
+use merman::model::families::sequence::{SequenceDiagramModel, SequenceMessagePayload};
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 
@@ -625,6 +625,18 @@ impl SequenceDocument {
                 }
             }
         }
+        // An id may end in `-` where a space can follow it, but nowhere else:
+        // Mermaid then reads the `-` as the start of an arrow.
+        for item in &self.items {
+            let ids: &[&String] = match item {
+                SequenceItem::Message(message) => &[&message.to],
+                SequenceItem::Note(note) => &[&note.from, &note.to],
+                _ => continue,
+            };
+            if let Some(id) = ids.iter().find(|id| id.ends_with('-')) {
+                return Some(i18n::t!("`{}` cannot be used as a participant id.", id));
+            }
+        }
         // A `create`d participant is declared where its statement stands, so
         // the top of the diagram can only reproduce the column order when
         // every other participant is already declared by then.
@@ -1066,6 +1078,20 @@ pub fn parse_sequence(source: &str) -> Result<SequenceDocument> {
         bail!(i18n::t!("This diagram is not a sequence diagram."));
     };
 
+    // A participant the diagram already used goes into the box it is declared
+    // in, but Mermaid does not list it among the box's members, so the form
+    // would show it outside and write it back there.
+    let members = model
+        .boxes
+        .iter()
+        .map(|group| group.actor_keys.len())
+        .sum::<usize>();
+    if boxed_declaration_count(&scan.statements) != members {
+        bail!(i18n::t!(
+            "A participant appears in the diagram before the `box` that contains it. Move the `box` to the top, or edit it as text."
+        ));
+    }
+
     let document = document_from_model(model, scan.preserved, &settings)?;
     // Keeps [`SequenceDocument::structure_error`]'s promise: a document the
     // editor cannot write back never reaches it in the first place.
@@ -1076,7 +1102,7 @@ pub fn parse_sequence(source: &str) -> Result<SequenceDocument> {
 }
 
 fn document_from_model(
-    model: SequenceDiagramRenderModel,
+    model: SequenceDiagramModel,
     preserved: Vec<PreservedLine>,
     settings: &HashMap<String, Option<String>>,
 ) -> Result<SequenceDocument> {
@@ -1150,7 +1176,7 @@ fn document_from_model(
 /// `create` and `destroy` are the two statements `merman` reports beside the
 /// message list rather than inside it, as "how many messages came before me".
 /// Turning that back into rows means merging the two streams.
-fn lifecycle_items(model: &SequenceDiagramRenderModel) -> Vec<(usize, SequenceItem)> {
+fn lifecycle_items(model: &SequenceDiagramModel) -> Vec<(usize, SequenceItem)> {
     let mut lifecycle = model
         .created_actors
         .iter()
@@ -1183,7 +1209,7 @@ fn push_lifecycle(
     }
 }
 
-fn items_from_model(model: &SequenceDiagramRenderModel) -> Result<Vec<SequenceItem>> {
+fn items_from_model(model: &SequenceDiagramModel) -> Result<Vec<SequenceItem>> {
     let messages = &model.messages;
     let lifecycle = lifecycle_items(model);
     let mut cursor = 0usize;
@@ -1846,7 +1872,7 @@ fn encode_entity_shorthands(id: &str) -> String {
 /// and the renderer turns the placeholder into the character it names. Reading
 /// a model therefore means undoing both steps.
 fn decode_text(text: &str) -> String {
-    merman::entities::decode_mermaid_entities_to_unicode(text).into_owned()
+    merman::model::text::decode_mermaid_entities_to_unicode(text).into_owned()
 }
 
 /// Writes `text` so that Mermaid reads it back unchanged.
@@ -2205,6 +2231,26 @@ fn join_lines(lines: &[&str]) -> String {
         .map(|line| line.trim_end())
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// How many participants are declared between a `box` and its `end`.
+fn boxed_declaration_count(statements: &[String]) -> usize {
+    let mut in_box = false;
+    let mut count = 0;
+    for statement in statements
+        .iter()
+        .flat_map(|statement| split_statements(statement))
+    {
+        let word = statement.split_whitespace().next().unwrap_or_default();
+        if word.eq_ignore_ascii_case("box") {
+            in_box = true;
+        } else if word.eq_ignore_ascii_case("end") {
+            in_box = false;
+        } else if in_box {
+            count += 1;
+        }
+    }
+    count
 }
 
 /// Why `statements` cannot be edited as a form, if there is a reason.
@@ -3080,7 +3126,7 @@ mod tests {
     /// still opens and still round-trips.
     #[test]
     fn ids_the_editor_would_not_offer_still_round_trip() {
-        for id in ["a%b", "a\"b", "A-", "endpoint", "notes"] {
+        for id in ["a%b", "a\"b", "A-b", "endpoint", "notes"] {
             assert!(
                 is_writable_participant_id(id),
                 "`{id}` should be writable back"
@@ -3323,6 +3369,40 @@ mod tests {
         assert_renders(&emitted);
     }
 
+    /// Mermaid reads the `-` at the end of an id as the start of an arrow
+    /// wherever the id is followed by a `:` or a `,`.
+    #[test]
+    fn an_id_ending_in_a_dash_is_refused_where_no_space_can_follow_it() {
+        let mut document =
+            parse_sequence("sequenceDiagram\n  participant A-\n  participant B\n  A- ->>B: x")
+                .expect("source should parse");
+        document.items = vec![SequenceItem::Message(SequenceMessage {
+            from: "B".into(),
+            to: "A-".into(),
+            arrow: SequenceArrow::Solid,
+            activate: false,
+            deactivate: false,
+            text: "x".into(),
+            wrap: false,
+        })];
+        let target = document.clone();
+        document.items = vec![SequenceItem::Note(SequenceNote {
+            placement: SequenceNotePlacement::Over,
+            from: "A-".into(),
+            to: "B".into(),
+            text: "x".into(),
+            wrap: false,
+        })];
+        for document in [target, document] {
+            let emitted = emit_sequence(&document);
+            assert!(document.structure_error().is_some(), "{emitted}");
+            assert!(
+                crate::parse_for_render_model(&emitted).is_err(),
+                "the reason for the refusal no longer holds: {emitted}"
+            );
+        }
+    }
+
     /// A `box` wraps a run of declarations, so a diagram whose box members are
     /// not neighbours in the column order cannot be written back. Re-declaring
     /// an already mentioned participant inside a box is the way to get one.
@@ -3338,6 +3418,13 @@ mod tests {
                 .to_lowercase()
                 .contains("edit it as text"),
             "{error}"
+        );
+        assert!(
+            parse_sequence(
+                "sequenceDiagram\n  box Group\n  participant A\n  actor B; participant D as d\n  end\n  A->>C: hi"
+            )
+            .is_ok(),
+            "a box above the first use is read"
         );
 
         let mut document = SequenceDocument::empty();

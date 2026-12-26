@@ -80,8 +80,8 @@ msgstr "时序图文本不能为空。请在“编辑 Mermaid 图”中编辑。
 msgid "Several elements share this name or ID, so it cannot be edited here. Fix it in \"Edit Mermaid Diagram\"."
 msgstr "多个元素共用此名称或 ID，因此无法在此编辑。请在“编辑 Mermaid 图”中修改。"
 
-msgid "The attribute name contains characters that cannot be used. Whitespace, `,`, `\"`, `{{`, `}}`, `#`, `%`, `;` and key names such as `PK` are not allowed."
-msgstr "属性名称包含不可用的字符。不允许使用空白字符、`,`、`\"`、`{{`、`}}`、`#`、`%`、`;` 以及 `PK` 等键名。"
+msgid "The attribute name contains characters that cannot be used. Whitespace, `\"`, `{{`, `}}`, `#`, `%`, `;` and key names such as `PK` are not allowed."
+msgstr "属性名称包含不可用的字符。不允许使用空白字符、`\"`、`{{`、`}}`、`#`、`%`、`;` 以及 `PK` 等键名。"
 
 msgid "The source location of this label could not be found."
 msgstr "找不到此标签在源中的位置。"

@@ -268,8 +268,16 @@ msgid "Ask a separate, cheap language model whether the operation is dangerous,\
 msgstr "別の安価な言語モデルに操作が危険かどうかを尋ね、そのモデルが安全と答えたときだけ自動承認します。既定より優先されるすべての規則 (組み込みのセキュリティの規則と、ユーザーの `always_deny`/`always_confirm`/`always_allow` のパターン) が先に適用されるので、置き換わるのは「毎回確認する」段階だけです。"
 
 msgctxt "settings schema"
+msgid "Ask before each management attempt, including network checks."
+msgstr "ネットワークへの問い合わせも含め、管理のための操作を行う前に毎回許可を求めます。"
+
+msgctxt "settings schema"
 msgid "Auto-approve without prompting."
 msgstr "確認を求めずに自動承認します。"
+
+msgctxt "settings schema"
+msgid "Auto-generated discriminant enum variants"
+msgstr "自動生成された列挙値です"
 
 msgctxt "settings schema"
 msgid "Auto-reject with an error."
@@ -1888,6 +1896,10 @@ msgid "Maximum open tabs in a pane. Will not close an unsaved\ntab. Set to `None
 msgstr "ペイン内で開ける最大タブ数です。未保存のタブは閉じません。無制限のタブにするには `None` に設定します。\n\n既定値: none"
 
 msgctxt "settings schema"
+msgid "Maximum size in bytes of a terminal tool command's output that is sent\nto the agent, when the command didn't request specific head/tail lines.\nOutput beyond this limit is truncated; a value of `0` discards all\ncommand output. Larger values give the agent more context from verbose\ncommands, but use more of the model's context window per tool call.\n\nDefault: 16384"
+msgstr "コマンドで先頭や末尾の行数が指定されていないときに、ターミナルツールの出力をエージェントに送る最大サイズ (バイト) です。この上限を超えた出力は切り捨てられ、`0` にするとコマンドの出力はすべて破棄されます。値を大きくすると、出力の多いコマンドからエージェントが得られる情報は増えますが、ツール呼び出しごとに消費するモデルのコンテキストウィンドウも増えます。\n\n既定値: 16384"
+
+msgctxt "settings schema"
 msgid "Maximum tokens to generate for FIM models and self-hosted Sweep rewrite responses.\n\nDefault: 256"
 msgstr "FIM モデルおよびセルフホスト型 Sweep の書き換え応答で生成する最大トークン数です。\n\n既定値: 256"
 
@@ -2068,6 +2080,10 @@ msgid "Only the symbol index's name matches."
 msgstr "シンボルの索引の名前の一致だけ。"
 
 msgctxt "settings schema"
+msgid "Only use existing binaries; never check for downloads or updates."
+msgstr "既存のバイナリだけを使い、ダウンロードや更新の確認は行いません。"
+
+msgctxt "settings schema"
 msgid "Opacity of inactive panels.\nWhen set to 1.0, the inactive panes have the same opacity as the active one.\nIf set to 0, the inactive panes content will not be visible at all.\nValues are clamped to the [0.0, 1.0] range.\n\nDefault: `1.0`"
 msgstr "非アクティブなペインの不透明度です。1.0 に設定すると、非アクティブなペインはアクティブなペインと同じ不透明度になります。0 に設定すると、非アクティブなペインのコンテンツはまったく表示されません。値は [0.0, 1.0] の範囲にクランプされます。\n\n既定値: `1.0`"
 
@@ -2128,6 +2144,14 @@ msgid "Options passed to the language server at startup.\n\nRef: https://microso
 msgstr "起動時に言語サーバーに渡すオプション。\n\n参考: https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#initialize\n\n対応している設定は、各言語サーバーのドキュメントを参照してください。"
 
 msgctxt "settings schema"
+msgid "Ordered command rules. The first matching command wins."
+msgstr "コマンドごとのルールです。上から順に調べ、最初に一致したコマンドのルールを適用します。"
+
+msgctxt "settings schema"
+msgid "Ordered resource rules. The first matching entry wins."
+msgstr "リソースごとのルールです。上から順に調べ、最初に一致した項目を適用します。"
+
+msgctxt "settings schema"
 msgid "Override this model with a different Anthropic model for tool calls."
 msgstr "ツール呼び出し用に別の Anthropic モデルでこのモデルを上書きします。"
 
@@ -2156,6 +2180,14 @@ msgid "Per-tool permission rules.\nKeys are tool names (e.g. terminal, edit_file
 msgstr "ツールごとの権限ルール。キーはツール名 (例: terminal、edit_file、fetch) で、MCP ツール (例: mcp:server_name:tool_name) も含まれます。任意のツール名を指定できます。意味のあるテキスト入力を持たないツールでも `default` を設定できます。"
 
 msgctxt "settings schema"
+msgid "Permission for commands without an explicit override."
+msgstr "個別の指定がないコマンドに適用する許可の設定です。"
+
+msgctxt "settings schema"
+msgid "Permissions for acquiring and executing managed resources."
+msgstr "ForgeKairos が管理するリソースの取得と実行に関する許可の設定です。"
+
+msgctxt "settings schema"
 msgid "Persistent sandbox permission grants for agent-run terminal commands.\nThese are populated when choosing \"Allow always\" from a sandbox\nescalation prompt."
 msgstr "エージェントが実行するターミナルコマンドに対する永続的なサンドボックス権限の付与です。サンドボックスの権限昇格確認で「常に許可」を選択すると、設定されます。"
 
@@ -2170,6 +2202,14 @@ msgstr "スニペットを補完リストの先頭に配置します"
 msgctxt "settings schema"
 msgid "Play an OS-specific alert sound."
 msgstr "OS 固有のアラートサウンドを再生します。"
+
+msgctxt "settings schema"
+msgid "Policies for managing binaries and executing commands."
+msgstr "バイナリの管理とコマンドの実行に関するポリシーです。"
+
+msgctxt "settings schema"
+msgid "Policy for management attempts, including network checks, downloads and updates."
+msgstr "ネットワークでの確認、ダウンロード、更新など、管理のための操作に適用するポリシーです。"
 
 msgctxt "settings schema"
 msgid "Position of the close button in a tab.\n\nDefault: right"
@@ -5278,6 +5318,10 @@ msgstr "黄色の ANSI ターミナルカラーです。"
 msgctxt "settings schema"
 msgid "Zed draws its own window decorations/titlebar (client-side decoration)."
 msgstr "ForgeKairos が独自のウィンドウ装飾/タイトルバー (クライアントサイド装飾) を描画します。"
+
+msgctxt "settings schema"
+msgid "Zed may check for, install, and update its managed binaries."
+msgstr "ForgeKairos が管理するバイナリの確認、インストール、更新を自動で行います。"
 
 msgctxt "settings schema"
 msgid "Zed's Prettier integration settings.\nAllows to enable/disable formatting with Prettier\nand configure default Prettier, used when no project-level Prettier installation is found.\n\nDefault: off"

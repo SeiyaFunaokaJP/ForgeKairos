@@ -197,6 +197,9 @@ msgstr "붙여넣기"
 msgid "Project Panel"
 msgstr "프로젝트 패널"
 
+msgid "Quick Look"
+msgstr "훑어보기"
+
 msgid "Redo"
 msgstr "다시 실행"
 

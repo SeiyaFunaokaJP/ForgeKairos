@@ -162,7 +162,7 @@ pub(crate) fn write_refusal(
             .then_some(i18n::t!("A Gantt chart title cannot be empty.").into()),
         MermaidLabelQuoting::ErAttributeName => (!is_valid_attribute_word(label)).then_some(
             i18n::t!(
-                "The attribute name contains characters that cannot be used. Whitespace, `,`, `\"`, `{{`, `}}`, `#`, `%`, `;` and key names such as `PK` are not allowed."
+                "The attribute name contains characters that cannot be used. Whitespace, `\"`, `{{`, `}}`, `#`, `%`, `;` and key names such as `PK` are not allowed."
             ).into(),
         ),
         _ => None,

@@ -52,12 +52,12 @@ enum Command {
         #[arg(long)]
         skip_tests: bool,
     },
-    /// List string literals with Japanese, Chinese or Korean in them in `crates/`, split into test
+    /// List string literals with Japanese, Chinese or Korean in them in the crates, split into test
     /// and non-test code.
     Scan {
         #[arg(long, default_value = ".")]
         repo: PathBuf,
-        /// Only these crates (the directory names under `crates/`). Repeatable.
+        /// Only these crates (the directory names under `crates/` or `third_party/gpui/crates/`). Repeatable.
         #[arg(long = "crate")]
         crates: Vec<String>,
         /// Print every literal with its file and line.

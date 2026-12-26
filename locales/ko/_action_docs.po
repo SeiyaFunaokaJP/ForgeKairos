@@ -517,6 +517,11 @@ msgctxt "action documentation"
 msgid "agents_sidebar::FocusSidebarFilter"
 msgstr "사이드바의 검색/필터 편집기로 포커스를 이동합니다."
 
+#. Opens the modal that imports threads from external agents.
+msgctxt "action documentation"
+msgid "agents_sidebar::ImportThreads"
+msgstr "외부 에이전트의 스레드를 가져오는 대화 상자를 엽니다."
+
 #. Creates a new thread in the currently selected or active project group.
 msgctxt "action documentation"
 msgid "agents_sidebar::NewThreadInGroup"
@@ -4681,6 +4686,11 @@ msgctxt "action documentation"
 msgid "project_panel::Paste"
 msgstr "이전에 잘라내거나 복사한 항목을 붙여넣습니다."
 
+#. Previews the selected local file with Quick Look on macOS.
+msgctxt "action documentation"
+msgid "project_panel::QuickLook"
+msgstr "macOS에서 훑어보기로 선택한 로컬 파일을 미리 봅니다."
+
 #. Redoes the last undone file operation.
 msgctxt "action documentation"
 msgid "project_panel::Redo"
@@ -5220,6 +5230,16 @@ msgstr "Claude Code CLI를 샌드박스 외부에서 실행합니다(ForgeKairos
 msgctxt "action documentation"
 msgid "terminal::OpenFileTransfer"
 msgstr "SFTP, SCP 또는 FTP로 원격 호스트와 파일을 주고받는 2개 분할 영역 보기를 엽니다."
+
+#. Opens the terminal output in a new untitled buffer.
+msgctxt "action documentation"
+msgid "terminal::OpenOutputInEditor"
+msgstr "터미널 출력을 제목 없는 새 버퍼에서 엽니다."
+
+#. Opens the selected terminal text in a new untitled buffer.
+msgctxt "action documentation"
+msgid "terminal::OpenSelectionInEditor"
+msgstr "터미널에서 선택한 텍스트를 제목 없는 새 버퍼에서 엽니다."
 
 #. Reveals the log file being recorded in the file manager.
 msgctxt "action documentation"

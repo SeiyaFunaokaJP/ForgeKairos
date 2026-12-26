@@ -108,8 +108,7 @@ serde.workspace = true
 serde_json.workspace = true
 serde_json_lenient.workspace = true
 settings.workspace = true
-# `oid` gives the SHA-2 digests the DigestInfo that PKCS#1 v1.5 signatures carry.
-sha2 = { workspace = true, features = ["oid"] }
+sha2.workspace = true
 streaming_diff.workspace = true
 task.workspace = true
 telemetry.workspace = true
@@ -153,7 +152,7 @@ indoc.workspace = true
 language = { workspace = true, "features" = ["test-support"] }
 languages = { workspace = true, features = ["test-support"] }
 language_model = { workspace = true, "features" = ["test-support"] }
-node_runtime.workspace = true
+managed_resources.workspace = true
 picker = { workspace = true, features = ["test-support"] }
 pretty_assertions.workspace = true
 project = { workspace = true, features = ["test-support"] }

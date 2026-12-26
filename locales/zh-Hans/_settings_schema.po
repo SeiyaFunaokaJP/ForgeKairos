@@ -267,8 +267,16 @@ msgid "Ask a separate, cheap language model whether the operation is dangerous,\
 msgstr "询问另一个低成本的语言模型该操作是否危险，仅当该模型回答安全时才自动批准。所有优先级高于默认值的规则——内置安全规则以及用户的 `always_deny`/`always_confirm`/`always_allow` 模式——都会先应用，因此这只替代“每次都确认”这一步。"
 
 msgctxt "settings schema"
+msgid "Ask before each management attempt, including network checks."
+msgstr "每次执行管理操作（包括联网检查）前都询问。"
+
+msgctxt "settings schema"
 msgid "Auto-approve without prompting."
 msgstr "无需提示确认，自动批准。"
+
+msgctxt "settings schema"
+msgid "Auto-generated discriminant enum variants"
+msgstr "自动生成的枚举值"
 
 msgctxt "settings schema"
 msgid "Auto-reject with an error."
@@ -1887,6 +1895,10 @@ msgid "Maximum open tabs in a pane. Will not close an unsaved\ntab. Set to `None
 msgstr "窗格中打开的标签页的最大数量。不会关闭未保存的标签页。设置为 `None` 表示不限制标签页数量。\n\n默认值：none"
 
 msgctxt "settings schema"
+msgid "Maximum size in bytes of a terminal tool command's output that is sent\nto the agent, when the command didn't request specific head/tail lines.\nOutput beyond this limit is truncated; a value of `0` discards all\ncommand output. Larger values give the agent more context from verbose\ncommands, but use more of the model's context window per tool call.\n\nDefault: 16384"
+msgstr "命令未指定读取开头或末尾的行数时，终端工具发送给智能体的命令输出的最大大小（字节）。超出此上限的输出会被截断；设为 `0` 时会丢弃所有命令输出。值越大，智能体从输出较多的命令中获得的上下文越多，但每次工具调用占用的模型上下文窗口也越多。\n\n默认值：16384"
+
+msgctxt "settings schema"
 msgid "Maximum tokens to generate for FIM models and self-hosted Sweep rewrite responses.\n\nDefault: 256"
 msgstr "FIM 模型和自托管 Sweep 重写响应的最大生成 Token 数。\n\n默认值：256"
 
@@ -2067,6 +2079,10 @@ msgid "Only the symbol index's name matches."
 msgstr "仅符号索引的名称匹配。"
 
 msgctxt "settings schema"
+msgid "Only use existing binaries; never check for downloads or updates."
+msgstr "仅使用现有的二进制文件，从不检查下载或更新。"
+
+msgctxt "settings schema"
 msgid "Opacity of inactive panels.\nWhen set to 1.0, the inactive panes have the same opacity as the active one.\nIf set to 0, the inactive panes content will not be visible at all.\nValues are clamped to the [0.0, 1.0] range.\n\nDefault: `1.0`"
 msgstr "非活动面板的不透明度。设置为 1.0 时，非活动窗格与活动窗格的不透明度相同。设置为 0 时，非活动窗格的内容将完全不可见。值限制在 [0.0, 1.0] 范围内。\n\n默认值：`1.0`"
 
@@ -2127,6 +2143,14 @@ msgid "Options passed to the language server at startup.\n\nRef: https://microso
 msgstr "启动时传递给语言服务器的选项。\n\n参考：https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#initialize\n\n请查阅具体语言服务器的文档，了解支持哪些设置。"
 
 msgctxt "settings schema"
+msgid "Ordered command rules. The first matching command wins."
+msgstr "按顺序排列的命令规则。以第一条与命令匹配的规则为准。"
+
+msgctxt "settings schema"
+msgid "Ordered resource rules. The first matching entry wins."
+msgstr "按顺序排列的资源规则。以第一个匹配的条目为准。"
+
+msgctxt "settings schema"
 msgid "Override this model with a different Anthropic model for tool calls."
 msgstr "使用其他 Anthropic 模型覆盖此模型以进行工具调用。"
 
@@ -2155,6 +2179,14 @@ msgid "Per-tool permission rules.\nKeys are tool names (e.g. terminal, edit_file
 msgstr "按工具设置的权限规则。键为工具名称（例如 terminal、edit_file、fetch），包括 MCP 工具（例如 mcp:server_name:tool_name）。接受任何工具名称；即使没有有意义文本输入的工具也可以设置 `default`。"
 
 msgctxt "settings schema"
+msgid "Permission for commands without an explicit override."
+msgstr "未单独指定的命令所使用的权限。"
+
+msgctxt "settings schema"
+msgid "Permissions for acquiring and executing managed resources."
+msgstr "获取和执行托管资源的权限。"
+
+msgctxt "settings schema"
 msgid "Persistent sandbox permission grants for agent-run terminal commands.\nThese are populated when choosing \"Allow always\" from a sandbox\nescalation prompt."
 msgstr "为智能体运行的终端命令永久授予的沙盒权限。在沙盒权限提升确认中选择“始终允许”时会填充这些内容。"
 
@@ -2169,6 +2201,14 @@ msgstr "将代码片段放置在补全列表顶部"
 msgctxt "settings schema"
 msgid "Play an OS-specific alert sound."
 msgstr "播放操作系统特定的提示音。"
+
+msgctxt "settings schema"
+msgid "Policies for managing binaries and executing commands."
+msgstr "管理二进制文件和执行命令的策略。"
+
+msgctxt "settings schema"
+msgid "Policy for management attempts, including network checks, downloads and updates."
+msgstr "管理操作的策略，包括联网检查、下载和更新。"
 
 msgctxt "settings schema"
 msgid "Position of the close button in a tab.\n\nDefault: right"
@@ -5277,6 +5317,10 @@ msgstr "黄色 ANSI 终端颜色。"
 msgctxt "settings schema"
 msgid "Zed draws its own window decorations/titlebar (client-side decoration)."
 msgstr "ForgeKairos 自行绘制窗口装饰/标题栏（客户端装饰）。"
+
+msgctxt "settings schema"
+msgid "Zed may check for, install, and update its managed binaries."
+msgstr "ForgeKairos 可以检查、安装和更新其托管的二进制文件。"
 
 msgctxt "settings schema"
 msgid "Zed's Prettier integration settings.\nAllows to enable/disable formatting with Prettier\nand configure default Prettier, used when no project-level Prettier installation is found.\n\nDefault: off"

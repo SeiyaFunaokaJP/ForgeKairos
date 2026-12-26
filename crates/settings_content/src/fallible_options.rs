@@ -73,16 +73,18 @@ pub trait FallibleOption: Default {}
 impl<T> FallibleOption for Option<T> {}
 
 macro_rules! flattened_deserialize {
+    (@key $field:ident, $key:literal) => { $key };
+    (@key $field:ident) => { stringify!($field) };
     ($type_name:ty {
         sections: { $($section:ident),* $(,)? },
-        options: { $($option_field:ident $(as $option_key:literal)?),* $(,)? },
-        defaults: { $($default_field:ident),* $(,)? } $(,)?
+        options: { $($option_field:ident $(: $option_key:literal)?),* $(,)? },
+        defaults: { $($default_field:ident $(: $default_key:literal)?),* $(,)? } $(,)?
     }) => {
         impl $type_name {
             #[doc(hidden)]
             pub const NAMED_DESERIALIZE_KEYS: &'static [&'static str] = &[
-                $($crate::fallible_options::flattened_deserialize_key!($option_field $(, $option_key)?),)*
-                $(stringify!($default_field),)*
+                $($crate::fallible_options::flattened_deserialize!(@key $option_field $(, $option_key)?),)*
+                $($crate::fallible_options::flattened_deserialize!(@key $default_field $(, $default_key)?),)*
             ];
         }
 
@@ -97,16 +99,14 @@ macro_rules! flattened_deserialize {
                         let $option_field =
                             $crate::fallible_options::take_option_field(
                                 &mut object,
-                                $crate::fallible_options::flattened_deserialize_key!(
-                                    $option_field $(, $option_key)?
-                                ),
+                                $crate::fallible_options::flattened_deserialize!(@key $option_field $(, $option_key)?),
                             )?;
                     )*
                     $(
                         let $default_field =
                             $crate::fallible_options::take_default_field(
                                 &mut object,
-                                stringify!($default_field),
+                                $crate::fallible_options::flattened_deserialize!(@key $default_field $(, $default_key)?),
                             )?;
                     )*
                     let rest = serde_json::Value::Object(object);
@@ -122,19 +122,6 @@ macro_rules! flattened_deserialize {
     };
 }
 pub(crate) use flattened_deserialize;
-
-// The fork has a field whose JSON key differs from its Rust name (`remote_host` is `"remote"`
-// because the flattened `remote` section already owns that field name), which the derived
-// `Deserialize` used to express with `#[serde(rename)]`.
-macro_rules! flattened_deserialize_key {
-    ($field:ident) => {
-        stringify!($field)
-    };
-    ($field:ident, $key:literal) => {
-        $key
-    };
-}
-pub(crate) use flattened_deserialize_key;
 
 pub(crate) fn take_option_field<T>(
     object: &mut serde_json::Map<String, serde_json::Value>,

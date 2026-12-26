@@ -21,7 +21,7 @@
 //! from `merman` is refused rather than rewritten.
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 use crate::mermaid_model::{
@@ -369,7 +369,7 @@ fn unreadable(statement: &str) -> anyhow::Error {
 }
 
 /// What `merman` reads from `source`.
-fn merman_venn(source: &str) -> Result<merman::diagrams::venn::VennDiagramRenderModel> {
+fn merman_venn(source: &str) -> Result<merman::model::families::venn::VennDiagramModel> {
     let parsed = crate::parse_for_render_model(source)
         .map_err(|error| {
             anyhow!(i18n::t!(

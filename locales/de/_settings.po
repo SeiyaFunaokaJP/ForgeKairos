@@ -3509,6 +3509,10 @@ msgid "Maximum open tabs in a pane. Will not close an unsaved tab."
 msgstr "Maximale Anzahl offener Tabs in einem Bereich. Schließt keinen nicht gespeicherten Tab."
 
 msgctxt "settings"
+msgid "Maximum size in bytes of a terminal tool command's output that is sent to the agent, when the command didn't request specific head/tail lines. Output beyond this limit is truncated."
+msgstr "Maximale Größe in Bytes der Befehlsausgabe des Terminal-Tools, die an den Agenten gesendet wird, wenn der Befehl keine bestimmte Anzahl von Zeilen vom Anfang oder Ende anfordert. Ausgaben über dieses Limit hinaus werden abgeschnitten."
+
+msgctxt "settings"
 msgid "Memory Limit (MB)"
 msgstr "Speicherlimit (MB)"
 
@@ -4827,6 +4831,10 @@ msgstr "Terminal-Schaltfläche"
 msgctxt "settings"
 msgid "Terminal Dock"
 msgstr "Andockposition des Terminals"
+
+msgctxt "settings"
+msgid "Terminal Output Limit (Bytes)"
+msgstr "Limit für Terminalausgabe (Bytes)"
 
 msgctxt "settings"
 msgid "Terminal Panel"

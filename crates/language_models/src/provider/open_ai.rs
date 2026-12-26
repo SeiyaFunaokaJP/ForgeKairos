@@ -680,9 +680,6 @@ fn language_model(model: &open_ai::Model) -> LanguageModel {
     use open_ai::Model;
     let supports_images = match model {
         Model::FourOmniMini
-        | Model::Five
-        | Model::FiveMini
-        | Model::FiveNano
         | Model::FivePointOne
         | Model::FivePointTwo
         | Model::FivePointThreeCodex
@@ -699,9 +696,7 @@ fn language_model(model: &open_ai::Model) -> LanguageModel {
         | Model::SixSol
         | Model::SixLuna
         | Model::SixPointOneSol
-        | Model::SixPointOneTerra
-        | Model::O3 => true,
-        Model::Four => false,
+        | Model::SixPointOneTerra => true,
         Model::Custom {
             supports_images, ..
         } => *supports_images,

@@ -58,7 +58,7 @@ use ui::{
 };
 use url::Url;
 use util::markdown::source_position_from_fragment;
-use workspace::{OpenOptions, SERIALIZATION_THROTTLE_TIME};
+use workspace::{OpenOptions, SERIALIZATION_THROTTLE_TIME, notifications::NotifyTaskExt as _};
 
 use super::elicitation::{
     ElicitationCard, ElicitationCardHandlers, ElicitationFormState, should_render_elicitation,
@@ -756,6 +756,7 @@ pub struct ThreadView {
     pub entry_view_state: Entity<EntryViewState>,
     pub title_editor: Entity<Editor>,
     title_editor_sync_version: Option<(gpui::EntityId, clock::Global)>,
+    title_edited: bool,
     pub config_options_view: Option<Entity<ConfigOptionsView>>,
     pub mode_selector: Option<Entity<ModeSelector>>,
     pub model_selector: Option<Entity<ModelSelectorPopover>>,
@@ -820,6 +821,14 @@ pub struct ThreadView {
     /// totals. Only a top-level thread sends messages the user writes.
     pub(crate) active_file_estimate: Option<Entity<ActiveFileEstimate>>,
     pub show_external_source_prompt_warning: bool,
+    /// Set until the end of a prompt pre-filled by an external link has been on
+    /// screen.
+    /// Sending is blocked meanwhile so content can't hide below the visible
+    /// area.
+    pub external_source_prompt_needs_review: bool,
+    /// Watches the message editor's scroll position, only while
+    /// [`Self::external_source_prompt_needs_review`] is set to `true`.
+    pub(crate) _external_source_prompt_scroll_subscription: Option<Subscription>,
     pub show_codex_windows_warning: bool,
     sandbox_status: Option<VerifiedSandboxStatus>,
     sandbox_status_key: Option<SandboxStatusKey>,
@@ -1147,6 +1156,7 @@ impl ThreadView {
         let mut should_auto_submit = false;
         let mut should_be_following = false;
         let mut show_external_source_prompt_warning = false;
+        let mut external_source_prompt_needs_review = false;
 
         // ADR-F49 (new decision): a draft that was parked while its agent was
         // idle comes back into the box it was written in rather than a new
@@ -1158,6 +1168,8 @@ impl ThreadView {
             // ADR-F103: following picked before the agent started is on from
             // its first message.
             should_be_following = adopted.follow;
+            show_external_source_prompt_warning = adopted.show_external_source_prompt_warning;
+            external_source_prompt_needs_review = adopted.external_source_prompt_needs_review;
             let editor = adopted.editor;
             editor.update(cx, |editor, cx| {
                 editor.set_session_capabilities(session_capabilities.clone(), cx);
@@ -1201,16 +1213,16 @@ impl ThreadView {
                             // the user saved (or carried to another thread).
                             Some((blocks, auto_submit))
                         }
-                        AgentInitialContent::FromExternalSource(prompt) => {
+                        AgentInitialContent::FromExternalSource {
+                            blocks,
+                            needs_review,
+                        } => {
                             show_external_source_prompt_warning = true;
-                            // SECURITY: Be explicit about not auto submitting prompt from external source.
+                            external_source_prompt_needs_review = needs_review;
+                            // SECURITY: Be explicit about not auto submitting
+                            // prompt from external source.
                             should_auto_submit = false;
-                            Some((
-                                vec![acp_v2::ContentBlock::Text(acp_v2::TextContent::new(
-                                    prompt.into_string(),
-                                ))],
-                                true,
-                            ))
+                            Some((blocks, true))
                         }
                     }
                 } else {
@@ -1296,6 +1308,41 @@ impl ThreadView {
             (editor, version)
         };
 
+        if parent_session_id.is_none()
+            && let Some(store) = ThreadMetadataStore::try_global(cx)
+        {
+            subscriptions.push(cx.subscribe_in(
+                &store,
+                window,
+                |this,
+                 store,
+                 event: &crate::thread_metadata_store::ThreadTitleChanged,
+                 window,
+                 cx| {
+                    if event.thread_id != this.root_thread_id {
+                        return;
+                    }
+                    let Some(metadata) = store.read(cx).entry(event.thread_id) else {
+                        return;
+                    };
+                    let display_title = metadata.display_title();
+                    if let Some(title) = &event.stored_title {
+                        if metadata.title.as_ref() == Some(title) {
+                            this.thread.update(cx, |thread, cx| {
+                                thread.update_session_info(
+                                    acp_v2::SessionInfoUpdate::new().title(title.to_string()),
+                                    cx,
+                                );
+                            });
+                        }
+                    } else if let Some(thread) = this.as_native_thread(cx) {
+                        thread.update(cx, |thread, cx| thread.cancel_title_generation(cx));
+                    }
+                    this.sync_title_editor(display_title, window, cx);
+                },
+            ));
+        }
+
         subscriptions.push(cx.subscribe_in(
             &entry_view_state,
             window,
@@ -1307,6 +1354,9 @@ impl ThreadView {
             window,
             Self::handle_message_editor_event,
         ));
+
+        let external_source_prompt_scroll_subscription = external_source_prompt_needs_review
+            .then(|| Self::watch_external_source_prompt_scroll(&message_editor, cx));
 
         if let Some(config_options_view) = &config_options_view {
             subscriptions.push(cx.observe(config_options_view, |_, _, cx| cx.notify()));
@@ -1425,6 +1475,7 @@ impl ThreadView {
             entry_view_state,
             title_editor,
             title_editor_sync_version,
+            title_edited: false,
             config_options_view,
             mode_selector,
             model_selector,
@@ -1476,6 +1527,8 @@ impl ThreadView {
             code_span_resolver,
             active_file_estimate,
             show_external_source_prompt_warning,
+            external_source_prompt_needs_review,
+            _external_source_prompt_scroll_subscription: external_source_prompt_scroll_subscription,
             show_codex_windows_warning,
             sandbox_status: None,
             sandbox_status_key: None,
@@ -2366,11 +2419,90 @@ impl ThreadView {
 
     // sending
 
+    fn watch_external_source_prompt_scroll(
+        message_editor: &Entity<MessageEditor>,
+        cx: &mut Context<Self>,
+    ) -> Subscription {
+        let editor = message_editor.read(cx).editor().clone();
+        cx.subscribe(
+            &editor,
+            |this: &mut Self, _editor, event: &EditorEvent, cx| {
+                if matches!(event, EditorEvent::ScrollPositionChanged { .. }) {
+                    this.update_external_source_prompt_review(cx);
+                }
+            },
+        )
+    }
+
+    /// Puts back the warning of a prompt from outside this application, and the
+    /// review it still needs, on a thread whose box was filled again with it.
+    pub(super) fn restore_external_source_prompt_warning(
+        &mut self,
+        needs_review: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.message_editor.read(cx).text(cx).is_empty() {
+            return;
+        }
+        self.show_external_source_prompt_warning = true;
+        if needs_review && !self.external_source_prompt_needs_review {
+            // Filling the box again leaves the caret at the end, and showing the
+            // caret there would pass for having read the prompt.
+            self.message_editor
+                .read(cx)
+                .editor()
+                .clone()
+                .update(cx, |editor, cx| {
+                    editor.move_to_beginning(&Default::default(), window, cx)
+                });
+            self.external_source_prompt_needs_review = true;
+            self._external_source_prompt_scroll_subscription = Some(
+                Self::watch_external_source_prompt_scroll(&self.message_editor, cx),
+            );
+        }
+        cx.notify();
+    }
+
     fn clear_external_source_prompt_warning(&mut self, cx: &mut Context<Self>) {
-        if self.show_external_source_prompt_warning {
+        if self.show_external_source_prompt_warning || self.external_source_prompt_needs_review {
             self.show_external_source_prompt_warning = false;
+            self.finish_external_source_prompt_review(cx);
+        }
+    }
+
+    fn finish_external_source_prompt_review(&mut self, cx: &mut Context<Self>) {
+        self.external_source_prompt_needs_review = false;
+        self._external_source_prompt_scroll_subscription = None;
+        cx.notify();
+    }
+
+    fn update_external_source_prompt_review(&mut self, cx: &mut Context<Self>) {
+        if !self.external_source_prompt_needs_review {
+            return;
+        }
+
+        let editor = self.message_editor.read(cx).editor().clone();
+        if editor.update(cx, |editor, cx| is_end_of_editor_visible(editor, cx)) {
+            self.finish_external_source_prompt_review(cx);
+        }
+    }
+
+    fn can_send_external_source_prompt(&mut self, cx: &mut Context<Self>) -> bool {
+        self.update_external_source_prompt_review(cx);
+
+        if !self.external_source_prompt_needs_review {
+            return true;
+        }
+
+        // Bring back a dismissed warning, since it explains why sending did
+        // nothing.
+        if !self.show_external_source_prompt_warning {
+            self.show_external_source_prompt_warning = true;
             cx.notify();
         }
+
+        false
     }
 
     pub fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -2383,12 +2515,15 @@ impl ThreadView {
             );
             return;
         }
-        let thread = &self.thread;
-
         if self.is_loading_contents {
             return;
         }
 
+        if !self.can_send_external_source_prompt(cx) {
+            return;
+        }
+
+        let thread = &self.thread;
         let message_editor = self.message_editor.clone();
 
         let is_editor_empty = message_editor.read(cx).is_empty(cx);
@@ -2764,16 +2899,18 @@ impl ThreadView {
             );
             return;
         }
-        let thread = &self.thread;
-
         if self.is_loading_contents {
+            return;
+        }
+
+        if !self.can_send_external_source_prompt(cx) {
             return;
         }
 
         cx.emit(AcpThreadViewEvent::Interacted);
 
         let message_editor = self.message_editor.clone();
-        if thread.read(cx).status() == ThreadStatus::Idle {
+        if self.thread.read(cx).status() == ThreadStatus::Idle {
             self.send_impl(message_editor, window, cx);
             return;
         }
@@ -2815,6 +2952,7 @@ impl ThreadView {
         let error = error.into();
         self.emit_thread_error_telemetry(&error, cx);
         self.thread_error = Some(error);
+        self.thread_error_markdown = None;
         cx.notify();
     }
 
@@ -3463,6 +3601,53 @@ impl ThreadView {
         true
     }
 
+    /// Prevents `ChatWithFollow` from being propagated in case the prompt is
+    /// from an external source and still need user review.
+    ///
+    /// Otherwise we could start the agent follow mechanism even though the
+    /// message can't actually be sent.
+    fn handle_message_editor_chat_with_follow(
+        &mut self,
+        _: &crate::ChatWithFollow,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.can_send_external_source_prompt(cx) {
+            cx.stop_propagation();
+        }
+    }
+
+    /// Gates whether the thread's message editor should toggle soft wrap based
+    /// on whether the current prompt was imported and, thus, needs to be
+    /// reviewed before being sent.
+    ///
+    /// Disabling soft wrap could end up with text overflowing horizontally,
+    /// which would break the way we're currently checking whether the prompt
+    /// has been reviewed, which is simply done by confirming whether the last
+    /// display row is fully visible.
+    fn handle_message_editor_toggle_soft_wrap(
+        &mut self,
+        _: &editor::actions::ToggleSoftWrap,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.external_source_prompt_needs_review {
+            return;
+        }
+
+        cx.stop_propagation();
+        if let Some(workspace) = self.workspace.upgrade() {
+            workspace.update(cx, |workspace, cx| {
+                let toast = StatusToast::new(
+                    i18n::t!("Soft wrap is required until the prompt is reviewed."),
+                    cx,
+                    |toast, _| toast,
+                );
+                workspace.toggle_status_toast(toast, cx);
+            });
+        }
+    }
+
     fn handle_message_editor_move_up(
         &mut self,
         _: &zed_actions::editor::MoveUp,
@@ -3515,7 +3700,13 @@ impl ThreadView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.title_editor.read(cx).text(cx) == title {
+        if self.title_editor.read(cx).text(cx) == title
+            || ThreadMetadataStore::try_global(cx).is_some_and(|store| {
+                store
+                    .read(cx)
+                    .is_editing_title(self.root_thread_id, &self.title_editor)
+            })
+        {
             return;
         }
         self.title_editor_sync_version = self.title_editor.update(cx, |editor, cx| {
@@ -3533,7 +3724,7 @@ impl ThreadView {
     ) {
         match event {
             EditorEvent::BufferEdited => {
-                if !title_editor.read(cx).is_focused(window) {
+                if self.is_subagent() || !title_editor.read(cx).is_focused(window) {
                     return;
                 }
 
@@ -3542,44 +3733,66 @@ impl ThreadView {
                 if version.is_some() && version == self.title_editor_sync_version {
                     return;
                 }
-                let new_title = title_editor.read(cx).text(cx);
-                if new_title.is_empty() {
-                    return;
+                self.title_edited = true;
+                if let Some(store) = ThreadMetadataStore::try_global(cx) {
+                    store.update(cx, |store, cx| {
+                        store.edit_title(self.root_thread_id, title_editor, cx);
+                    });
                 }
-                self.apply_renamed_title(SharedString::from(new_title), cx);
             }
             EditorEvent::Blurred => {
+                let store = ThreadMetadataStore::try_global(cx)
+                    .filter(|store| store.read(cx).entry(self.root_thread_id).is_some());
+                if std::mem::take(&mut self.title_edited) {
+                    let title = if let Some(store) = &store {
+                        store.update(cx, |store, cx| {
+                            store.finish_title_edit(self.root_thread_id, title_editor, cx)
+                        })
+                    } else {
+                        let title = title_editor.read(cx).text(cx);
+                        (!title.is_empty()).then(|| title.into())
+                    };
+                    if let Some(title) = title {
+                        self.sync_renamed_title(title, window, cx);
+                    }
+                }
                 if title_editor.read(cx).text(cx).is_empty() {
-                    self.sync_title_editor(i18n::tr(DEFAULT_THREAD_TITLE).into(), window, cx);
+                    let title = store
+                        .and_then(|store| store.read(cx).entry(self.root_thread_id)?.title())
+                        .or_else(|| self.thread.read(cx).title())
+                        .unwrap_or_else(|| i18n::tr(DEFAULT_THREAD_TITLE).into());
+                    self.sync_title_editor(title, window, cx);
                 }
             }
             _ => {}
         }
     }
 
-    /// Renames the thread, mirroring the editor text and persisting the new
-    /// title. Used by callers outside of the title editor (e.g. the sidebar's
-    /// inline rename) so that they go through the same persistence path as
-    /// the in-thread title editor.
-    pub fn rename(&mut self, title: SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        self.sync_title_editor(title.clone(), window, cx);
-        self.apply_renamed_title(title, cx);
-    }
-
-    fn apply_renamed_title(&mut self, title: SharedString, cx: &mut Context<Self>) {
-        if let Some(store) = ThreadMetadataStore::try_global(cx)
-            && !self.is_subagent()
-        {
-            let thread_id = self.root_thread_id;
-            store.update(cx, |store, cx| {
-                store.set_title_override(thread_id, title.clone(), cx);
-            });
+    pub fn sync_renamed_title(&self, title: SharedString, window: &mut Window, cx: &mut App) {
+        if self.is_subagent() {
+            return;
         }
-        self.thread.update(cx, |thread, cx| {
-            if thread.can_set_title(cx) {
-                thread.set_title(title, cx).detach_and_log_err(cx);
-            }
-        });
+        let connection = self.thread.read(cx).connection().clone();
+        if self.as_native_thread(cx).is_none()
+            && let Some(store) = ThreadMetadataStore::try_global(cx)
+            && store.read(cx).entry(self.root_thread_id).is_some()
+        {
+            store
+                .update(cx, |store, cx| {
+                    store.sync_session_title(
+                        self.root_thread_id,
+                        self.session_id.clone(),
+                        title,
+                        std::future::ready(Ok(AgentConnectedState { connection })),
+                        cx,
+                    )
+                })
+                .detach_and_notify_err(self.workspace.clone(), window, cx);
+        } else {
+            self.thread
+                .update(cx, |thread, cx| thread.set_title(title, cx))
+                .detach_and_notify_err(self.workspace.clone(), window, cx);
+        }
     }
 
     pub fn cancel_editing(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -5967,6 +6180,12 @@ impl ThreadView {
                             .when(fills_container, |this| this.flex_1())
                             .pt_1()
                             .pr_2p5()
+                            .capture_action(
+                                cx.listener(Self::handle_message_editor_toggle_soft_wrap),
+                            )
+                            .capture_action(
+                                cx.listener(Self::handle_message_editor_chat_with_follow),
+                            )
                             .child(self.message_editor.clone())
                             .when(has_messages, |this| {
                                 this.child(
@@ -7361,6 +7580,7 @@ impl ThreadView {
 
         let is_generating = self.thread.read(cx).status() == ThreadStatus::Generating;
         let is_unconfirmed = self.thread.read(cx).status() == ThreadStatus::Unconfirmed;
+        let needs_review = self.external_source_prompt_needs_review;
 
         if self.is_loading_contents {
             div()
@@ -7395,14 +7615,23 @@ impl ThreadView {
             IconButton::new("send-message", send_icon)
                 .style(ButtonStyle::Filled)
                 .map(|this| {
-                    if is_editor_empty && !is_generating {
+                    if (is_editor_empty && !is_generating) || needs_review {
                         this.disabled(true).icon_color(Color::Muted)
                     } else {
                         this.icon_color(Color::Accent)
                     }
                 })
                 .tooltip(move |_window, cx| {
-                    if is_editor_empty && !is_generating {
+                    if needs_review {
+                        Tooltip::with_meta(
+                            i18n::t!("Scroll to the End to Send"),
+                            None,
+                            i18n::t!(
+                                "Prompts from external links must be reviewed in full before sending."
+                            ),
+                            cx,
+                        )
+                    } else if is_editor_empty && !is_generating {
                         Tooltip::for_action(i18n::t!("Type to Send"), &Chat, cx)
                     } else if is_generating {
                         let focus_handle = focus_handle.clone();
@@ -14374,8 +14603,14 @@ impl ThreadView {
         cx: &mut Context<Self>,
     ) -> Option<Div> {
         let callout = match self.thread_error.as_ref()? {
-            ThreadError::Other { message, .. } => {
-                self.render_any_thread_error(message.clone(), window, cx)
+            ThreadError::Other {
+                message,
+                acp_error_code,
+            } => {
+                let protocol_version = acp_error_code
+                    .as_ref()
+                    .and_then(|_| self.thread.read(cx).connection().protocol_version());
+                self.render_any_thread_error(message.clone(), protocol_version, window, cx)
             }
             ThreadError::Refusal => self.render_refusal_error(cx),
             ThreadError::DataRetentionConsentRequired => {
@@ -14836,14 +15071,14 @@ impl ThreadView {
                 .map(|model| model.name.clone())
                 .unwrap_or_else(|| SharedString::from(i18n::t!("The model")))
         } else {
-            // ACP agent - use the agent name (e.g., "Claude Agent", "Gemini CLI")
-            self.agent_id.0.clone()
+            self.agent_display_name.clone()
         }
     }
 
     fn render_any_thread_error(
         &mut self,
         error: SharedString,
+        protocol_version: Option<ProtocolVersion>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Callout {
@@ -14852,7 +15087,7 @@ impl ThreadView {
         let markdown = if let Some(markdown) = &self.thread_error_markdown {
             markdown.clone()
         } else {
-            let markdown = cx.new(|cx| Markdown::new(error.clone(), None, None, cx));
+            let markdown = agent_error_markdown(error.clone(), protocol_version, cx);
             self.thread_error_markdown = Some(markdown.clone());
             markdown
         };
@@ -15183,7 +15418,11 @@ impl ThreadView {
             .icon(IconName::Warning)
             .severity(Severity::Warning)
             .title(i18n::t!("Review Before Sending"))
-            .description(i18n::t!("This prompt was pre-filled by an external link. Read it carefully before you submit it to the model."))
+            .description(if self.external_source_prompt_needs_review {
+                i18n::t!("This prompt was pre-filled by an external link. Scroll to the end and read it carefully before you submit it to the model.")
+            } else {
+                i18n::t!("This prompt was pre-filled by an external link. Read it carefully before you submit it to the model.")
+            })
             .dismiss_action(
                 IconButton::new("dismiss-external-source-prompt-warning", IconName::Close)
                     .icon_size(IconSize::Small)
@@ -15888,6 +16127,15 @@ impl Render for ThreadView {
         // renders (settings, connection state, feature flags).
         self.sync_local_commands(cx);
 
+        // Prompts that fit on screen, or come to fit after a resize, never emit
+        // a scroll event, so check again once this frame has laid out the
+        // message editor.
+        if self.external_source_prompt_needs_review {
+            cx.on_next_frame(window, |this, _window, cx| {
+                this.update_external_source_prompt_review(cx);
+            });
+        }
+
         let has_messages = self.has_visible_conversation(cx);
         let list_state = self.list_state.clone();
 
@@ -16289,6 +16537,25 @@ impl Render for ThreadView {
             .children(self.render_request_elicitations(cx))
             .child(self.render_message_editor(window, cx))
     }
+}
+
+fn is_end_of_editor_visible(editor: &mut Editor, cx: &mut Context<Editor>) -> bool {
+    // Unset until the editor has been laid out, in which case nothing has been
+    // seen yet.
+    let Some(visible_line_count) = editor.visible_line_count() else {
+        return false;
+    };
+
+    let scroll_top = editor.scroll_position(cx).y;
+    let last_row = f64::from(editor.max_point(cx).row().0);
+
+    // The bottom of the last row is fully on screen once the scroll position
+    // reaches `last_row + 1 - visible_line_count`, the same maximum
+    // `ScrollManager` clamps to when scrolling past the last line is off.
+    // The tolerance absorbs floating point error from storing the position as
+    // an anchor row plus an offset.
+    const SCROLL_POSITION_TOLERANCE: f64 = 0.01;
+    scroll_top + visible_line_count >= last_row + 1.0 - SCROLL_POSITION_TOLERANCE
 }
 
 pub(crate) fn open_link(

@@ -194,6 +194,9 @@ msgstr "貼り付け"
 msgid "Project Panel"
 msgstr "プロジェクトパネル"
 
+msgid "Quick Look"
+msgstr "クイックルック"
+
 msgid "Redo"
 msgstr "やり直し"
 

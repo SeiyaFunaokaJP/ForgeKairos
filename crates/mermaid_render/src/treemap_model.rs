@@ -30,7 +30,7 @@
 //! which move below the items the way they do in a mindmap.
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 use serde_json::Value;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
@@ -615,7 +615,7 @@ fn check_against_merman(source: &str, document: &TreemapDocument) -> Result<()> 
         let matches = *depth == entry.depth
             && node.name == item.name
             && node.children.is_none() == item.value.is_some()
-            && node.value == item.value.as_deref().and_then(treemap_number)
+            && node.value.as_deref() == item.value.as_deref().and_then(treemap_number).as_ref()
             && node.class_selector == item.class;
         if !matches {
             bail!(i18n::t!(
@@ -789,7 +789,7 @@ mod tests {
     use super::*;
     use crate::mindmap_model::{outline_add_child, outline_indent, outline_move};
     use crate::{MermaidTheme, render_to_svg};
-    use merman::{Engine, ParseOptions};
+    use merman::{MermaidEngine, ParseOptions};
 
     const TEMPLATE: &str = "treemap-beta\n    %% 字下げで入れ子。末端の項目に : で値を付ける\n    \"開発費\"\n        \"設計\": 30\n        \"実装\": 50\n    \"運用費\"\n        \"保守\": 15\n        \"監視\": 5";
 
@@ -1148,7 +1148,7 @@ mod tests {
 
     /// Everything `merman` hands the renderer, in a form that can be compared.
     fn merman_reading(source: &str) -> String {
-        let parsed = Engine::new()
+        let parsed = MermaidEngine::new()
             .parse_diagram_for_render_model_sync(source, ParseOptions::strict())
             .unwrap_or_else(|error| panic!("merman should read {source}: {error}"))
             .expect("a diagram");

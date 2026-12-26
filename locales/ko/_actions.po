@@ -509,6 +509,11 @@ msgctxt "action"
 msgid "agents_sidebar::FocusSidebarFilter"
 msgstr "스레드 사이드바: 필터 입력란에 포커스"
 
+#. agents sidebar: import threads
+msgctxt "action"
+msgid "agents_sidebar::ImportThreads"
+msgstr "스레드 사이드바: 스레드 가져오기"
+
 #. agents sidebar: new thread in group
 msgctxt "action"
 msgid "agents_sidebar::NewThreadInGroup"
@@ -4819,6 +4824,11 @@ msgctxt "action"
 msgid "project_panel::Paste"
 msgstr "프로젝트 패널: 붙여넣기"
 
+#. project panel: quick look
+msgctxt "action"
+msgid "project_panel::QuickLook"
+msgstr "프로젝트 패널: 훑어보기"
+
 #. project panel: redo
 msgctxt "action"
 msgid "project_panel::Redo"
@@ -5553,6 +5563,16 @@ msgstr "터미널: 샌드박스 외부에서 Claude Code 실행"
 msgctxt "action"
 msgid "terminal::OpenFileTransfer"
 msgstr "터미널: 파일 전송…"
+
+#. terminal: open output in editor
+msgctxt "action"
+msgid "terminal::OpenOutputInEditor"
+msgstr "터미널: 편집기에서 출력 열기"
+
+#. terminal: open selection in editor
+msgctxt "action"
+msgid "terminal::OpenSelectionInEditor"
+msgstr "터미널: 편집기에서 선택 영역 열기"
 
 #. terminal: open session log
 msgctxt "action"

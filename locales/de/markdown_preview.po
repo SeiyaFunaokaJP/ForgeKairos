@@ -1462,8 +1462,8 @@ msgstr "Die Verbindungs-ID „{id}“ ist identisch mit der ID eines Knotens ode
 msgid "The link ID \"{id}\" is used more than once."
 msgstr "Die Verbindungs-ID „{id}“ wird mehrfach verwendet."
 
-msgid "The member \"{member}\" is not valid (no line starting with `}}`, no `%%{{`, and no leading or trailing whitespace)."
-msgstr "Das Mitglied „{member}“ ist ungültig (keine Zeile, die mit `}}` beginnt, kein `%%{{` und kein Leerraum am Anfang oder Ende)."
+msgid "The member \"{member}\" is not valid (no `{{` or `}}`, and no leading or trailing whitespace)."
+msgstr "Das Mitglied „{member}“ ist ungültig (kein `{{` oder `}}` und kein Leerraum am Anfang oder Ende)."
 
 msgid "The member \"{text}\" is not valid (no leading or trailing whitespace, no `%%{{`, and not a line of only `}}`)."
 msgstr "Das Mitglied „{text}“ ist ungültig (kein Leerraum am Anfang oder Ende, kein `%%{{` und keine Zeile, die nur aus `}}` besteht)."
@@ -1586,9 +1586,6 @@ msgstr "Typ: Standard"
 
 msgid "Unfold All Headings"
 msgstr "Alle Überschriften auffalten"
-
-msgid "Unsupported diagram type"
-msgstr "Nicht unterstützter Diagrammtyp"
 
 msgid "Untitled"
 msgstr "Unbenannt"

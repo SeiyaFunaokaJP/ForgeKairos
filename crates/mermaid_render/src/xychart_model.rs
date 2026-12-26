@@ -28,7 +28,7 @@
 //! axes, then the series in their own order).
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 use crate::mermaid_model::{
@@ -453,16 +453,7 @@ fn scan_xychart(source: &str) -> Result<XyChartDocument> {
                     index += 1;
                 }
             }
-            let block = join_lines(lines.get(start..index).unwrap_or_default());
-            // Mermaid's statement splitter runs an open quote or bracket on
-            // into the lines below, which the form would show as statements
-            // of their own.
-            if is_open(&block) {
-                bail!(i18n::t!(
-                    "accTitle / accDescr with an unclosed `\"` or `[` is not supported by the structured editor ({trimmed}). Mermaid reads the lines after it as part of the description."
-                ));
-            }
-            pending.push(block);
+            pending.push(join_lines(lines.get(start..index).unwrap_or_default()));
             continue;
         }
 
@@ -1151,8 +1142,8 @@ pub fn is_valid_xychart_number(text: &str) -> bool {
 mod tests {
     use super::*;
     use crate::{MermaidTheme, render_to_svg};
-    use merman::diagrams::xychart::{XyChartAxisRenderModel, XyChartPlotType};
-    use merman::{Engine, ParseOptions};
+    use merman::model::families::xy_chart::{XyChartAxisModel, XyChartPlotType};
+    use merman::{MermaidEngine, ParseOptions};
 
     /// The template `markdown::InsertMermaidDiagram` writes, which has to come
     /// back byte for byte. The editor's tests read it from the action itself.
@@ -1184,8 +1175,10 @@ mod tests {
         );
     }
 
-    fn merman_model(source: &str) -> Option<merman::diagrams::xychart::XyChartDiagramRenderModel> {
-        let parsed = Engine::new()
+    fn merman_model(
+        source: &str,
+    ) -> Option<merman::model::families::xy_chart::XyChartDiagramRenderModel> {
+        let parsed = MermaidEngine::new()
             .parse_diagram_for_render_model_sync(source, ParseOptions::strict())
             .ok()??;
         match parsed.into_parts().1 {
@@ -1199,6 +1192,7 @@ mod tests {
     fn plot_data(source: &str) -> Vec<Vec<(String, Option<f64>)>> {
         merman_model(source)
             .unwrap_or_else(|| panic!("merman should read {source}"))
+            .semantic
             .plots
             .into_iter()
             .map(|plot| plot.data)
@@ -1229,7 +1223,7 @@ mod tests {
             .map(|title| title.text.clone())
             .unwrap_or_default();
         match (&model.x_axis, &document.x_axis.data) {
-            (XyChartAxisRenderModel::Band { title, categories }, XyXAxisData::Categories(ours)) => {
+            (XyChartAxisModel::Band { title, categories }, XyXAxisData::Categories(ours)) => {
                 assert_eq!(title, &x_title, "{source}");
                 assert_eq!(
                     categories,
@@ -1241,7 +1235,7 @@ mod tests {
                 );
             }
             (
-                XyChartAxisRenderModel::Linear { title, min, max },
+                XyChartAxisModel::Linear { title, min, max },
                 XyXAxisData::Range {
                     min: our_min,
                     max: our_max,
@@ -1253,17 +1247,17 @@ mod tests {
             }
             (axis, XyXAxisData::None) => {
                 let title = match axis {
-                    XyChartAxisRenderModel::Band { title, categories } => {
+                    XyChartAxisModel::Band { title, categories } => {
                         assert!(categories.is_empty(), "{source}");
                         title
                     }
-                    XyChartAxisRenderModel::Linear { title, .. } => title,
+                    XyChartAxisModel::Linear { title, .. } => title,
                 };
                 assert_eq!(title, &x_title, "{source}");
             }
             (axis, data) => panic!("x axis of {source}: merman {axis:?}, ours {data:?}"),
         }
-        let XyChartAxisRenderModel::Linear { title, min, max } = &model.y_axis else {
+        let XyChartAxisModel::Linear { title, min, max } = &model.y_axis else {
             panic!("merman's y axis is always linear: {source}");
         };
         assert_eq!(
@@ -1806,15 +1800,24 @@ mod tests {
         assert_stable(source);
     }
 
-    /// Mermaid's statement splitter runs an open quote or bracket on into
-    /// the lines below, so an accessibility line with one swallows the
-    /// statements after it, which the form would still show.
+    /// An accessibility text is free text that ends with its line or its `}`,
+    /// so a quote or a bracket left open in it reaches no other statement.
     #[test]
-    fn an_open_quote_in_an_accessibility_line_is_refused() {
-        let source = "xychart\n  accTitle: 5\" の画面\n  title \"t\"\n  bar [1]";
-        assert_eq!(merman_model(source).map(|model| model.plots.len()), Some(0));
-        let message = format!("{}", parse_xychart(source).err().expect("refused"));
-        assert!(message.contains("accTitle"), "{message}");
+    fn an_open_quote_in_an_accessibility_line_ends_with_the_line() {
+        for source in [
+            "xychart\n  accTitle: 5\" の画面\n  title \"t\"\n  bar [1]",
+            "xychart\n  accTitle: a [b\n  title \"t\"\n  bar [1]",
+            "xychart\n  accDescr: 5\" [の画面\n  title \"t\"\n  bar [1]",
+            "xychart\n  accDescr {\n    5\" [の画面\n  }\n  title \"t\"\n  bar [1]",
+        ] {
+            let model = merman_model(source).unwrap_or_else(|| panic!("{source}"));
+            assert_eq!(model.plots.len(), 1, "{source}");
+            assert_eq!(model.title.as_deref(), Some("t"), "{source}");
+            let document = parse(source);
+            assert_eq!(document.series.len(), 1, "{source}");
+            assert!(document.title.is_some(), "{source}");
+            assert_stable(source);
+        }
 
         let source =
             "xychart\n  accTitle: \"引用\" あり\n  accDescr {\n    [1] と \"2\"\n  }\n  bar [1]";

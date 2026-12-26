@@ -24,8 +24,8 @@
 //! and the fields of a block come in a fixed order.
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
-use merman::diagrams::requirement::RequirementDiagramRenderModel;
+use merman::model::families::requirement::RequirementDiagramModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 use crate::mermaid_model::{
@@ -769,7 +769,7 @@ pub fn parse_requirement(source: &str) -> Result<RequirementDocument> {
     Ok(document)
 }
 
-fn merman_model(source: &str) -> Result<RequirementDiagramRenderModel> {
+fn merman_model(source: &str) -> Result<RequirementDiagramModel> {
     let parsed = crate::parse_for_render_model(source)
         .map_err(|error| {
             anyhow!(i18n::t!(
@@ -784,8 +784,8 @@ fn merman_model(source: &str) -> Result<RequirementDiagramRenderModel> {
 }
 
 fn same_drawing(
-    original: &RequirementDiagramRenderModel,
-    rewritten: &RequirementDiagramRenderModel,
+    original: &RequirementDiagramModel,
+    rewritten: &RequirementDiagramModel,
 ) -> Result<bool> {
     Ok(serde_json::to_value(original)? == serde_json::to_value(rewritten)?)
 }

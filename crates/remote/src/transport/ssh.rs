@@ -1286,13 +1286,15 @@ impl SshRemoteConnection {
         );
         let dst_path_display = dst_path.display(self.path_style()).into_owned();
 
+        // The probe tests the exit status in the remote shell itself, so an SSH
+        // server that reports 0 for every command does not mislead it.
         let binary_exists_on_server = match probe {
             Some(probe) if probe.server_binary_path == dst_path_display => probe.server_binary_runs,
-            _ => self
-                .socket
-                .run_command(self.ssh_shell_kind, &dst_path_display, &["version"], true)
-                .await
-                .is_ok(),
+            _ => server_binary_responded(
+                self.socket
+                    .run_command(self.ssh_shell_kind, &dst_path_display, &["version"], false)
+                    .await,
+            ),
         };
 
         // Recorded regardless of outcome (built, skipped, or failed) so that,
@@ -2742,6 +2744,23 @@ impl SshSocket {
                 });
             }
         }
+    }
+}
+
+/// Whether running `<server binary> version` on the remote shows that the binary exists.
+///
+/// The exit status alone is not enough: some SSH servers report 0 for every command
+/// (Tailscale SSH on macOS, tailscale/tailscale#18256), so a missing binary looks like
+/// a successful run. The server always prints its version, so empty output means it
+/// did not run.
+fn server_binary_responded(version_output: Result<String>) -> bool {
+    match version_output {
+        Ok(output) if output.trim().is_empty() => {
+            log::warn!("remote server binary printed no version despite a successful exit status");
+            false
+        }
+        Ok(_) => true,
+        Err(_) => false,
     }
 }
 
@@ -4218,6 +4237,15 @@ mod tests {
         .join("\0");
         assert_eq!(RemoteEnvironment::parse_windows(&output)?.shell, "cmd.exe");
         Ok(())
+    }
+
+    #[test]
+    fn server_binary_must_print_its_version() {
+        assert!(server_binary_responded(Ok("1.2.3\n".into())));
+        assert!(server_binary_responded(Ok("0123abc\n".into())));
+        assert!(!server_binary_responded(Ok(String::new())));
+        assert!(!server_binary_responded(Ok("\n".into())));
+        assert!(!server_binary_responded(Err(anyhow!("exit status 127"))));
     }
 
     #[test]

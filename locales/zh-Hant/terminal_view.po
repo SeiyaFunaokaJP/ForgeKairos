@@ -410,6 +410,12 @@ msgstr "開啟記錄檔位置"
 msgid "Open Log in Editor"
 msgstr "在編輯器中開啟記錄檔"
 
+msgid "Open Output in Editor"
+msgstr "在編輯器中開啟輸出"
+
+msgid "Open Selection in Editor"
+msgstr "在編輯器中開啟選取範圍"
+
 msgid "Open Settings"
 msgstr "開啟設定"
 

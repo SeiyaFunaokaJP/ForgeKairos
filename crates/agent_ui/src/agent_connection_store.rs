@@ -1013,6 +1013,30 @@ impl AgentConnectionStore {
         self.lease_slot(ConnectionSlot::Shared(key.clone()))
     }
 
+    /// A connection of this agent that is already running, leased as
+    /// [`Self::lease_connection`] does, for a request about a thread whose
+    /// session was started outside its sandbox or not (`outside_sandbox`): an
+    /// agent only knows the sessions of the side it runs on. `None` when there
+    /// is none; unlike [`Self::request_connection`] this never starts the agent.
+    pub fn lease_running_connection(
+        &mut self,
+        key: &Agent,
+        outside_sandbox: bool,
+        cx: &App,
+    ) -> Option<(AgentConnectedState, ConnectionLease)> {
+        let (slot, state) = self.idle_candidates().into_iter().find_map(|slot| {
+            if slot.agent() != key {
+                return None;
+            }
+            let AgentConnectionEntry::Connected(state) = self.slot_entry(&slot)?.read(cx) else {
+                return None;
+            };
+            (state.connection.runs_outside_sandbox() == outside_sandbox)
+                .then(|| (slot, state.clone()))
+        })?;
+        Some((state, self.lease_slot(slot)))
+    }
+
     fn lease_slot(&mut self, slot: ConnectionSlot) -> ConnectionLease {
         self.unused_since.remove(&slot);
         ConnectionLease(self.leases.entry(slot).or_default().clone())

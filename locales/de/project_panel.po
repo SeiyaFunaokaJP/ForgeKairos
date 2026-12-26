@@ -197,6 +197,9 @@ msgstr "Einfügen"
 msgid "Project Panel"
 msgstr "Projektpanel"
 
+msgid "Quick Look"
+msgstr "Übersicht"
+
 msgid "Redo"
 msgstr "Wiederholen"
 

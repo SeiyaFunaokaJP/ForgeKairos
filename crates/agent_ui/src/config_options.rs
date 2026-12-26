@@ -121,7 +121,7 @@ fn toolbar_category(option: &acp::SessionConfigOption) -> Option<acp::SessionCon
 
     let category = effective_category(option)?;
     match (&option.kind, &category) {
-        (acp::SessionConfigKind::Select(_), Model | ThoughtLevel | Mode)
+        (acp::SessionConfigKind::Select(_), Model | ThoughtLevel | Mode | Speed)
             if count_config_options(option) > 0 =>
         {
             Some(category)
@@ -152,7 +152,7 @@ fn split_config_options(
 
     // The thinking effort sits right before the model, as the native thinking
     // control sits right before the model selector (`thread_view.rs`).
-    let toolbar = [Speed, Mode, ThoughtLevel, Model]
+    let toolbar = [Mode, Speed, ThoughtLevel, Model]
         .iter()
         .filter_map(|category| {
             let index = options
@@ -261,7 +261,8 @@ impl ConfigOptionsView {
             .config_options()
             .into_iter()
             .find(|option| {
-                toolbar_category(option) == Some(acp::SessionConfigOptionCategory::Speed)
+                option.category == Some(acp::SessionConfigOptionCategory::Speed)
+                    && matches!(option.kind, acp::SessionConfigKind::Boolean(_))
             })
         else {
             return;
@@ -641,7 +642,8 @@ struct ConfigOptionSelector {
     config_options: Rc<dyn AgentSessionConfigOptions>,
     config_id: acp::SessionConfigId,
     /// Rendered next to the fast mode control instead of with the other
-    /// options. Only the speed: the thinking effort stays next to the model.
+    /// options. Only an on/off speed: the thinking effort stays next to the
+    /// model, and a speed with several choices is a picker like the others.
     is_response_control: bool,
     agent_server: Rc<dyn AgentServer>,
     fs: Arc<dyn Fs>,
@@ -662,7 +664,8 @@ impl ConfigOptionSelector {
     ) -> Self {
         let read_only = config_options.is_read_only();
         let is_response_control = !read_only
-            && toolbar_category(&option) == Some(acp::SessionConfigOptionCategory::Speed);
+            && toolbar_category(&option) == Some(acp::SessionConfigOptionCategory::Speed)
+            && matches!(option.kind, acp::SessionConfigKind::Boolean(_));
         let (picker_handle, picker) =
             if !read_only && matches!(&option.kind, acp::SessionConfigKind::Select(_)) {
                 let picker = build_config_option_picker(
@@ -1728,10 +1731,10 @@ mod tests {
                 .map(|option| option.config_id.to_string())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(ids(toolbar), ["fast-mode", "mode", "effort", "model"]);
+        assert_eq!(ids(toolbar), ["mode", "speed-select", "effort", "model"]);
         assert_eq!(
             ids(overflow),
-            ["extra-mode", "another-model", "speed-select", "tools"]
+            ["extra-mode", "another-model", "fast-mode", "tools"]
         );
     }
 
@@ -1797,6 +1800,33 @@ mod tests {
                 .is_some_and(|handle| handle.is_deployed())
         });
         assert!(effort_picker_deployed);
+        cx.dispatch_action(menu::Cancel);
+        cx.run_until_parked();
+
+        config_options.replace_options(vec![
+            acp::SessionConfigOption::select(
+                "speed",
+                "Response Speed",
+                "standard",
+                vec![
+                    acp::SessionConfigSelectOption::new("standard", "Standard"),
+                    acp::SessionConfigSelectOption::new("quick", "Quick"),
+                ],
+            )
+            .category(acp::SessionConfigOptionCategory::Speed),
+        ]);
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("ICON-Filter").is_none());
+        let speed = cx.debug_bounds("model-controls").expect("speed selector");
+        cx.simulate_click(speed.center(), Modifiers::default());
+        draw_menu_frames(cx);
+        cx.dispatch_action(menu::SelectLast);
+        cx.dispatch_action(menu::Confirm);
+        cx.run_until_parked();
+        assert_eq!(
+            config_options.set_values.borrow().last(),
+            Some(&("speed".into(), acp::SessionConfigOptionValue::id("quick"))),
+        );
     }
 
     #[gpui::test]
@@ -3040,7 +3070,11 @@ mod tests {
                 .w_full()
                 .justify_between()
                 .child(h_flex().children(self.options.read(cx).response_controls(cx)))
-                .child(self.options.clone())
+                .child(
+                    h_flex()
+                        .debug_selector(|| "model-controls".into())
+                        .child(self.options.clone()),
+                )
         }
     }
 

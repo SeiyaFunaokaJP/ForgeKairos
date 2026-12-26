@@ -1462,8 +1462,8 @@ msgstr "L'ID de lien \"{id}\" est identique à l'ID d'un nœud ou d'un groupe."
 msgid "The link ID \"{id}\" is used more than once."
 msgstr "L'ID de lien \"{id}\" est utilisé plusieurs fois."
 
-msgid "The member \"{member}\" is not valid (no line starting with `}}`, no `%%{{`, and no leading or trailing whitespace)."
-msgstr "Le membre \"{member}\" n'est pas valide (pas de ligne commençant par `}}`, pas de `%%{{` ni d'espaces blancs au début ou à la fin)."
+msgid "The member \"{member}\" is not valid (no `{{` or `}}`, and no leading or trailing whitespace)."
+msgstr "Le membre \"{member}\" n'est pas valide (pas de `{{` ni de `}}`, ni d'espaces blancs au début ou à la fin)."
 
 msgid "The member \"{text}\" is not valid (no leading or trailing whitespace, no `%%{{`, and not a line of only `}}`)."
 msgstr "Le membre \"{text}\" n'est pas valide (pas d'espaces blancs au début ou à la fin, pas de `%%{{`, et pas une ligne contenant uniquement `}}`)."
@@ -1586,9 +1586,6 @@ msgstr "Type : par défaut"
 
 msgid "Unfold All Headings"
 msgstr "Déplier tous les titres"
-
-msgid "Unsupported diagram type"
-msgstr "Type de diagramme non pris en charge"
 
 msgid "Untitled"
 msgstr "Sans titre"

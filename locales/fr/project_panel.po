@@ -197,6 +197,9 @@ msgstr "Coller"
 msgid "Project Panel"
 msgstr "Panneau de projet"
 
+msgid "Quick Look"
+msgstr "Coup d'œil"
+
 msgid "Redo"
 msgstr "Rétablir"
 

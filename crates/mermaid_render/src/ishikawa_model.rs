@@ -31,7 +31,7 @@
 //! other, and it is kept as one.
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 use crate::mermaid_model::{
@@ -354,7 +354,7 @@ mod tests {
         outline_parent, outline_remove,
     };
     use crate::{MermaidTheme, render_to_svg};
-    use merman::{Engine, ParseOptions};
+    use merman::{MermaidEngine, ParseOptions};
 
     const TEMPLATE: &str = "ishikawa-beta\n    %% 最初の行が結果、字下げした行が要因\n    不良品が多い\n        人\n            経験が浅い\n        方法\n            手順書が古い\n        材料\n            仕入れ先のばらつき";
 
@@ -415,7 +415,7 @@ mod tests {
     /// The effect and each cause with its parent's text, the way `merman`
     /// builds the fish.
     fn merman_fish(source: &str) -> (Option<String>, Vec<(String, String)>) {
-        let parsed = Engine::new()
+        let parsed = MermaidEngine::new()
             .parse_diagram_for_render_model_sync(source, ParseOptions::strict())
             .unwrap_or_else(|error| panic!("merman should read {source:?}: {error}"))
             .unwrap_or_else(|| panic!("merman should find a diagram in {source:?}"));

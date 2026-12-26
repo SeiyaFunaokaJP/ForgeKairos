@@ -509,6 +509,11 @@ msgctxt "action"
 msgid "agents_sidebar::FocusSidebarFilter"
 msgstr "Barra lateral de conversas: Focar campo de filtro"
 
+#. agents sidebar: import threads
+msgctxt "action"
+msgid "agents_sidebar::ImportThreads"
+msgstr "Barra lateral de conversas: Importar conversas"
+
 #. agents sidebar: new thread in group
 msgctxt "action"
 msgid "agents_sidebar::NewThreadInGroup"
@@ -4819,6 +4824,11 @@ msgctxt "action"
 msgid "project_panel::Paste"
 msgstr "Painel do projeto: Colar"
 
+#. project panel: quick look
+msgctxt "action"
+msgid "project_panel::QuickLook"
+msgstr "Painel do projeto: Visualização Rápida"
+
 #. project panel: redo
 msgctxt "action"
 msgid "project_panel::Redo"
@@ -5553,6 +5563,16 @@ msgstr "Terminal: Iniciar Claude Code fora do sandbox"
 msgctxt "action"
 msgid "terminal::OpenFileTransfer"
 msgstr "Terminal: Transferência de arquivos…"
+
+#. terminal: open output in editor
+msgctxt "action"
+msgid "terminal::OpenOutputInEditor"
+msgstr "Terminal: Abrir saída no editor"
+
+#. terminal: open selection in editor
+msgctxt "action"
+msgid "terminal::OpenSelectionInEditor"
+msgstr "Terminal: Abrir seleção no editor"
 
 #. terminal: open session log
 msgctxt "action"

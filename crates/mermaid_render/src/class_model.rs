@@ -23,24 +23,22 @@
 //! What the parser rewrites, all of it stable from the first emit: indentation,
 //! the position of `direction` (which moves up to just under the diagram
 //! keyword), the whitespace inside a relation statement and before a comment
-//! at the end of one, and a `namespace N { class A }` written on one line,
-//! which comes back spread over three.
+//! at the end of one, and a `namespace N { class A }` or a `class A { +x }`
+//! written on one line, which comes back spread over three.
 
 use std::fmt::Write as _;
 use std::ops::Range;
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{FlowDirection, PreservedLine, PreservedPosition};
 use crate::mermaid_model::{INDENT, first_statement_line, join_lines, scan_preamble};
 
 /// The word a class diagram opens with.
 ///
-/// `merman`'s lexer also takes `classDiagram-v2`, but Zed's own render gate
-/// (`markdown::is_supported_diagram_type`) matches the first token exactly and
-/// does not list that spelling, so a fence written that way is not drawn in the
-/// preview and is not opened here either.
+/// `merman`'s lexer also takes `classDiagram-v2`, which the preview draws but
+/// the structured editor does not open.
 pub const CLASS_KEYWORD: &str = "classDiagram";
 
 /// How deep a `namespace` may nest before the parser gives up. Mermaid's own
@@ -313,15 +311,15 @@ pub fn parse_class(source: &str) -> Result<ClassDocument> {
     let lines = source.lines().collect::<Vec<_>>();
     let preamble = scan_preamble(&lines);
 
-    // `merman` 0.8 refuses `classDiagram` with no line after it, which is
-    // what a blank diagram is written as, so a fence holding only the keyword
-    // opens as the blank diagram it is without asking it, the way an empty
-    // fence does.
+    // Mermaid refuses `classDiagram` with no statement after it, which is what
+    // a blank diagram is written as, so a fence holding only the keyword and
+    // comments opens as the blank diagram it is without asking `merman`, the
+    // way an empty fence does.
     let has_body = preamble.header.is_some_and(|header| {
-        lines
-            .iter()
-            .skip(header + 1)
-            .any(|line| !line.trim().is_empty())
+        lines.iter().skip(header + 1).any(|line| {
+            let line = line.trim();
+            !line.is_empty() && (!line.starts_with("%%") || line.starts_with("%%{"))
+        })
     });
     if has_body {
         let parsed = crate::parse_for_render_model(source)
@@ -665,12 +663,15 @@ impl ClassParser<'_> {
                 None
             }
             Some(after_brace) => {
-                if !after_brace.trim().is_empty() {
+                // Mermaid reads a `%%` inside the block as part of a member, and
+                // one after the closing `}` would move into the block when the
+                // block is written over several lines.
+                if !after_brace.trim().is_empty() && !statement.trim_end().ends_with(rest) {
                     bail!(i18n::t!(
-                        "Start a new line after `{{` ({statement}). Mermaid cannot read a member block written on one line either."
+                        "Start a new line after `{{` ({statement}), then open it again."
                     ));
                 }
-                Some(self.parse_members(statement)?)
+                Some(self.parse_members(after_brace.trim(), statement)?)
             }
         };
         Ok(ClassDecl {
@@ -682,27 +683,39 @@ impl ClassParser<'_> {
         })
     }
 
-    /// Reads the lines of a `class A { … }` block.
+    /// Reads the lines of a `class A { … }` block, whose first line may hold
+    /// `first` right after the `{`.
     ///
     /// Mermaid reads every line of the block as one member and ends the block
-    /// at a line that is nothing but `}`, so there is no brace counting to get
-    /// wrong: a `{` inside a member, a label or a generic is part of that line
-    /// and nothing more.
-    fn parse_members(&mut self, statement: &str) -> Result<Vec<String>> {
+    /// at the first `}`, wherever it is on its line. A `{` cannot be written
+    /// inside the block at all, so there is no brace counting to get wrong.
+    fn parse_members(&mut self, first: &str, statement: &str) -> Result<Vec<String>> {
         let mut members = Vec::new();
+        let mut pending = (!first.is_empty()).then_some(first);
         loop {
-            let Some(line) = self.lines.get(self.index).copied() else {
-                bail!(i18n::t!(
-                    "The member block of `class` has no matching `}}` ({statement})."
-                ));
+            let line = match pending.take() {
+                Some(line) => line,
+                None => {
+                    let Some(line) = self.lines.get(self.index).copied() else {
+                        bail!(i18n::t!(
+                            "The member block of `class` has no matching `}}` ({statement})."
+                        ));
+                    };
+                    self.index += 1;
+                    line.trim()
+                }
             };
-            self.index += 1;
-            let trimmed = line.trim();
-            if trimmed == "}" {
-                return Ok(members);
+            let Some(end) = line.find('}') else {
+                members.push(line.to_string());
+                continue;
+            };
+            let (member, closing) = line.split_at(end);
+            refuse_trailing_brace(closing)?;
+            let member = member.trim_end();
+            if !member.is_empty() {
+                members.push(member.to_string());
             }
-            refuse_trailing_brace(trimmed)?;
-            members.push(trimmed.to_string());
+            return Ok(members);
         }
     }
 }
@@ -1380,13 +1393,11 @@ pub fn is_valid_member_text(text: &str) -> bool {
 /// inside one belongs to the member rather than opening a comment — which is
 /// why a comment written inside a block has to stay valid here, or a diagram
 /// that holds one could be opened and never written back. An empty line is a
-/// blank line in the block, which Mermaid skips. A line that starts with `}`
-/// would close the block there.
+/// blank line in the block, which Mermaid skips. A `}` anywhere in the line
+/// would close the block there, and Mermaid refuses a `{`.
 pub fn is_valid_block_member_text(text: &str) -> bool {
-    !text.contains('\n')
-        && !text.contains('\r')
+    !text.contains(['\n', '\r', '{', '}'])
         && text.trim() == text
-        && !text.starts_with('}')
         && !crate::mermaid_model::opens_directive(text)
 }
 
@@ -1599,16 +1610,15 @@ mod tests {
     /// The trap the ER model fell into: counting every brace left the scanner
     /// believing it was inside a block, and everything below the first
     /// misjudged line stopped being preserved. A class diagram has braces in
-    /// labels, in members and in generics, and only a `class … {` opens a
-    /// block.
+    /// labels and in member statements, and only a `class … {` opens a block.
     #[test]
     fn a_brace_outside_a_member_block_does_not_swallow_the_lines_below_it() {
         let source = "classDiagram
   class A[\"表示 {名}\"]
   class B {
-    +set(Map~String, {int}~ values)
-    +f() {noop}
+    +set(Map~String, int~ values)
   }
+  B : +f() {noop}
   A --> B : {ラベル}
   %% 下のメモ
   classDef warn fill:#f96";
@@ -1970,8 +1980,6 @@ mod tests {
             "classDiagram\n  class A%%メモ",
             "classDiagram\n  A --> B%%メモ",
             "classDiagram\n  A %% メモ --> B",
-            // Mermaid reads a member line to its end, the `}` included.
-            "classDiagram\n  class A { +x() }",
             "classDiagram\n  class A {\n    +x()",
             // A one line namespace holds one statement and closes on its line.
             "classDiagram\n  namespace N { class A\n  }",
@@ -2185,28 +2193,31 @@ mod tests {
         ));
     }
 
-    /// An empty fence has to open, and `merman` draws an empty class diagram,
-    /// so there is nothing to refuse.
     #[test]
     fn an_empty_fence_opens_as_a_blank_diagram() {
         let document = parse_class("").expect("an empty fence should parse");
         assert_eq!(document, ClassDocument::empty());
         assert_eq!(emit_class(&document), CLASS_KEYWORD);
-        // `merman` 0.8 no longer draws the keyword on its own (the editor asks
-        // for a class before it writes the fence), but the editor still opens it.
-        assert!(
-            render_to_svg(
-                CLASS_KEYWORD,
-                &MermaidTheme::default(),
-                crate::test_svg_renderer()
-            )
-            .is_err()
-        );
+        // Mermaid does not draw a diagram without a statement, comments or not
+        // (the editor asks for a class before it writes the fence), but the
+        // editor still opens it.
+        for source in [CLASS_KEYWORD, "classDiagram\n  %% メモ"] {
+            assert!(
+                render_to_svg(source, &MermaidTheme::default(), crate::test_svg_renderer())
+                    .is_err(),
+                "{source}"
+            );
+        }
         assert_eq!(
             parse_class(CLASS_KEYWORD).expect("the keyword alone should open"),
             ClassDocument::empty()
         );
-        assert_renders("classDiagram\n  %% メモ");
+        let document = parse_class("classDiagram\n  %% メモ").expect("a comment alone should open");
+        assert!(
+            document.class_names().is_empty() && document.items.len() == 1,
+            "{document:?}"
+        );
+        assert_eq!(emit_class(&document), "classDiagram\n  %% メモ");
     }
 
     #[test]
@@ -2549,19 +2560,92 @@ mod tests {
         );
     }
 
-    /// A member block on one line is not one Mermaid reads: its lexer takes a
-    /// member to the end of the line, the closing brace included. The fence is
-    /// refused by `merman` itself, before the model looks at it.
+    /// Mermaid ends a member at a brace as well as at a line break, so a block
+    /// may open and close on the lines of its members.
     #[test]
-    fn a_member_block_on_one_line_is_refused_by_mermaid_itself() {
-        let source = "classDiagram\n  class A { +int x }";
-        let error = parse_class(source)
-            .err()
-            .expect("a one line member block should be refused");
-        assert!(
-            format!("{error}").contains("Mermaid could not parse"),
-            "{error}"
-        );
+    fn a_member_block_on_one_line_opens_and_comes_back_on_several() {
+        for (source, expected) in [
+            (
+                "classDiagram\n  class A { +int x }\n  class B",
+                "classDiagram\n    class A {\n        +int x\n    }\n    class B",
+            ),
+            (
+                "classDiagram\n  class A{+x; y}",
+                "classDiagram\n    class A {\n        +x; y\n    }",
+            ),
+            (
+                "classDiagram\n  class A { +int x\n    +int y }\n  class B",
+                "classDiagram\n    class A {\n        +int x\n        +int y\n    }\n    class B",
+            ),
+            (
+                "classDiagram\n  class A { }",
+                "classDiagram\n    class A {\n    }",
+            ),
+            (
+                "classDiagram\n  namespace N { class A { +x } }",
+                "classDiagram\n    namespace N {\n        class A {\n            +x\n        }\n    }",
+            ),
+        ] {
+            assert_eq!(assert_stable(source), expected, "{source}");
+            assert_eq!(merman_members(source), merman_members(expected), "{source}");
+            assert_renders(expected);
+        }
+
+        // Written over several lines, the comment would end up inside the block
+        // and be drawn as a member.
+        for source in [
+            "classDiagram\n  class A { +x } %% メモ",
+            "classDiagram\n  class A { +x %% メモ }",
+        ] {
+            assert!(parse_class(source).is_err(), "{source}");
+        }
+    }
+
+    /// The members of every class as `merman` reads them.
+    fn merman_members(source: &str) -> Vec<(String, Vec<String>)> {
+        let parsed = crate::parse_for_render_model(source)
+            .unwrap_or_else(|error| panic!("merman should read {source}: {error}"))
+            .unwrap_or_else(|| panic!("merman should find a diagram in {source}"));
+        let RenderSemanticModel::Class(model) = parsed.model() else {
+            panic!("{source} should be a class diagram");
+        };
+        let mut classes = model
+            .classes()
+            .map(|(name, class)| {
+                let members = class
+                    .members
+                    .iter()
+                    .chain(&class.methods)
+                    .map(|member| member.display_text.clone())
+                    .collect();
+                (name.to_string(), members)
+            })
+            .collect::<Vec<_>>();
+        classes.sort();
+        classes
+    }
+
+    /// Mermaid has no `{` or `}` inside a member block, though it reads both in
+    /// an `A : member` statement.
+    #[test]
+    fn a_brace_in_a_block_member_cannot_be_written() {
+        for member in [
+            "+f() {noop}",
+            "+set(Map~String, {int}~ values)",
+            "a {",
+            "+f() }",
+        ] {
+            assert!(!is_valid_block_member_text(member), "{member}");
+            let block = format!("classDiagram\n    class A {{\n        {member}\n    }}");
+            assert!(parse_class(&block).is_err(), "{block}");
+            assert!(
+                render_to_svg(&block, &MermaidTheme::default(), crate::test_svg_renderer())
+                    .is_err(),
+                "the reason for the refusal no longer holds: {block}"
+            );
+            assert!(is_valid_member_text(member), "{member}");
+            assert_renders(&assert_stable(&format!("classDiagram\n    A : {member}")));
+        }
     }
 
     /// The statements that address a class by name are kept verbatim, and the

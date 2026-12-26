@@ -185,9 +185,13 @@ impl MarkdownElement {
                             place_in_grid(div(), *row, column, 1, 1)
                                 .when(column > 0, |this| this.border_l_1())
                                 .when(*row > 0, |this| this.border_t_1())
-                                .border_color(cx.theme().colors().border)
+                                .border_color(self.style.effective_theme(cx).colors().border)
                                 .when(row % 2 == 1, |this| {
-                                    this.bg(cx.theme().colors().panel_background)
+                                    this.bg(self
+                                        .style
+                                        .effective_theme(cx)
+                                        .colors()
+                                        .panel_background)
                                 }),
                             &block.source_range,
                             markdown_end,
@@ -269,7 +273,7 @@ impl MarkdownElement {
                 })
                 .mb_2()
                 .border(px(1.5))
-                .border_color(cx.theme().colors().border)
+                .border_color(self.style.effective_theme(cx).colors().border)
                 .rounded_sm()
                 .when_else(
                     self.style.table_overflow_x_scroll,
@@ -351,15 +355,15 @@ impl MarkdownElement {
                 .flex_col()
                 .when(cell.column > 0, |this| this.border_l_1())
                 .when(cell.row > 0, |this| this.border_t_1())
-                .border_color(cx.theme().colors().border)
+                .border_color(self.style.effective_theme(cx).colors().border)
                 .px_2()
                 .py_1()
                 .h_full()
                 .when(cell.is_header, |this| {
-                    this.bg(cx.theme().colors().title_bar_background)
+                    this.bg(self.style.effective_theme(cx).colors().title_bar_background)
                 })
                 .when(!cell.is_header && cell.row % 2 == 1, |this| {
-                    this.bg(cx.theme().colors().panel_background)
+                    this.bg(self.style.effective_theme(cx).colors().panel_background)
                 }),
             source_range,
             markdown_end,
@@ -531,7 +535,7 @@ impl MarkdownElement {
             div().when(!spans_blocks, |this| {
                 this.my_1()
                     .border_1()
-                    .border_color(cx.theme().colors().border)
+                    .border_color(self.style.effective_theme(cx).colors().border)
                     .rounded_sm()
                     .px_2()
                     .py_1()
@@ -677,6 +681,10 @@ impl MarkdownElement {
             return;
         }
 
+        let colors = self.style.effective_theme(cx).colors();
+        let border_color = colors.border;
+        let header_background = colors.title_bar_background;
+        let alternating_row_background = colors.panel_background;
         let total_rows = table.header.len() + table.body.len();
 
         let column_min_widths = self.style.table_overflow_x_scroll.then(|| {
@@ -724,7 +732,7 @@ impl MarkdownElement {
         builder.push_div(
             div()
                 .id(("html-table", table.source_range.start))
-                .debug_selector(|| "markdown_html_table".into())
+                .debug_selector(|| "html_table".into())
                 .min_w_0()
                 .when(table.caption.is_some(), |this| this.max_w_full())
                 .grid()
@@ -742,7 +750,7 @@ impl MarkdownElement {
                 })
                 .mb_2()
                 .border(px(1.5))
-                .border_color(cx.theme().colors().border)
+                .border_color(border_color)
                 .rounded_sm()
                 // Only the preview scrolls its tables; everywhere else the table
                 // still has to clip its own corners.
@@ -790,19 +798,24 @@ impl MarkdownElement {
                     cell.row_span.min(total_rows - row_index),
                     cell.col_span.min(max_span),
                 )
+                .debug_selector(|| {
+                    if cell.is_header {
+                        format!("html_table_header_cell_{column_index}")
+                    } else {
+                        format!("html_table_cell_{row_index}_{column_index}")
+                    }
+                })
                 .flex()
                 .flex_col()
                 .when(column_index > 0, |this| this.border_l_1())
                 .when(row_index > 0, |this| this.border_t_1())
-                .border_color(cx.theme().colors().border)
+                .border_color(border_color)
                 .px_2()
                 .py_1()
                 .h_full()
-                .when(cell.is_header, |this| {
-                    this.bg(cx.theme().colors().title_bar_background)
-                })
+                .when(cell.is_header, |this| this.bg(header_background))
                 .when(!cell.is_header && row_index % 2 == 1, |this| {
-                    this.bg(cx.theme().colors().panel_background)
+                    this.bg(alternating_row_background)
                 });
 
                 cell_div = match alignment {
@@ -853,11 +866,12 @@ impl MarkdownElement {
 
                 builder.push_div(
                     place_in_grid(div(), row_index, column_index, 1, 1)
+                        .debug_selector(|| format!("html_table_cell_{row_index}_{column_index}"))
                         .when(column_index > 0, |this| this.border_l_1())
                         .when(row_index > 0, |this| this.border_t_1())
-                        .border_color(cx.theme().colors().border)
+                        .border_color(border_color)
                         .when(row_index % 2 == 1, |this| {
-                            this.bg(cx.theme().colors().panel_background)
+                            this.bg(alternating_row_background)
                         }),
                     &table.source_range,
                     markdown_end,
@@ -2128,7 +2142,7 @@ mod tests {
             });
             cx.run_until_parked();
             gpui::VisualTestContext::from_window(window.into(), cx)
-                .debug_bounds("markdown_html_table")
+                .debug_bounds("html_table")
                 .expect("the html table should have been rendered")
         };
 
@@ -2707,7 +2721,7 @@ mod tests {
             .unwrap_or_else(|| panic!("{needle:?} should have been laid out"))
     }
 
-    const IN_ONE_BLOCK: &str = "markdown_html_table";
+    const IN_ONE_BLOCK: &str = "html_table";
     const SPANNING_BLOCKS: &str = "markdown_html_spanning_table";
 
     #[gpui::test]

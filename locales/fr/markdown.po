@@ -80,8 +80,8 @@ msgstr "Le texte d'un diagramme de séquence ne peut pas être vide. Modifiez-le
 msgid "Several elements share this name or ID, so it cannot be edited here. Fix it in \"Edit Mermaid Diagram\"."
 msgstr "Plusieurs éléments partagent ce nom ou cet ID : il ne peut donc pas être modifié ici. Corrigez-le dans \"Modifier le diagramme Mermaid\"."
 
-msgid "The attribute name contains characters that cannot be used. Whitespace, `,`, `\"`, `{{`, `}}`, `#`, `%`, `;` and key names such as `PK` are not allowed."
-msgstr "Le nom de l'attribut contient des caractères non autorisés. Les espaces blancs, `,`, `\"`, `{{`, `}}`, `#`, `%`, `;` et les noms de clés tels que `PK` ne sont pas autorisés."
+msgid "The attribute name contains characters that cannot be used. Whitespace, `\"`, `{{`, `}}`, `#`, `%`, `;` and key names such as `PK` are not allowed."
+msgstr "Le nom de l'attribut contient des caractères non autorisés. Les espaces blancs, `\"`, `{{`, `}}`, `#`, `%`, `;` et les noms de clés tels que `PK` ne sont pas autorisés."
 
 msgid "The source location of this label could not be found."
 msgstr "L'emplacement de ce libellé dans la source est introuvable."

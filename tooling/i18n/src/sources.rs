@@ -1,4 +1,4 @@
-//! Reads the Rust sources of a working tree's `crates/` for `scan` (Japanese literals left in the
+//! Reads the Rust sources of a working tree's crates for `scan` (Japanese literals left in the
 //! code) and `extract` (the messages marked with the `i18n` macros).
 
 use crate::restore_pairs::{SourceFile, contains_japanese};
@@ -6,6 +6,17 @@ use anyhow::{Context as _, Result};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::path::Path;
+
+/// The directories that hold crates. gpui and its neighbours are a subtree with a workspace of its
+/// own, but the application still shows their text.
+const CRATE_DIRECTORIES: [&str; 2] = ["crates", "third_party/gpui/crates"];
+
+/// The directories `crate_name` may be in, relative to the repository.
+pub fn crate_prefixes(crate_name: &str) -> impl Iterator<Item = String> {
+    CRATE_DIRECTORIES
+        .map(|directory| format!("{directory}/{crate_name}"))
+        .into_iter()
+}
 
 pub struct RustFile {
     /// Relative to the repository, with `/` separators.
@@ -26,38 +37,45 @@ impl RustFile {
     }
 }
 
-/// Every `.rs` file under `crates/<name>/` for the given crates (all crates when `crates` is
-/// empty), with test code marked.
+/// Every `.rs` file of the given crates (all crates when `crates` is empty), with test code marked.
 pub fn load_crates(repository: &Path, crates: &[String]) -> Result<Vec<RustFile>> {
-    let crates_directory = repository.join("crates");
-    let mut crate_names = Vec::new();
-    for entry in fs::read_dir(&crates_directory)
-        .with_context(|| format!("reading {}", crates_directory.display()))?
-    {
-        let entry = entry?;
-        if !entry.file_type()?.is_dir() {
+    let mut found = Vec::new();
+    for parent in CRATE_DIRECTORIES {
+        let crates_directory = repository.join(parent);
+        if parent != "crates" && !crates_directory.exists() {
             continue;
         }
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if crates.is_empty() || crates.contains(&name) {
-            crate_names.push(name);
+        for entry in fs::read_dir(&crates_directory)
+            .with_context(|| format!("reading {}", crates_directory.display()))?
+        {
+            let entry = entry?;
+            if !entry.file_type()?.is_dir() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if crates.is_empty() || crates.contains(&name) {
+                found.push((name, parent));
+            }
         }
     }
-    crate_names.sort();
+    found.sort();
     for requested in crates {
-        if !crate_names.contains(requested) {
-            anyhow::bail!("there is no crate directory crates/{requested}");
+        if !found.iter().any(|(name, _)| name == requested) {
+            anyhow::bail!(
+                "there is no directory named {requested} in {}",
+                CRATE_DIRECTORIES.join(" or ")
+            );
         }
     }
     let mut files = Vec::new();
-    for crate_name in crate_names {
-        files.extend(load_crate(repository, &crate_name)?);
+    for (crate_name, parent) in found {
+        files.extend(load_crate(repository, parent, &crate_name)?);
     }
     Ok(files)
 }
 
-fn load_crate(repository: &Path, crate_name: &str) -> Result<Vec<RustFile>> {
-    let crate_prefix = format!("crates/{crate_name}");
+fn load_crate(repository: &Path, parent: &str, crate_name: &str) -> Result<Vec<RustFile>> {
+    let crate_prefix = format!("{parent}/{crate_name}");
     let mut paths = Vec::new();
     collect_rust_files(repository, &crate_prefix, &mut paths)?;
     paths.sort();
@@ -735,6 +753,33 @@ async fn standalone() { check(r"単独"); }
                 ("別".to_string(), 1, true),
             ]
         );
+    }
+
+    #[test]
+    fn crates_of_the_gpui_subtree_are_loaded() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        for path in ["crates/alpha/src", "third_party/gpui/crates/gpui/src"] {
+            let source = directory.path().join(path);
+            fs::create_dir_all(&source).expect("create the crate");
+            fs::write(source.join("lib.rs"), "fn f() {}").expect("write the source");
+        }
+        let loaded = |crates: &[&str]| {
+            let crates: Vec<String> = crates.iter().map(|name| name.to_string()).collect();
+            load_crates(directory.path(), &crates).map(|files| {
+                files
+                    .into_iter()
+                    .map(|file| (file.crate_name, file.path))
+                    .collect::<Vec<_>>()
+            })
+        };
+        let gpui = (
+            "gpui".to_string(),
+            "third_party/gpui/crates/gpui/src/lib.rs".to_string(),
+        );
+        let alpha = ("alpha".to_string(), "crates/alpha/src/lib.rs".to_string());
+        assert_eq!(loaded(&[]).expect("load"), [alpha, gpui.clone()]);
+        assert_eq!(loaded(&["gpui"]).expect("load"), [gpui]);
+        assert!(loaded(&["missing"]).is_err());
     }
 
     #[test]

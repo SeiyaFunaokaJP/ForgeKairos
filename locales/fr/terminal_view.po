@@ -410,6 +410,12 @@ msgstr "Ouvrir l'emplacement du fichier journal"
 msgid "Open Log in Editor"
 msgstr "Ouvrir le journal dans l'éditeur"
 
+msgid "Open Output in Editor"
+msgstr "Ouvrir la sortie dans l'éditeur"
+
+msgid "Open Selection in Editor"
+msgstr "Ouvrir la sélection dans l'éditeur"
+
 msgid "Open Settings"
 msgstr "Ouvrir les paramètres"
 

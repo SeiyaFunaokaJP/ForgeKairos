@@ -7,9 +7,9 @@
 //!
 //! `merman` reads a journey line by line, and this module reads it the same way:
 //!
-//! - A line ends at its first `#` or `;` (a `#name;` entity excepted), and what
-//!   follows is dropped. A line with anything but a lone `;` there is refused
-//!   rather than written back without it.
+//! - A line ends at its first `#` (a `#name;` entity excepted), and what
+//!   follows is dropped, while a `;` anywhere makes the line unreadable. A line
+//!   with either is refused rather than written back without it.
 //! - A task is `name: score: person, person`. The name runs to the first `:`,
 //!   the score to the second, and the people to the third; anything after a
 //!   third `:` is dropped, so such a line is refused.
@@ -26,7 +26,7 @@ use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 use crate::mermaid_model::{INDENT, first_statement_line, join_lines, keyword_tail, scan_preamble};
@@ -272,23 +272,15 @@ fn scan_journey(source: &str) -> Result<JourneyDocument> {
                 "Mermaid removes the `;` that follows `:#…` after `style` or `classDef` before reading the line, so writing it back would change its meaning ({trimmed}). Add a space after the `:`, or edit it as text."
             ));
         }
-        let statement = match statement_end(line) {
-            Some(end) => {
-                // A lone `;` at the end is a statement separator with nothing
-                // after it, so dropping it loses nothing.
-                if line.get(end..).unwrap_or_default().trim() != ";" {
-                    bail!(i18n::t!(
-                        "Mermaid skips everything from `#` or `;` on ({trimmed}). Remove it, or edit it as text."
-                    ));
-                }
-                line.get(..end).unwrap_or_default()
-            }
-            None => line,
-        };
+        if statement_end(line).is_some() {
+            bail!(i18n::t!(
+                "Mermaid skips everything from `#` or `;` on ({trimmed}). Remove it, or edit it as text."
+            ));
+        }
 
-        match classify(statement.trim_start()) {
+        match classify(line.trim_start()) {
             Statement::Accessibility { block } => {
-                if block && !statement.contains('}') {
+                if block && !line.contains('}') {
                     while lines.get(index).is_some_and(|line| !line.contains('}')) {
                         index += 1;
                     }
@@ -665,14 +657,14 @@ pub fn are_valid_journey_people(people: &[String]) -> bool {
 mod tests {
     use super::*;
     use crate::{MermaidTheme, render_to_svg};
-    use merman::{Engine, ParseOptions};
+    use merman::{MermaidEngine, ParseOptions};
 
     /// The template `markdown::InsertMermaidDiagram` inserts, copied from
     /// `editor::actions::MermaidDiagramKind::Journey`; the editor's own tests
     /// read it from the action.
     const TEMPLATE: &str = "journey\n    %% 作業 : 満足度 (1〜5) : 関わる人\n    title 購入までの流れ\n    section 探す\n      商品を検索する: 4: 利用者\n      比較する: 3: 利用者\n    section 買う\n      カートに入れる: 5: 利用者\n      支払う: 2: 利用者, 店舗";
 
-    type Reading = (Option<String>, Vec<(String, String, i64, Vec<String>)>);
+    type Reading = (Option<String>, Vec<(String, String, f64, Vec<String>)>);
 
     fn parse(source: &str) -> JourneyDocument {
         parse_journey(source).unwrap_or_else(|error| panic!("{source} should parse: {error}"))
@@ -716,7 +708,7 @@ mod tests {
     /// What `merman` itself reads from `source`: the title, and each task as
     /// its section, trimmed name, score and people.
     fn merman_reading(source: &str) -> Reading {
-        let parsed = Engine::new()
+        let parsed = MermaidEngine::new()
             .parse_diagram_for_render_model_sync(source, ParseOptions::strict())
             .unwrap_or_else(|error| panic!("merman should read {source}: {error}"))
             .unwrap_or_else(|| panic!("merman should find a diagram in {source}"));
@@ -755,7 +747,7 @@ mod tests {
                         (
                             section.name.clone().unwrap_or_default(),
                             task.name.clone(),
-                            i64::from(task.score),
+                            f64::from(task.score),
                             task.people.clone(),
                         )
                     })
@@ -802,7 +794,7 @@ mod tests {
 
     #[test]
     fn tasks_before_the_first_section_and_the_people_forms_survive() {
-        let source = "journey\n  最初の作業: 3\n  section 準備\n    A: 5:Bob, Charlie\n    B: 1 : \n    C: 4\nsection 仕上げ\n    D:2: Alice;";
+        let source = "journey\n  最初の作業: 3\n  section 準備\n    A: 5:Bob, Charlie\n    B: 1 : \n    C: 4\nsection 仕上げ\n    D:2: Alice";
         let document = parse(source);
         assert_eq!(
             document.sections,
@@ -886,6 +878,7 @@ mod tests {
             ("journey\n    section \n    A: 5", "without a name"),
             ("journey\n    A: 5: Me # メモ", "from `#` or `;` on"),
             ("journey\n    A: 5: Me; B: 3: Me", "from `#` or `;` on"),
+            ("journey\n    A: 5: Me;", "from `#` or `;` on"),
             ("journey\n    A: 5: Me: 補足", "third `:`"),
             ("journey\n    A: 7: Me", "score `7`"),
             ("journey\n    A: 2.5: Me", "score `2.5`"),

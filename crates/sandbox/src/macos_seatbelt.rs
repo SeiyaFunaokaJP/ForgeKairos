@@ -22,11 +22,14 @@
 //! other machines.
 
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 use std::path::Path;
 use std::{io::Write, path::PathBuf};
 
 use anyhow::{Context, Result};
 use tempfile::NamedTempFile;
+
+use crate::{OrderedPathAccess, OrderedPathMatch, OrderedPathRule};
 
 use crate::ProtectedFileName;
 
@@ -139,6 +142,7 @@ impl SeatbeltConfigFile {
         enclosures: &[&Path],
         readable_paths: &[&Path],
         permissions: SandboxPermissions,
+        ordered_paths: &[OrderedPathRule],
     ) -> Result<Self> {
         let mut file =
             NamedTempFile::new().context("failed to create temporary Seatbelt config file")?;
@@ -155,6 +159,22 @@ impl SeatbeltConfigFile {
             readable_paths,
             permissions,
         )?;
+        if !ordered_paths.is_empty() {
+            append_ordered_path_rules(&mut config, ordered_paths)?;
+            // Again, because the last matching rule wins: an ordered rule for a
+            // directory above an enclosure must not open it.
+            let writable_directories: Vec<PathBuf> = writable_directories
+                .iter()
+                .map(|path| path.to_path_buf())
+                .collect();
+            config.push_str(&enclosure_rules(
+                enclosures,
+                &writable_directories,
+                readable_paths,
+            )?);
+        }
+        // Last, for the same reason: an ordered rule that allows reading must
+        // not uncover a credential store.
         config.push_str(&read_hidden_rules(read_hidden_paths)?);
         file.write_all(config.as_bytes())
             .context("failed to write Seatbelt config")?;
@@ -206,6 +226,8 @@ impl SeatbeltConfigFile {
 ///   and nowhere else: an agent installation and this fork's Node.js, in the
 ///   data directory that is otherwise covered whole (ADR-F49 decision 14).
 /// * `permissions` - Sandbox relaxations requested for this command.
+/// * `ordered_paths` - Rules of which the last matching one wins, over all of
+///   the above except `read_hidden_paths` and `enclosures`.
 ///
 /// # Returns
 /// A tuple of `(program, args, config_file)` where `config_file` must be
@@ -214,7 +236,7 @@ impl SeatbeltConfigFile {
     clippy::too_many_arguments,
     reason = "each list is a different kind of rule in the generated profile"
 )]
-pub fn wrap_invocation(
+pub fn wrap_invocation_with_paths(
     program: &str,
     args: &[String],
     writable_directories: &[&Path],
@@ -228,6 +250,7 @@ pub fn wrap_invocation(
     enclosures: &[&Path],
     readable_paths: &[&Path],
     permissions: SandboxPermissions,
+    ordered_paths: &[OrderedPathRule],
 ) -> Result<(String, Vec<String>, SeatbeltConfigFile)> {
     let config_file = SeatbeltConfigFile::new(
         writable_directories,
@@ -241,6 +264,7 @@ pub fn wrap_invocation(
         enclosures,
         readable_paths,
         permissions,
+        ordered_paths,
     )?;
 
     let mut wrapped_args = vec![
@@ -395,7 +419,9 @@ fn generate_seatbelt_config(
 ; runs in its own dedicated PTY, so the only TTY it can inject into is that
 ; throwaway PTY, not the user's interactive terminal. The regex is also anchored
 ; so it matches only `/dev/ttysNNN` device nodes.
+; SSH disables passphrase echo through /dev/tty, the caller's controlling TTY.
 (allow file-ioctl
+    (literal "/dev/tty")
     (regex #"^/dev/ttys[0-9]+$"))
 "#
     .to_string();
@@ -819,10 +845,111 @@ fn enclosure_rules(
     Ok(rules)
 }
 
-/// Escape a path for use in a Seatbelt config string.
-///
-/// Seatbelt configs use a Scheme-like syntax where certain characters need
-/// to be handled carefully.
+fn append_ordered_path_rules(config: &mut String, rules: &[OrderedPathRule]) -> Result<()> {
+    for rule in rules {
+        use OrderedPathAccess::*;
+        let (read, write) = match rule.access {
+            Hidden => ("deny", "deny"),
+            ReadOnly => ("allow", "deny"),
+            ReadWrite => ("allow", "allow"),
+        };
+        let path = rule.path.macos_canonical_path();
+        let matcher = match &rule.matching {
+            OrderedPathMatch::Subtree if path == Path::new("/") => {
+                writeln!(config, "({read} file-read*)")?;
+                writeln!(config, "({write} file-write*)")?;
+                continue;
+            }
+            OrderedPathMatch::Subtree => format!("(subpath \"{}\")", escape_sandbox_path(path)?),
+            OrderedPathMatch::DescendantName(name) => {
+                descendant_match(path, &case_folded_regex(name.as_str()))?
+            }
+            OrderedPathMatch::DescendantNamePrefix {
+                prefix,
+                excluded_suffix,
+            } => descendant_match(
+                path,
+                &format!(
+                    "{}{}",
+                    case_folded_regex(prefix.as_str()),
+                    except_component_suffix(excluded_suffix)?,
+                ),
+            )?,
+        };
+        writeln!(config, "({read} file-read* {matcher})")?;
+        writeln!(config, "({write} file-write* {matcher})")?;
+    }
+
+    // A path-based restriction is ineffective if a command can move it by
+    // renaming its parent. Skip pins for restrictions wholly replaced later.
+    let mut pinned = BTreeSet::new();
+    let mut protect_missing_parents = BTreeSet::new();
+    for (index, rule) in rules.iter().enumerate() {
+        let path = rule.path.macos_canonical_path();
+        if rule.access == OrderedPathAccess::ReadWrite
+            || rules[index + 1..].iter().any(|later| {
+                later.matching == OrderedPathMatch::Subtree
+                    && path.starts_with(later.path.macos_canonical_path())
+            })
+        {
+            continue;
+        }
+        let skip = usize::from(rule.matching == OrderedPathMatch::Subtree);
+        pinned.extend(path.ancestors().skip(skip));
+        if rule.access == OrderedPathAccess::ReadOnly && rule.matching == OrderedPathMatch::Subtree
+        {
+            protect_missing_parents.extend(path.ancestors().skip(1));
+        }
+    }
+    for path in pinned {
+        writeln!(
+            config,
+            "(deny file-write-unlink (literal \"{}\"))",
+            escape_sandbox_path(path)?,
+        )?;
+    }
+    for path in protect_missing_parents {
+        writeln!(
+            config,
+            "(deny file-write-create (literal \"{}\"))",
+            escape_sandbox_path(path)?,
+        )?;
+    }
+    Ok(())
+}
+
+fn descendant_match(path: &Path, component: &str) -> Result<String> {
+    let path = path.to_str().context("path contains invalid UTF-8")?;
+    let base = case_folded_regex(path.trim_end_matches('/'));
+    let regex = format!("^{base}(/[^/]+)*/{component}(/|$)");
+    Ok(format!("(regex \"{}\")", escape_sandbox_string(&regex)))
+}
+
+fn except_component_suffix(excluded: &str) -> Result<String> {
+    anyhow::ensure!(
+        !excluded.is_empty() && excluded.bytes().all(|byte| byte.is_ascii_alphanumeric()),
+        "excluded path suffix must contain only ASCII letters and digits",
+    );
+    // POSIX regexes have no lookahead. Match shorter, longer, or the first
+    // differing character, without crossing a path separator.
+    let mut alternatives = Vec::new();
+    let mut prefix = String::new();
+    for character in excluded.chars() {
+        if !prefix.is_empty() {
+            alternatives.push(prefix.clone());
+        }
+        alternatives.push(format!(
+            "{prefix}[^/{}{}][^/]*",
+            character.to_ascii_lowercase(),
+            character.to_ascii_uppercase(),
+        ));
+        prefix.push_str(&case_folded_regex(&character.to_string()));
+    }
+    alternatives.push(format!("{prefix}[^/]+"));
+    Ok(format!("({})?", alternatives.join("|")))
+}
+
+/// Escape a path for use inside a quoted Seatbelt string.
 fn escape_sandbox_path(path: &Path) -> Result<String> {
     let path_str = path
         .to_str()
@@ -842,8 +969,12 @@ fn escape_sandbox_string(text: &str) -> String {
 /// case-insensitive by default and Seatbelt's regex has no case-insensitive
 /// flag. Non-ASCII characters are not case-folded.
 fn protected_file_name_regex(name: &ProtectedFileName) -> String {
-    let mut regex = String::from("/");
-    for character in name.as_str().chars() {
+    format!("/{}$", case_folded_regex(name.as_str()))
+}
+
+fn case_folded_regex(text: &str) -> String {
+    let mut regex = String::new();
+    for character in text.chars() {
         if character.is_ascii_alphabetic() {
             regex.push('[');
             regex.push(character.to_ascii_lowercase());
@@ -856,7 +987,6 @@ fn protected_file_name_regex(name: &ProtectedFileName) -> String {
             regex.push(character);
         }
     }
-    regex.push('$');
     regex
 }
 
@@ -868,6 +998,39 @@ fn protected_file_name_regex(name: &ProtectedFileName) -> String {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    fn wrap_invocation(
+        program: &str,
+        args: &[String],
+        writable: &[&Path],
+        protected: &[&Path],
+        protected_names: &[ProtectedFileName],
+        hidden: &[&Path],
+        read_exceptions: &[&Path],
+        sockets: &[&Path],
+        ports: &[u16],
+        read_hidden: &[&Path],
+        enclosures: &[&Path],
+        readable: &[&Path],
+        permissions: SandboxPermissions,
+    ) -> Result<(String, Vec<String>, SeatbeltConfigFile)> {
+        wrap_invocation_with_paths(
+            program,
+            args,
+            writable,
+            protected,
+            protected_names,
+            hidden,
+            read_exceptions,
+            sockets,
+            ports,
+            read_hidden,
+            enclosures,
+            readable,
+            permissions,
+            &[],
+        )
+    }
 
     /// Strip SBPL comment lines (`;`-prefixed) from a generated Seatbelt profile
     /// so assertions match on the actual rules rather than on documentation.
@@ -951,7 +1114,7 @@ mod tests {
         )
         .unwrap();
 
-        assert!(config.contains("(allow file-ioctl"));
+        assert!(config.contains("(allow file-ioctl\n    (literal \"/dev/tty\")"));
         assert!(config.contains("/dev/ptmx"));
         assert!(config.contains("^/dev/ttys[0-9]+"));
     }
@@ -1150,6 +1313,7 @@ mod tests {
             &[],
             &[],
             SandboxPermissions::default(),
+            &[],
         )
         .unwrap();
         let config = seatbelt_rules_only(&std::fs::read_to_string(&config_file.path).unwrap());
@@ -1181,6 +1345,7 @@ mod tests {
             &[],
             &[],
             SandboxPermissions::default(),
+            &[],
         )
         .unwrap();
         assert!(
@@ -1188,6 +1353,66 @@ mod tests {
                 .unwrap()
                 .contains("(deny file-read*"),
             "nothing is hidden when nothing is asked for"
+        );
+    }
+
+    /// ADR-F49 decisions 11, 14 and 15: an ordered rule that opens a directory
+    /// above a covered one or a credential store, or the directory itself, opens
+    /// neither, because the denials come after it.
+    #[test]
+    fn test_ordered_rules_open_neither_an_enclosure_nor_a_hidden_path() {
+        let directory = tempfile::tempdir().expect("create root dir");
+        let root = directory.path().canonicalize().expect("canonical root");
+        let data = root.join("data");
+        let ssh = root.join(".ssh");
+        std::fs::create_dir_all(&data).expect("create data dir");
+        std::fs::create_dir_all(&ssh).expect("create ssh dir");
+        let opened = |path: &Path| OrderedPathRule {
+            path: crate::HostFilesystemLocation::capture(path).expect("capture location"),
+            matching: OrderedPathMatch::Subtree,
+            access: OrderedPathAccess::ReadWrite,
+        };
+        let config_file = SeatbeltConfigFile::new(
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            &[ssh.as_path()],
+            &[data.as_path()],
+            &[],
+            SandboxPermissions::default(),
+            &[
+                opened(Path::new("/")),
+                opened(&root),
+                opened(&data),
+                opened(&ssh),
+            ],
+        )
+        .unwrap();
+        let config = std::fs::read_to_string(&config_file.path).unwrap();
+
+        let last_allow = config
+            .rfind("(allow file-write* (subpath")
+            .expect("the ordered rules are in the profile");
+        let after = config.get(last_allow..).unwrap_or_default();
+        for operation in ["file-read*", "file-write*"] {
+            assert!(
+                after.contains(&format!(
+                    "(deny {operation}\n    (require-all\n        (subpath \"{}\")))",
+                    data.display()
+                )),
+                "{operation} in the enclosure must be denied last:\n{after}"
+            );
+        }
+        assert!(
+            after.contains(&format!(
+                "(deny file-read*\n    (subpath \"{}\"))",
+                ssh.display()
+            )),
+            "the credential store must be hidden last:\n{after}"
         );
     }
 

@@ -164,8 +164,7 @@ pub(crate) fn has_c_family_buffer(editor: &Editor, cx: &App) -> bool {
     editor
         .buffer()
         .read(cx)
-        .all_buffers()
-        .into_iter()
+        .all_buffers_iter()
         .filter_map(|buffer| buffer.read(cx).language())
         .any(|language| is_c_language(language))
 }

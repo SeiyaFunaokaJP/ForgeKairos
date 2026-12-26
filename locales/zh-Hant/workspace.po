@@ -17,6 +17,12 @@ msgstr "語言伺服器"
 msgid "A newer version of Zed changed the database."
 msgstr "較新版本的 ForgeKairos 已變更資料庫。"
 
+msgid "Allow all {operations} through Zed, from any requester. Not limited to these packages or arguments, or to a specific Node/npm executable."
+msgstr "允許所有要求者透過 ForgeKairos 執行此類作業：{operations}。適用範圍不限於這些套件或引數，也不限於特定的 Node/npm 執行檔。"
+
+msgid "Allow this operation for this resource from any requester."
+msgstr "允許所有要求者對此資源執行此作業。"
+
 msgid "Are you sure you want to restart?"
 msgstr "確定要重新啟動嗎？"
 
@@ -115,6 +121,18 @@ msgstr "無法將拖放的路徑轉換為 WSL 路徑"
 
 msgid "Customize Keymaps"
 msgstr "自訂按鍵對應"
+
+msgid "Deny all pending requests"
+msgstr "拒絕所有待處理的要求"
+
+msgid "Deny all {operations} through Zed, from any requester. Not limited to these packages or arguments, or to a specific Node/npm executable."
+msgstr "拒絕所有要求者透過 ForgeKairos 執行此類作業：{operations}。適用範圍不限於這些套件或引數，也不限於特定的 Node/npm 執行檔。"
+
+msgid "Deny this operation for this resource from any requester."
+msgstr "拒絕所有要求者對此資源執行此作業。"
+
+msgid "Details"
+msgstr "詳細資料"
 
 msgid "Discard Edits"
 msgstr "捨棄編輯"
@@ -221,6 +239,9 @@ msgstr "標題大小"
 msgid "Hide Button"
 msgstr "隱藏按鈕"
 
+msgid "Hide details"
+msgstr "隱藏詳細資料"
+
 msgid "Hide {icon_tooltip}"
 msgstr "隱藏 {icon_tooltip}"
 
@@ -278,8 +299,14 @@ msgstr "新視窗"
 msgid "New…"
 msgstr "新增…"
 
+msgid "Next request"
+msgstr "下一個要求"
+
 msgid "No matching channel was found. Please check the link and try again."
 msgstr "找不到相符的頻道。請檢查連結後再試一次。"
+
+msgid "Node.js executable path lookups"
+msgstr "Node.js 執行檔路徑查詢"
 
 msgid "Open"
 msgstr "開啟"
@@ -332,6 +359,9 @@ msgstr "概觀"
 msgid "Overwrite"
 msgstr "覆寫"
 
+msgid "Permission required"
+msgstr "需要授權"
+
 msgid "Pin Tab"
 msgstr "釘選分頁"
 
@@ -343,6 +373,9 @@ msgstr "請登入以繼續。"
 
 msgid "Pop Out to New Window"
 msgstr "彈出至新視窗"
+
+msgid "Previous request"
+msgstr "上一個要求"
 
 msgid "Project settings from being applied"
 msgstr "專案設定的套用"
@@ -554,11 +587,26 @@ msgstr "您無法變更他人專案的資料夾"
 msgid "Your are running an unsupported version of Zed. Please update to continue."
 msgstr "您正在執行不受支援的 ForgeKairos 版本。請更新以繼續。"
 
+msgid "bundled npm version checks (npm --version)"
+msgstr "內建 npm 版本檢查（npm --version）"
+
 msgid "empty project"
 msgstr "空專案"
 
+msgid "npm installs"
+msgstr "npm 安裝"
+
+msgid "npm registry version lookups"
+msgstr "npm 登錄庫版本查詢"
+
+msgid "other npm subcommands"
+msgstr "其他 npm 子命令"
+
 msgid "{display_path} is inside a WSL filesystem, some features may not work unless you open it with WSL remote"
 msgstr "{display_path} 位於 WSL 檔案系統中，某些功能可能無法運作，除非使用 WSL 遠端開啟"
+
+msgid "{position} of {pending_count}"
+msgstr "{position} / {pending_count}"
 
 msgid "{server} asks to open this address in your browser:\n\n{url}"
 msgstr "{server} 要求在瀏覽器中開啟此網址：\n\n{url}"
@@ -594,3 +642,15 @@ msgstr "放大"
 msgctxt "pane"
 msgid "Zoom Out"
 msgstr "縮小"
+
+msgctxt "resource approval"
+msgid "Allow"
+msgstr "允許"
+
+msgctxt "resource approval"
+msgid "Always"
+msgstr "一律"
+
+msgctxt "resource approval"
+msgid "Deny"
+msgstr "拒絕"

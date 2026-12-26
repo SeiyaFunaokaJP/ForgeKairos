@@ -96,7 +96,7 @@ Currently the inspector has special rendering in the UI, but maybe it could just
 
 ## Pull more inspector logic out of GPUI
 
-Currently `crates/gpui/inspector.rs` and `crates/inspector_ui/inspector.rs` are quite entangled.  It seems cleaner to pull as much logic a possible out of GPUI.
+Currently `third_party/gpui/crates/gpui/src/inspector.rs` and `crates/inspector_ui/inspector.rs` are quite entangled.  It seems cleaner to pull as much logic a possible out of GPUI.
 
 ## Cleaner lifecycle for inspector state viewers / editors
 

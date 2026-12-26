@@ -20,7 +20,9 @@ use gpui::{
 };
 use http_client::{EgressPolicy, EgressPolicyHandle, HttpClient};
 use language::{Buffer, BufferEvent, LanguageRegistry, proto::serialize_operation};
-use node_runtime::NodeRuntime;
+use managed_resources::{
+    ManagedResourceStore, ResourcePermission, ResourcePermissions, StateUpdated,
+};
 use project::{
     AgentRegistryStore, LspStore, LspStoreEvent, ManifestTree, PrettierStore, ProjectEnvironment,
     ProjectPath, ToolchainStore, WorktreeId,
@@ -48,7 +50,7 @@ use rpc::{
 };
 use smol::process::Child;
 
-use settings::{Settings as _, SettingsLocation, initial_server_settings_content};
+use settings::{Settings as _, SettingsLocation, SettingsStore, initial_server_settings_content};
 use std::{
     cell::RefCell,
     mem,
@@ -69,6 +71,7 @@ use zeroize::Zeroize as _;
 
 pub struct HeadlessProject {
     pub fs: Arc<dyn Fs>,
+    pub managed_resources: Entity<ManagedResourceStore>,
     pub session: AnyProtoClient,
     pub worktree_store: Entity<WorktreeStore>,
     pub buffer_store: Entity<BufferStore>,
@@ -128,11 +131,27 @@ pub struct HeadlessProject {
     _search_buffer_sender: Task<()>,
 }
 
+#[derive(settings::RegisterSetting)]
+struct ManagedResourceSettings(ResourcePermissions);
+
+impl settings::Settings for ManagedResourceSettings {
+    fn from_settings(content: &settings::SettingsContent) -> Self {
+        Self(
+            content
+                .experimental
+                .permissions
+                .clone()
+                .expect("default resource permissions")
+                .into(),
+        )
+    }
+}
+
 pub struct HeadlessAppState {
     pub session: AnyProtoClient,
     pub fs: Arc<dyn Fs>,
     pub http_client: Arc<dyn HttpClient>,
-    pub node_runtime: NodeRuntime,
+    pub managed_resources: Entity<ManagedResourceStore>,
     pub languages: Arc<LanguageRegistry>,
     pub extension_host_proxy: Arc<ExtensionHostProxy>,
     pub startup_time: Instant,
@@ -141,7 +160,7 @@ pub struct HeadlessAppState {
 pub struct HeadlessHostState {
     pub fs: Arc<dyn Fs>,
     pub http_client: Arc<dyn HttpClient>,
-    pub node_runtime: NodeRuntime,
+    pub managed_resources: Entity<ManagedResourceStore>,
     pub languages: Arc<LanguageRegistry>,
     pub extension_host_proxy: Arc<ExtensionHostProxy>,
     pub startup_time: Instant,
@@ -158,7 +177,8 @@ pub struct HeadlessHostState {
 pub struct HeadlessHost {
     pub fs: Arc<dyn Fs>,
     pub http_client: Arc<dyn HttpClient>,
-    pub node_runtime: NodeRuntime,
+    pub managed_resources: Entity<ManagedResourceStore>,
+    _resource_settings_subscriptions: [gpui::Subscription; 2],
     pub languages: Arc<LanguageRegistry>,
     pub extensions: Entity<HeadlessExtensionStore>,
     /// The allowlist gating this process's own `HttpClient` (ADR-F11); see
@@ -177,7 +197,7 @@ impl HeadlessHost {
         HeadlessHostState {
             fs,
             http_client,
-            node_runtime,
+            managed_resources,
             languages,
             extension_host_proxy: proxy,
             startup_time,
@@ -201,7 +221,27 @@ impl HeadlessHost {
         });
 
         debug_adapter_extension::init(proxy.clone(), cx);
-        languages::init(languages.clone(), fs.clone(), node_runtime.clone(), cx);
+        languages::init(languages.clone(), fs.clone(), managed_resources.clone(), cx);
+
+        // Here rather than in each project: the store and the settings file
+        // are the process's, so every project would write and apply the same
+        // snapshot again.
+        let outgoing = cx.subscribe(&managed_resources, |this, _, event: &StateUpdated, cx| {
+            let snapshot = event.0.clone().into_content();
+            let written = cx.global::<SettingsStore>().update_server_settings_file(
+                this.fs.clone(),
+                move |settings| {
+                    settings.experimental.permissions = Some(snapshot);
+                },
+            );
+            cx.spawn(async move |_, _| written.await?)
+                .detach_and_log_err(cx);
+        });
+        let incoming = cx.observe_global::<SettingsStore>(|this, cx| {
+            let snapshot = ManagedResourceSettings::get_global(cx).0.clone();
+            this.managed_resources
+                .update(cx, |store, cx| store.replace_state(snapshot, cx));
+        });
 
         // Deliberately *not* on the IDE lane (ADR-F38): the ACP registry and
         // the agent binaries it points at are AI infrastructure, and the local
@@ -229,14 +269,15 @@ impl HeadlessHost {
             http_client::ide_lane(http_client.clone()),
             paths::remote_extensions_dir().to_path_buf(),
             proxy,
-            node_runtime.clone(),
+            managed_resources.clone(),
             cx,
         );
 
         Self {
             fs,
             http_client,
-            node_runtime,
+            managed_resources,
+            _resource_settings_subscriptions: [incoming, outgoing],
             languages,
             extensions,
             egress_policy,
@@ -296,6 +337,54 @@ impl HeadlessProject {
         project::project_launch_approvals::ProjectLaunchApprovals::mark_process_headless(cx);
     }
 
+    pub fn create_managed_resources(
+        session: AnyProtoClient,
+        cx: &mut App,
+    ) -> Entity<ManagedResourceStore> {
+        Self::create_managed_resources_with_session_source(move || Some(session.clone()), cx)
+    }
+
+    /// The store is one per process and is made before any session exists
+    /// (ADR-F45), so each approval is asked for on the session `session_source`
+    /// names at that moment, and refused when it names none.
+    pub fn create_managed_resources_with_session_source(
+        session_source: impl Fn() -> Option<AnyProtoClient> + 'static,
+        cx: &mut App,
+    ) -> Entity<ManagedResourceStore> {
+        cx.new(|cx| {
+            ManagedResourceStore::new(
+                ManagedResourceSettings::get_global(cx).0.clone(),
+                move |request, cx| {
+                    let Some(session) = session_source() else {
+                        log::warn!(
+                            "no client is connected to approve this request, so it is denied: {}",
+                            request.summary()
+                        );
+                        return Task::ready(ResourcePermission::Denied);
+                    };
+                    let Some(request_json) = serde_json::to_string(&request).log_err() else {
+                        return Task::ready(ResourcePermission::Denied);
+                    };
+                    let response = session.request(proto::ResourceApprovalRequest {
+                        project_id: REMOTE_SERVER_PROJECT_ID,
+                        request_json,
+                    });
+                    cx.spawn(async move |_| {
+                        if response
+                            .await
+                            .log_err()
+                            .is_some_and(|response| response.allowed)
+                        {
+                            ResourcePermission::Allowed
+                        } else {
+                            ResourcePermission::Denied
+                        }
+                    })
+                },
+            )
+        })
+    }
+
     /// A project that is the only thing its process serves: it brings its own
     /// [`HeadlessHost`], and closing it ends the process.
     pub fn new(
@@ -303,7 +392,7 @@ impl HeadlessProject {
             session,
             fs,
             http_client,
-            node_runtime,
+            managed_resources,
             languages,
             extension_host_proxy,
             startup_time,
@@ -316,7 +405,7 @@ impl HeadlessProject {
                 HeadlessHostState {
                     fs,
                     http_client,
-                    node_runtime,
+                    managed_resources,
                     languages,
                     extension_host_proxy,
                     startup_time,
@@ -341,7 +430,7 @@ impl HeadlessProject {
         let (
             fs,
             http_client,
-            node_runtime,
+            managed_resources,
             languages,
             extensions,
             egress_policy,
@@ -353,7 +442,7 @@ impl HeadlessProject {
             (
                 host.fs.clone(),
                 host.http_client.clone(),
-                host.node_runtime.clone(),
+                host.managed_resources.clone(),
                 host.languages.clone(),
                 host.extensions.clone(),
                 host.egress_policy.clone(),
@@ -412,7 +501,7 @@ impl HeadlessProject {
             let mut dap_store = DapStore::new_local(
                 // ADR-F38: debug adapters are IDE tooling here too.
                 http_client::ide_lane(http_client.clone()),
-                node_runtime.clone(),
+                managed_resources.clone(),
                 fs.clone(),
                 environment.clone(),
                 toolchain_store.read(cx).as_language_toolchain_store(),
@@ -439,7 +528,7 @@ impl HeadlessProject {
 
         let prettier_store = cx.new(|cx| {
             PrettierStore::new(
-                node_runtime.clone(),
+                managed_resources.clone(),
                 fs.clone(),
                 languages.clone(),
                 worktree_store.clone(),
@@ -516,7 +605,7 @@ impl HeadlessProject {
 
         let agent_server_store = cx.new(|cx| {
             let mut agent_server_store = AgentServerStore::local(
-                node_runtime.clone(),
+                managed_resources.clone(),
                 fs.clone(),
                 environment.clone(),
                 http_client.clone(),
@@ -695,6 +784,7 @@ impl HeadlessProject {
 
         HeadlessProject {
             next_entry_id: Default::default(),
+            managed_resources,
             session,
             settings_observer,
             egress_policy,

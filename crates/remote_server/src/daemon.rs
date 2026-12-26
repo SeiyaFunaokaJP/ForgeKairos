@@ -1103,7 +1103,7 @@ mod tests {
     use gpui::TestAppContext;
     use http_client::{AllowlistedHttpClient, BlockedHttpClient, EgressPolicyHandle, HttpClient};
     use language::LanguageRegistry;
-    use node_runtime::NodeRuntime;
+    use managed_resources::ManagedResourceStore;
     use rpc::proto::{
         self, EnvelopedMessage as _, REMOTE_SERVER_PROJECT_ID,
         forgekairos::FORGEKAIROS_WIRE_REVISION,
@@ -1126,12 +1126,13 @@ mod tests {
             HeadlessProject::init(cx);
         });
         let fs = FakeFs::new(cx.executor());
+        let managed_resources = cx.new(|_| ManagedResourceStore::default());
         let host = cx.new(|cx| {
             HeadlessHost::new(
                 HeadlessHostState {
                     fs: fs.clone(),
                     http_client,
-                    node_runtime: NodeRuntime::unavailable(),
+                    managed_resources,
                     languages: Arc::new(LanguageRegistry::new(cx.background_executor().clone())),
                     extension_host_proxy: Arc::new(ExtensionHostProxy::new()),
                     startup_time: Instant::now(),

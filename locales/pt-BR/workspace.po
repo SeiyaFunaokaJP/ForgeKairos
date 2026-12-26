@@ -17,6 +17,12 @@ msgstr "Um servidor de linguagem"
 msgid "A newer version of Zed changed the database."
 msgstr "Uma versão mais recente do ForgeKairos alterou o banco de dados."
 
+msgid "Allow all {operations} through Zed, from any requester. Not limited to these packages or arguments, or to a specific Node/npm executable."
+msgstr "Permite todas as {operations} pelo ForgeKairos, seja qual for o solicitante. Não se limita a estes pacotes ou argumentos nem a um executável específico do Node/npm."
+
+msgid "Allow this operation for this resource from any requester."
+msgstr "Permite esta operação neste recurso, seja qual for o solicitante."
+
 msgid "Are you sure you want to restart?"
 msgstr "Tem certeza de que deseja reiniciar?"
 
@@ -115,6 +121,18 @@ msgstr "Não foi possível converter os caminhos adicionados por arrastar e solt
 
 msgid "Customize Keymaps"
 msgstr "Personalizar mapas de teclas"
+
+msgid "Deny all pending requests"
+msgstr "Negar todas as solicitações pendentes"
+
+msgid "Deny all {operations} through Zed, from any requester. Not limited to these packages or arguments, or to a specific Node/npm executable."
+msgstr "Nega todas as {operations} pelo ForgeKairos, seja qual for o solicitante. Não se limita a estes pacotes ou argumentos nem a um executável específico do Node/npm."
+
+msgid "Deny this operation for this resource from any requester."
+msgstr "Nega esta operação neste recurso, seja qual for o solicitante."
+
+msgid "Details"
+msgstr "Detalhes"
 
 msgid "Discard Edits"
 msgstr "Descartar edições"
@@ -221,6 +239,9 @@ msgstr "Tamanhos dos títulos"
 msgid "Hide Button"
 msgstr "Ocultar botão"
 
+msgid "Hide details"
+msgstr "Ocultar detalhes"
+
 msgid "Hide {icon_tooltip}"
 msgstr "Ocultar {icon_tooltip}"
 
@@ -278,8 +299,14 @@ msgstr "Nova janela"
 msgid "New…"
 msgstr "Novo…"
 
+msgid "Next request"
+msgstr "Próxima solicitação"
+
 msgid "No matching channel was found. Please check the link and try again."
 msgstr "Nenhum canal correspondente foi encontrado. Verifique o link e tente novamente."
+
+msgid "Node.js executable path lookups"
+msgstr "consultas do caminho do executável do Node.js"
 
 msgid "Open"
 msgstr "Abrir"
@@ -332,6 +359,9 @@ msgstr "Visão geral"
 msgid "Overwrite"
 msgstr "Sobrescrever"
 
+msgid "Permission required"
+msgstr "Permissão necessária"
+
 msgid "Pin Tab"
 msgstr "Fixar aba"
 
@@ -343,6 +373,9 @@ msgstr "Entre para continuar."
 
 msgid "Pop Out to New Window"
 msgstr "Destacar em nova janela"
+
+msgid "Previous request"
+msgstr "Solicitação anterior"
 
 msgid "Project settings from being applied"
 msgstr "Configurações do projeto de serem aplicadas"
@@ -554,11 +587,26 @@ msgstr "Você não pode alterar as pastas do projeto de outra pessoa"
 msgid "Your are running an unsupported version of Zed. Please update to continue."
 msgstr "Você está executando uma versão não suportada do ForgeKairos. Atualize para continuar."
 
+msgid "bundled npm version checks (npm --version)"
+msgstr "verificações de versão do npm incluído (npm --version)"
+
 msgid "empty project"
 msgstr "projeto vazio"
 
+msgid "npm installs"
+msgstr "instalações do npm"
+
+msgid "npm registry version lookups"
+msgstr "consultas de versão no registro do npm"
+
+msgid "other npm subcommands"
+msgstr "demais execuções de subcomandos do npm"
+
 msgid "{display_path} is inside a WSL filesystem, some features may not work unless you open it with WSL remote"
 msgstr "{display_path} está dentro de um sistema de arquivos WSL; alguns recursos podem não funcionar a menos que você o abra com o WSL remoto"
+
+msgid "{position} of {pending_count}"
+msgstr "{position} de {pending_count}"
 
 msgid "{server} asks to open this address in your browser:\n\n{url}"
 msgstr "{server} pede para abrir este endereço no seu navegador:\n\n{url}"
@@ -594,3 +642,15 @@ msgstr "Ampliar"
 msgctxt "pane"
 msgid "Zoom Out"
 msgstr "Reduzir"
+
+msgctxt "resource approval"
+msgid "Allow"
+msgstr "Permitir"
+
+msgctxt "resource approval"
+msgid "Always"
+msgstr "Sempre"
+
+msgctxt "resource approval"
+msgid "Deny"
+msgstr "Negar"

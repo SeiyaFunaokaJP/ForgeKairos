@@ -17,6 +17,12 @@ msgstr "Ein Sprachserver"
 msgid "A newer version of Zed changed the database."
 msgstr "Eine neuere Version von ForgeKairos hat die Datenbank geändert."
 
+msgid "Allow all {operations} through Zed, from any requester. Not limited to these packages or arguments, or to a specific Node/npm executable."
+msgstr "Lässt alle {operations} über ForgeKairos zu, unabhängig davon, wer sie anfordert. Gilt nicht nur für diese Pakete oder Argumente und nicht nur für eine bestimmte ausführbare Node-/npm-Datei."
+
+msgid "Allow this operation for this resource from any requester."
+msgstr "Lässt diesen Vorgang für diese Ressource zu, unabhängig davon, wer ihn anfordert."
+
 msgid "Are you sure you want to restart?"
 msgstr "Möchten Sie wirklich neu starten?"
 
@@ -115,6 +121,18 @@ msgstr "Die abgelegten Pfade konnten nicht in WSL-Pfade umgewandelt werden"
 
 msgid "Customize Keymaps"
 msgstr "Keymaps anpassen"
+
+msgid "Deny all pending requests"
+msgstr "Alle ausstehenden Anfragen ablehnen"
+
+msgid "Deny all {operations} through Zed, from any requester. Not limited to these packages or arguments, or to a specific Node/npm executable."
+msgstr "Lehnt alle {operations} über ForgeKairos ab, unabhängig davon, wer sie anfordert. Gilt nicht nur für diese Pakete oder Argumente und nicht nur für eine bestimmte ausführbare Node-/npm-Datei."
+
+msgid "Deny this operation for this resource from any requester."
+msgstr "Lehnt diesen Vorgang für diese Ressource ab, unabhängig davon, wer ihn anfordert."
+
+msgid "Details"
+msgstr "Details"
 
 msgid "Discard Edits"
 msgstr "Änderungen verwerfen"
@@ -221,6 +239,9 @@ msgstr "Überschriftgrößen"
 msgid "Hide Button"
 msgstr "Schaltfläche ausblenden"
 
+msgid "Hide details"
+msgstr "Details ausblenden"
+
 msgid "Hide {icon_tooltip}"
 msgstr "{icon_tooltip} ausblenden"
 
@@ -278,8 +299,14 @@ msgstr "Neues Fenster"
 msgid "New…"
 msgstr "Neu…"
 
+msgid "Next request"
+msgstr "Nächste Anfrage"
+
 msgid "No matching channel was found. Please check the link and try again."
 msgstr "Es wurde kein passender Kanal gefunden. Bitte prüfen Sie den Link, und versuchen Sie es erneut."
+
+msgid "Node.js executable path lookups"
+msgstr "Abfragen des Pfads der ausführbaren Node.js-Datei"
 
 msgid "Open"
 msgstr "Öffnen"
@@ -332,6 +359,9 @@ msgstr "Übersicht"
 msgid "Overwrite"
 msgstr "Überschreiben"
 
+msgid "Permission required"
+msgstr "Genehmigung erforderlich"
+
 msgid "Pin Tab"
 msgstr "Tab anheften"
 
@@ -343,6 +373,9 @@ msgstr "Melden Sie sich an, um fortzufahren."
 
 msgid "Pop Out to New Window"
 msgstr "In neues Fenster auslagern"
+
+msgid "Previous request"
+msgstr "Vorherige Anfrage"
 
 msgid "Project settings from being applied"
 msgstr "Anwenden von Projekteinstellungen"
@@ -554,11 +587,26 @@ msgstr "Die Ordner des Projekts einer anderen Person können nicht geändert wer
 msgid "Your are running an unsupported version of Zed. Please update to continue."
 msgstr "Sie verwenden eine nicht unterstützte Version von ForgeKairos. Bitte aktualisieren Sie, um fortzufahren."
 
+msgid "bundled npm version checks (npm --version)"
+msgstr "Versionsprüfungen des mitgelieferten npm (npm --version)"
+
 msgid "empty project"
 msgstr "leeres Projekt"
 
+msgid "npm installs"
+msgstr "npm-Installationen"
+
+msgid "npm registry version lookups"
+msgstr "Versionsabfragen bei der npm-Registry"
+
+msgid "other npm subcommands"
+msgstr "übrigen npm-Unterbefehle"
+
 msgid "{display_path} is inside a WSL filesystem, some features may not work unless you open it with WSL remote"
 msgstr "{display_path} befindet sich in einem WSL-Dateisystem. Einige Funktionen funktionieren möglicherweise nicht, sofern Sie es nicht mit WSL Remote öffnen."
+
+msgid "{position} of {pending_count}"
+msgstr "{position} von {pending_count}"
 
 msgid "{server} asks to open this address in your browser:\n\n{url}"
 msgstr "{server} möchte diese Adresse in Ihrem Browser öffnen:\n\n{url}"
@@ -594,3 +642,15 @@ msgstr "Vergrößern"
 msgctxt "pane"
 msgid "Zoom Out"
 msgstr "Verkleinern"
+
+msgctxt "resource approval"
+msgid "Allow"
+msgstr "Zulassen"
+
+msgctxt "resource approval"
+msgid "Always"
+msgstr "Immer"
+
+msgctxt "resource approval"
+msgid "Deny"
+msgstr "Ablehnen"

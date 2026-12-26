@@ -31,7 +31,7 @@
 //! move below it as they do in a timeline.
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 use crate::mermaid_model::{INDENT, first_statement_line, join_lines, keyword_tail, scan_preamble};
@@ -1371,7 +1371,7 @@ fn preserved_at(
 mod tests {
     use super::*;
     use crate::{MermaidTheme, render_to_svg};
-    use merman::{Engine, ParseOptions};
+    use merman::{MermaidEngine, ParseOptions};
     use serde_json::Value;
 
     const TEMPLATE: &str = "architecture-beta\n    %% group はまとまり、service は部品。:L :R :T :B で線をつなぐ辺を決める\n    group app(cloud)[\"アプリ\"]\n    service web(server)[\"Web サーバー\"] in app\n    service db(database)[\"データベース\"] in app\n    service disk(disk)[\"ストレージ\"] in app\n    web:R -- L:db\n    web:B -- T:disk";
@@ -1411,7 +1411,7 @@ mod tests {
     /// source decides. The title is trimmed because `merman` keeps the spaces
     /// after the first one.
     fn merman_model(source: &str) -> Option<Value> {
-        let parsed = Engine::new()
+        let parsed = MermaidEngine::new()
             .parse_diagram_sync(source, ParseOptions::strict())
             .ok()??;
         let model = parsed.model;

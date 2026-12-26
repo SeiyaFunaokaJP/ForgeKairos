@@ -10,8 +10,8 @@
 //! checks the result by drawing the chart again in any case.
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
-use merman::{Engine, ParseOptions};
+use merman::model::presentation::RenderSemanticModel;
+use merman::{MermaidEngine, ParseOptions};
 
 const DAY: i64 = 86_400_000;
 const HOUR: i64 = 3_600_000;
@@ -34,7 +34,7 @@ pub(super) struct TaskTime {
 /// Where every task of `source` starts and ends, in the order the fence
 /// writes them.
 pub(super) fn task_times(source: &str) -> Result<Vec<TaskTime>> {
-    let parsed = Engine::new()
+    let parsed = MermaidEngine::new()
         .parse_diagram_for_render_model_sync(source, ParseOptions::strict())
         .map_err(|error| anyhow!("{error}"))?
         .ok_or_else(|| anyhow!(i18n::t!("Mermaid could not read this as a diagram")))?;

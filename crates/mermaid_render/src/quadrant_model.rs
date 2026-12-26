@@ -30,7 +30,7 @@
 use std::ops::Range;
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 use crate::journey_model::text_after_directive;
@@ -789,8 +789,13 @@ fn preserved_at(
 /// The ways a label can be written, in the order they are tried: as it is
 /// and in double quotes, or the other way round for a text that is not only
 /// letters, digits and spaces. `merman` reads far more without quotes than
-/// Mermaid does, whose lexer stops at most punctuation and symbols.
+/// Mermaid does, whose lexer stops at most punctuation and symbols. A text with
+/// a `"` in it has no spelling: Mermaid takes every one as the edge of a quoted
+/// part, though `merman` reads some of them as text.
 fn text_tokens(text: &str) -> Vec<String> {
+    if text.contains('"') {
+        return Vec::new();
+    }
     let bare = text.to_string();
     let quoted = format!("\"{text}\"");
     if text
@@ -1039,7 +1044,7 @@ pub fn normalized_quadrant_styles(styles: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::{MermaidTheme, render_to_svg};
-    use merman::{Engine, ParseOptions};
+    use merman::{MermaidEngine, ParseOptions};
 
     /// The template `markdown::InsertMermaidDiagram` inserts, copied from
     /// `editor::actions::MermaidDiagramKind::QuadrantChart`; the editor's own
@@ -1091,7 +1096,7 @@ mod tests {
     /// coordinates and the styles compare as a whole. The points are put back
     /// in the order they are written, which `merman` reverses.
     fn merman_reading(source: &str) -> serde_json::Value {
-        let parsed = Engine::new()
+        let parsed = MermaidEngine::new()
             .parse_diagram_for_render_model_sync(source, ParseOptions::strict())
             .unwrap_or_else(|error| panic!("merman should read {source}: {error}"))
             .unwrap_or_else(|| panic!("merman should find a diagram in {source}"));
@@ -1110,7 +1115,7 @@ mod tests {
     }
 
     fn merman_title(source: &str) -> Option<String> {
-        let parsed = Engine::new()
+        let parsed = MermaidEngine::new()
             .parse_diagram_for_render_model_sync(source, ParseOptions::strict())
             .ok()
             .flatten()?;
@@ -1320,7 +1325,7 @@ mod tests {
         });
         document.quadrants = [
             Some("%% 注意".to_string()),
-            Some("\"引用\"で始まらない".to_string()),
+            Some("'引用'で始まる".to_string()),
             None,
             Some("quadrant-4".to_string()),
         ];
@@ -1342,6 +1347,17 @@ mod tests {
 
         for name in ["", " a", "改行\nあり"] {
             assert!(!is_valid_quadrant_point_name(name), "{name}");
+        }
+        for text in ["6\" pipe", "a \"b\"", "\"引用\"で始まる", "\""] {
+            assert!(!is_valid_quadrant_label(text), "{text}");
+            assert!(!is_valid_quadrant_point_name(text), "{text}");
+            assert!(
+                !is_valid_quadrant_axis(&QuadrantAxis {
+                    low: text.to_string(),
+                    high: None,
+                }),
+                "{text}"
+            );
         }
         for title in ["a; b", "a %% b", " a"] {
             assert!(!is_valid_quadrant_title(title), "{title}");
@@ -1429,7 +1445,7 @@ mod tests {
         assert!(error.contains("HTML"), "{error}");
         let emitted = emit_quadrant(&document);
         assert!(
-            Engine::new()
+            MermaidEngine::new()
                 .parse_diagram_for_render_model_sync(&emitted, ParseOptions::strict())
                 .is_err(),
             "the refused label should be one merman cannot read:\n{emitted}"
@@ -1445,8 +1461,9 @@ mod tests {
         assert_renders(&emitted);
 
         // A `-->` inside an attribute that is never closed before the `>` is
-        // not rewritten, and reads the same way in both.
-        assert!(is_valid_quadrant_label("<b c=\"a-->b\">L</b>"));
+        // not rewritten, but Mermaid takes no `"` in a label either way.
+        assert!(!has_rewritten_html_attribute("<b c=\"a-->b\">L</b>"));
+        assert!(!is_valid_quadrant_label("<b c=\"a-->b\">L</b>"));
     }
 
     #[test]

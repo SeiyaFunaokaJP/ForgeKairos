@@ -23,6 +23,9 @@ msgstr "A path the agent asked to see read-only, as something it needs to run, i
 msgid "About Zed"
 msgstr "About ForgeKairos"
 
+msgid "Allow all {operations} through Zed, from any requester. Not limited to these packages or arguments, or to a specific Node/npm executable."
+msgstr "Allow all {operations} through ForgeKairos, from any requester. Not limited to these packages or arguments, or to a specific Node/npm executable."
+
 msgid "An HTTP server: Zed connects to the URL and talks to it over HTTP. The host it connects to is subject to the network allowlist."
 msgstr "An HTTP server: ForgeKairos connects to the URL and talks to it over HTTP. The host it connects to is subject to the network allowlist."
 
@@ -84,6 +87,9 @@ msgid "Creates \"{branch}\" on top of the base \"{base}\" from the box's {count}
 msgid_plural "Creates \"{branch}\" on top of the base \"{base}\" by squashing the box's {count} commits into one.\nThe work is done on the scratch branch \"{scratch}\", and then Zed returns to \"{origin}\"."
 msgstr[0] "Creates \"{branch}\" on top of the base \"{base}\" from the box's {count} commit.\nThe work is done on the scratch branch \"{scratch}\", and then ForgeKairos returns to \"{origin}\"."
 msgstr[1] "Creates \"{branch}\" on top of the base \"{base}\" by squashing the box's {count} commits into one.\nThe work is done on the scratch branch \"{scratch}\", and then ForgeKairos returns to \"{origin}\"."
+
+msgid "Deny all {operations} through Zed, from any requester. Not limited to these packages or arguments, or to a specific Node/npm executable."
+msgstr "Deny all {operations} through ForgeKairos, from any requester. Not limited to these packages or arguments, or to a specific Node/npm executable."
 
 msgid "Downloading Zed Update…"
 msgstr "Downloading ForgeKairos Update…"
@@ -297,6 +303,12 @@ msgstr "This server starts in an empty folder of ForgeKairos's own, not in the p
 
 msgid "This view lets you determine the current context stack for creating custom key bindings in Zed. When a keyboard shortcut is triggered, it also shows all the possible contexts it could have triggered in, and which one matched."
 msgstr "This view lets you determine the current context stack for creating custom key bindings in ForgeKairos. When a keyboard shortcut is triggered, it also shows all the possible contexts it could have triggered in, and which one matched."
+
+msgid "Title saved in Zed. Could not connect to the agent: {error}"
+msgstr "Title saved in ForgeKairos. Could not connect to the agent: {error}"
+
+msgid "Title saved in Zed. The agent could not save it: {error}"
+msgstr "Title saved in ForgeKairos. The agent could not save it: {error}"
 
 msgid "To use OpenCode models in Zed, you need an API key."
 msgstr "To use OpenCode models in ForgeKairos, you need an API key."
@@ -767,6 +779,10 @@ msgstr "Whether to use the system provided prompts.\nWhen set to false, ForgeKai
 msgctxt "settings schema"
 msgid "Zed draws its own window decorations/titlebar (client-side decoration)."
 msgstr "ForgeKairos draws its own window decorations/titlebar (client-side decoration)."
+
+msgctxt "settings schema"
+msgid "Zed may check for, install, and update its managed binaries."
+msgstr "ForgeKairos may check for, install, and update its managed binaries."
 
 msgctxt "settings schema"
 msgid "Zed's Prettier integration settings.\nAllows to enable/disable formatting with Prettier\nand configure default Prettier, used when no project-level Prettier installation is found.\n\nDefault: off"

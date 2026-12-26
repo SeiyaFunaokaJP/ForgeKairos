@@ -503,7 +503,7 @@ fn class_problem(declaration: &ClassDecl) -> Option<SharedString> {
         .find(|member| !is_valid_block_member_text(member))
         .map(|member| {
             SharedString::from(i18n::t!(
-                "The member \"{member}\" is not valid (no line starting with `}}`, no `%%{{`, and no leading or trailing whitespace)."
+                "The member \"{member}\" is not valid (no `{{` or `}}`, and no leading or trailing whitespace)."
             ))
         })
 }

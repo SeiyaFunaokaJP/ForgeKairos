@@ -410,6 +410,12 @@ msgstr "打开日志文件位置"
 msgid "Open Log in Editor"
 msgstr "在编辑器中打开日志"
 
+msgid "Open Output in Editor"
+msgstr "在编辑器中打开输出"
+
+msgid "Open Selection in Editor"
+msgstr "在编辑器中打开所选内容"
+
 msgid "Open Settings"
 msgstr "打开设置"
 

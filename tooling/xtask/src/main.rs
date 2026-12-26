@@ -34,8 +34,6 @@ enum CliCommand {
     WslSandboxTests(tasks::wsl_sandbox_tests::WslSandboxTestsArgs),
     /// Downloads the pinned `webrtc-sys` release and configures `LK_CUSTOM_WEBRTC`.
     SetupWebrtc(tasks::setup_webrtc::SetupWebrtcArgs),
-    /// Builds GPUI web examples and serves them.
-    WebExamples(tasks::web_examples::WebExamplesArgs),
     Workflows(tasks::workflows::GenerateWorkflowArgs),
     CheckWorkflows(tasks::workflow_checks::WorkflowValidationArgs),
 }
@@ -67,7 +65,6 @@ fn main() -> Result<()> {
         CliCommand::SandboxTests(args) => tasks::sandbox_tests::run_sandbox_tests(args),
         CliCommand::WslSandboxTests(args) => tasks::wsl_sandbox_tests::run_wsl_sandbox_tests(args),
         CliCommand::SetupWebrtc(args) => tasks::setup_webrtc::run_setup_webrtc(args),
-        CliCommand::WebExamples(args) => tasks::web_examples::run_web_examples(args),
         CliCommand::Workflows(args) => tasks::workflows::run_workflows(args),
         CliCommand::CheckWorkflows(args) => tasks::workflow_checks::validate(args),
     }

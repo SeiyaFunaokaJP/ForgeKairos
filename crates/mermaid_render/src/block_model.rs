@@ -38,7 +38,7 @@
 use std::collections::HashMap;
 
 use anyhow::{Result, anyhow, bail};
-use merman::diagram::RenderSemanticModel;
+use merman::model::presentation::RenderSemanticModel;
 
 use crate::flowchart_model::{PreservedLine, PreservedPosition};
 use crate::mermaid_model::{INDENT, first_statement_line, keyword_tail, scan_preamble};
@@ -657,6 +657,9 @@ impl BlockDocument {
                                 "There is no block `{target}` to give the class `{class_name}` to."
                             ));
                         }
+                        if !is_valid_block_target(target) {
+                            return Some(invalid_target_message(target));
+                        }
                     }
                     if !is_valid_block_class_name(class_name) {
                         return Some(i18n::t!(
@@ -669,6 +672,9 @@ impl BlockDocument {
                         return Some(i18n::t!(
                             "There is no block `{target}` to give the style to."
                         ));
+                    }
+                    if !is_valid_block_target(target) {
+                        return Some(invalid_target_message(target));
                     }
                     if !is_valid_block_css(css) {
                         return Some(i18n::t!(
@@ -932,6 +938,11 @@ fn item_error(item: &BlockItem) -> Option<String> {
 }
 
 fn invalid_id_message(id: &str) -> String {
+    if let Some(keyword) = keyword_read_at_start(id) {
+        return i18n::t!(
+            "The ID `{id}` cannot be used because Mermaid reads the `{keyword}` at its start as a keyword."
+        );
+    }
     i18n::t!(
         "The ID `{id}` cannot be used (spaces and the symbols ( ) [ ] {{ }} < > : - \" ' , % = ~ ; # & | \\ / ` are not allowed, nor are end / space / columns / class / classDef / style / block / root)."
     )
@@ -976,6 +987,37 @@ pub fn is_valid_block_id(id: &str) -> bool {
                 )
         })
         && !RESERVED_IDS.contains(&id)
+        && keyword_read_at_start(id).is_none()
+}
+
+/// The keyword that is read at the start of `id` although the id goes on.
+/// Mermaid ends these four at anything but an ASCII letter, a digit or `_`
+/// (`end表`, `block.x`), and `merman` reads `space` even in `spacer`.
+fn keyword_read_at_start(id: &str) -> Option<&'static str> {
+    ["block", "default", "end", "space"]
+        .into_iter()
+        .find(|&keyword| {
+            id.strip_prefix(keyword).is_some_and(|rest| {
+                keyword == "space" && !rest.is_empty()
+                    || rest.is_empty() && !RESERVED_IDS.contains(&id)
+                    || rest.starts_with(|next: char| !next.is_ascii_alphanumeric() && next != '_')
+            })
+        })
+}
+
+/// Whether a `class` or `style` statement can name `id`. Mermaid reads their
+/// targets as ASCII words, although a block can have other ids.
+fn is_valid_block_target(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '_')
+}
+
+fn invalid_target_message(target: &str) -> String {
+    i18n::t!(
+        "To give `{target}` a class or a style, change its ID to one with only ASCII letters, digits and `_`."
+    )
 }
 
 /// Whether `label` can be written between the quotes of a shaped block or a
@@ -1485,8 +1527,8 @@ fn scan_statement(scanner: &mut Scanner, line: &str) -> Result<()> {
 
     if let Some(header) = line.strip_prefix("block:") {
         let group = parse_group_header(header, line)?;
-        // The header is read as a block statement, whose link is looked for
-        // before its width.
+        // The header is read as a block statement, and one with a width takes
+        // no link from the next line.
         scanner.link_may_follow = group.width.is_none();
         let index = scanner.document.entries.len();
         scanner.push_entry(false, BlockItem::Group(group), line)?;
@@ -1559,6 +1601,9 @@ fn scan_statement(scanner: &mut Scanner, line: &str) -> Result<()> {
             ));
         }
         for target in &targets {
+            if !is_valid_block_target(target) {
+                bail!(invalid_target_message(target));
+            }
             scanner.require_declared(target, line)?;
         }
         scanner.document.statements.push(BlockStatement::Class {
@@ -1574,6 +1619,9 @@ fn scan_statement(scanner: &mut Scanner, line: &str) -> Result<()> {
             bail!(i18n::t!(
                 "The structured editor does not support `{line}` (write it as `style ID style`)."
             ));
+        }
+        if !is_valid_block_target(target) {
+            bail!(invalid_target_message(target));
         }
         scanner.require_declared(target, line)?;
         scanner.document.statements.push(BlockStatement::Style {
@@ -1731,37 +1779,6 @@ fn parse_line_tokens(text: &str, line: &str) -> Result<(Vec<LineToken>, bool)> {
         }
 
         let left = parse_block_reference(&mut cursor, line)?;
-
-        // `a space b` is one statement in `merman`: the block after the space
-        // is read without a width or an edge of its own.
-        let mut probe = Cursor::new(cursor.rest());
-        probe.skip_blanks();
-        if probe.at_keyword("space") {
-            cursor.skip_blanks();
-            cursor.eat("space");
-            let width = parse_space_width(&mut cursor, line)?;
-            tokens.push(LineToken::Block(left, None));
-            tokens.push(LineToken::Space(width));
-            cursor.skip_blanks();
-            if cursor.is_done() || cursor.starts_with("%%") {
-                continue;
-            }
-            if cursor.at_keyword("space") {
-                bail!(i18n::t!(
-                    "Mermaid reads the second `space` in `{line}` as a block named `space`. The structured editor does not support it."
-                ));
-            }
-            let right = parse_block_reference(&mut cursor, line)?;
-            tokens.push(LineToken::Block(right, None));
-            cursor.skip_blanks();
-            if cursor.starts_with(":") {
-                bail!(i18n::t!(
-                    "The block right after `space` in `{line}` cannot have a width (Mermaid cannot read it)."
-                ));
-            }
-            continue;
-        }
-
         cursor.skip_blanks();
         if let Some((label, link)) = parse_link(&mut cursor) {
             let right = parse_block_reference(&mut cursor, line)?;
@@ -1786,6 +1803,14 @@ fn parse_line_tokens(text: &str, line: &str) -> Result<(Vec<LineToken>, bool)> {
         } else {
             None
         };
+        // Mermaid ignores the width of a block that an edge on the same line
+        // starts from.
+        cursor.skip_blanks();
+        if width.is_some() && parse_link(&mut Cursor::new(cursor.rest())).is_some() {
+            bail!(i18n::t!(
+                "The structured editor does not support `{line}` (it could not be read as a block)."
+            ));
+        }
         link_may_follow = width.is_none();
         tokens.push(LineToken::Block(left, width));
     }
@@ -1989,7 +2014,9 @@ fn parse_link(cursor: &mut Cursor) -> Option<(Option<String>, String)> {
                 cursor.position += end + 1;
                 cursor.skip_blanks();
                 if let Some(link) = read_link_marker(cursor) {
-                    return Some((Some(label), link));
+                    // Mermaid refuses an empty label, which `merman` draws as
+                    // no label at all.
+                    return Some(((!label.is_empty()).then_some(label), link));
                 }
             }
         }
@@ -2012,18 +2039,6 @@ fn read_link_marker(cursor: &mut Cursor) -> Option<String> {
     }
     cursor.position = start;
     None
-}
-
-/// What `merman` would take the next block statement on the same line for.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum LineState {
-    /// Nothing, or a statement that ends where it ends.
-    Fresh,
-    /// A block, after which a `space` is read as part of its statement.
-    AfterBlock,
-    /// `a space`, after which the next block is read without a width, and a
-    /// second `space` as a block named `space`.
-    AfterInfixSpace,
 }
 
 /// Writes `document` back as Mermaid source, without a trailing newline.
@@ -2115,7 +2130,6 @@ fn push_line(out: &mut String, depth: usize, text: &str) {
 struct LineWriter {
     tokens: Vec<String>,
     depth: usize,
-    state: Option<LineState>,
 }
 
 impl LineWriter {
@@ -2124,34 +2138,13 @@ impl LineWriter {
             push_line(out, self.depth, &self.tokens.join(" "));
         }
         self.tokens.clear();
-        self.state = None;
     }
 
     fn push(&mut self, out: &mut String, depth: usize, joined: bool, item: &BlockItem) {
-        let is_space = matches!(item, BlockItem::Space { .. });
-        let has_width = match item {
-            BlockItem::Node(node) => node.width.is_some(),
-            BlockItem::Arrow(arrow) => arrow.width.is_some(),
-            _ => false,
-        };
-        let fits = match self.state {
-            Some(LineState::AfterInfixSpace) => !is_space && !has_width,
-            Some(_) => true,
-            None => false,
-        };
-        if !(joined && fits && self.depth == depth) {
+        if !joined || self.depth != depth {
             self.flush(out);
             self.depth = depth;
         }
-        let state = self.state.unwrap_or(LineState::Fresh);
-        // A block with a width has its statement ended by the width, so a
-        // `space` after it stands on its own.
-        self.state = Some(match (state, is_space) {
-            (LineState::AfterBlock, true) => LineState::AfterInfixSpace,
-            (_, true) | (LineState::AfterInfixSpace, false) => LineState::Fresh,
-            (_, false) if has_width => LineState::Fresh,
-            (_, false) => LineState::AfterBlock,
-        });
         self.tokens.push(item_text(item));
     }
 }
@@ -2207,8 +2200,10 @@ fn statement_text(statement: &BlockStatement) -> String {
     };
     match statement {
         BlockStatement::Edge(edge) => match &edge.label {
-            Some(label) => format!("{} -- \"{label}\" {} {}", edge.from, edge.link, edge.to),
-            None => format!("{} {} {}", edge.from, edge.link, edge.to),
+            Some(label) if !label.is_empty() => {
+                format!("{} -- \"{label}\" {} {}", edge.from, edge.link, edge.to)
+            }
+            _ => format!("{} {} {}", edge.from, edge.link, edge.to),
         },
         BlockStatement::ClassDef { name, css } => with_rest(format!("classDef {name}"), css),
         BlockStatement::Class {

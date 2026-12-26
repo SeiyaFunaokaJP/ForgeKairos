@@ -204,8 +204,7 @@ impl ProviderSetupModal {
             cx.subscribe_in(&registry, window, |this, _, event, window, cx| {
                 if let language_model::Event::ProviderStateChanged(_)
                 | language_model::Event::AddedProvider(_)
-                | language_model::Event::RemovedProvider(_)
-                | language_model::Event::ProvidersChanged = event
+                | language_model::Event::RemovedProvider(_) = event
                 {
                     this.open_thread_once_ready(window, cx);
                     cx.notify();

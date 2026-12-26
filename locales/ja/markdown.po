@@ -77,8 +77,8 @@ msgstr "シーケンス図の文字は空にできません。「Mermaid 図を�
 msgid "Several elements share this name or ID, so it cannot be edited here. Fix it in \"Edit Mermaid Diagram\"."
 msgstr "同じ名前や ID の要素が複数あるため、ここでは編集できません。「Mermaid 図を編集」から直してください。"
 
-msgid "The attribute name contains characters that cannot be used. Whitespace, `,`, `\"`, `{{`, `}}`, `#`, `%`, `;` and key names such as `PK` are not allowed."
-msgstr "属性名に使えない文字が含まれています。空白・`,`・`\"`・`{{`・`}}`・`#`・`%`・`;` と、`PK` などのキー名は使えません。"
+msgid "The attribute name contains characters that cannot be used. Whitespace, `\"`, `{{`, `}}`, `#`, `%`, `;` and key names such as `PK` are not allowed."
+msgstr "属性名に使えない文字が含まれています。空白・`\"`・`{{`・`}}`・`#`・`%`・`;` と、`PK` などのキー名は使えません。"
 
 msgid "The source location of this label could not be found."
 msgstr "このラベルはソースの位置を特定できませんでした。"

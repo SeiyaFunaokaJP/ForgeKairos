@@ -120,8 +120,8 @@ cargo run -p i18n_tool -- <command> ...
   merge conflict (`git show :2:<path>` and `git show :3:<path>`). An entry that is empty on
   one side takes the other side's translation; two different translations are listed and
   nothing is written.
-- `scan` counts string literals that contain CJK or Hangul text in `crates/`, split into test and
-  other code (`--list` to see them, `--fail-on-prod` to fail when any is outside tests).
+- `scan` counts string literals that contain CJK or Hangul text in `crates/` and
+  `third_party/gpui/crates/`, split into test and other code (`--list` to see them, `--fail-on-prod` to fail when any is outside tests).
   Test code is an item under a `cfg` that holds only in tests (`test`, `all(test, …)`,
   `feature = "test-support"`; not `any(test, unix)`), a `#[test]`-like function, a file
   such an item declares, and files under `tests/` or named `tests.rs` / `*_tests.rs`.
