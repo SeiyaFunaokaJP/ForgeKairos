@@ -4167,8 +4167,8 @@ async fn test_truncate_first_message(cx: &mut TestAppContext) {
         assert_eq!(
             thread.latest_token_usage(),
             Some(acp_thread::TokenUsage {
-                used_tokens: 32_000 + 16_000,
-                max_tokens: 1_000_000,
+                used_tokens: Some(32_000 + 16_000),
+                max_tokens: Some(1_000_000),
                 max_output_tokens: None,
                 input_tokens: 32_000,
                 output_tokens: 16_000,
@@ -4230,8 +4230,8 @@ async fn test_truncate_first_message(cx: &mut TestAppContext) {
         assert_eq!(
             thread.latest_token_usage(),
             Some(acp_thread::TokenUsage {
-                used_tokens: 40_000 + 20_000,
-                max_tokens: 1_000_000,
+                used_tokens: Some(40_000 + 20_000),
+                max_tokens: Some(1_000_000),
                 max_output_tokens: None,
                 input_tokens: 40_000,
                 output_tokens: 20_000,
@@ -4274,8 +4274,8 @@ async fn test_latest_token_usage_counts_cached_input_tokens(cx: &mut TestAppCont
         assert_eq!(
             thread.latest_token_usage(),
             Some(acp_thread::TokenUsage {
-                used_tokens: 250,
-                max_tokens: 1_000_000,
+                used_tokens: Some(250),
+                max_tokens: Some(1_000_000),
                 max_output_tokens: None,
                 input_tokens: 200,
                 output_tokens: 50,
@@ -4352,8 +4352,8 @@ async fn test_prompt_too_large_marks_token_usage_exceeded(cx: &mut TestAppContex
 
     thread.read_with(cx, |thread, _| {
         let usage = thread.latest_token_usage().unwrap();
-        assert_eq!(usage.used_tokens, 1_000_000);
-        assert_eq!(usage.max_tokens, 1_000_000);
+        assert_eq!(usage.used_tokens, Some(1_000_000));
+        assert_eq!(usage.max_tokens, Some(1_000_000));
         assert_eq!(usage.ratio(), acp_thread::TokenUsageRatio::Exceeded);
     });
 }
@@ -4388,7 +4388,7 @@ async fn test_prompt_too_large_uses_reported_token_count(cx: &mut TestAppContext
 
     thread.read_with(cx, |thread, _| {
         let usage = thread.latest_token_usage().unwrap();
-        assert_eq!(usage.used_tokens, 1_500_000);
+        assert_eq!(usage.used_tokens, Some(1_500_000));
         assert_eq!(usage.ratio(), acp_thread::TokenUsageRatio::Exceeded);
     });
 }
@@ -4590,8 +4590,8 @@ async fn test_truncate_second_message(cx: &mut TestAppContext) {
             assert_eq!(
                 thread.latest_token_usage(),
                 Some(acp_thread::TokenUsage {
-                    used_tokens: 32_000 + 16_000,
-                    max_tokens: 1_000_000,
+                    used_tokens: Some(32_000 + 16_000),
+                    max_tokens: Some(1_000_000),
                     max_output_tokens: None,
                     input_tokens: 32_000,
                     output_tokens: 16_000,
@@ -4648,8 +4648,8 @@ async fn test_truncate_second_message(cx: &mut TestAppContext) {
         assert_eq!(
             thread.latest_token_usage(),
             Some(acp_thread::TokenUsage {
-                used_tokens: 40_000 + 20_000,
-                max_tokens: 1_000_000,
+                used_tokens: Some(40_000 + 20_000),
+                max_tokens: Some(1_000_000),
                 max_output_tokens: None,
                 input_tokens: 40_000,
                 output_tokens: 20_000,

@@ -13,7 +13,6 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
 use anyhow::{Context as _, Result, anyhow};
 use editor::actions::{Backtab, MoveToEnd, Tab};
@@ -2898,12 +2897,12 @@ impl ImageDialog {
         let executor = cx.background_executor().clone();
         self._match_task = cx.spawn(async move |this, cx| {
             let mut matches = fuzzy::match_strings(
-                candidates.as_slice(),
+                candidates,
                 query.trim(),
                 false,
                 true,
                 MAXIMUM_LISTED_CANDIDATES,
-                &AtomicBool::new(false),
+                Default::default(),
                 executor,
             )
             .await;

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use collections::HashMap;
 use editor::{CompletionProvider, Editor};
 use fuzzy::StringMatchCandidate;
@@ -6,11 +8,11 @@ use language::{self, ToOffset};
 use project::{self, CompletionDisplayOptions};
 
 pub struct ActionCompletionProvider {
-    action_names: Vec<&'static str>,
-    /// アクション名 → 補完候補のラベル。日本語ラベルがあるアクションでは
+    action_names: Arc<Vec<&'static str>>,
+    /// 各アクションの補完候補のラベル。日本語ラベルがあるアクションでは
     /// 「日本語ラベル + 英語 humanize 名」になっており、editor の補完メニューが
     /// このラベルに対して再フィルターするので日英どちらの綴りでも候補が残る。
-    completion_labels: HashMap<&'static str, SharedString>,
+    candidates: Arc<Vec<StringMatchCandidate>>,
 }
 
 /// クエリとして扱う文字。`is_alphanumeric` なので日本語ラベルの検索にも使える。
@@ -23,9 +25,20 @@ impl ActionCompletionProvider {
         action_names: Vec<&'static str>,
         completion_labels: HashMap<&'static str, SharedString>,
     ) -> Self {
+        let candidates = action_names
+            .iter()
+            .enumerate()
+            .map(|(index, &name)| {
+                let label = completion_labels
+                    .get(name)
+                    .map(AsRef::as_ref)
+                    .unwrap_or(name);
+                StringMatchCandidate::new(index, label)
+            })
+            .collect();
         Self {
-            action_names,
-            completion_labels,
+            action_names: Arc::new(action_names),
+            candidates: Arc::new(candidates),
         }
     }
 }
@@ -61,50 +74,31 @@ impl CompletionProvider for ActionCompletionProvider {
         let query: String = snapshot.text_for_range(replace_range.clone()).collect();
         let normalized_query = command_palette::normalize_action_query(&query);
 
-        let candidates: Vec<StringMatchCandidate> = self
-            .action_names
-            .iter()
-            .enumerate()
-            .map(|(ix, &name)| {
-                let label = self
-                    .completion_labels
-                    .get(name)
-                    .cloned()
-                    .unwrap_or_else(|| name.into());
-                StringMatchCandidate::new(ix, &label)
-            })
-            .collect();
-
         let executor = cx.background_executor().clone();
         let executor_for_fuzzy = executor.clone();
         let action_names = self.action_names.clone();
-        let completion_labels = self.completion_labels.clone();
+        let candidates = self.candidates.clone();
 
         executor.spawn(async move {
             let matches = fuzzy::match_strings(
-                &candidates,
+                candidates,
                 &normalized_query,
                 true,
                 true,
                 action_names.len(),
-                &Default::default(),
+                Default::default(),
                 executor_for_fuzzy,
             )
             .await;
 
             let completions: Vec<project::Completion> = matches
-                .iter()
+                .into_iter()
                 .take(50)
                 .map(|m| {
                     let action_name = action_names[m.candidate_id];
-                    let label = completion_labels
-                        .get(action_name)
-                        .cloned()
-                        .unwrap_or_else(|| action_name.into());
-
                     project::Completion {
                         replace_range: replace_range.clone(),
-                        label: language::CodeLabel::plain(label.to_string(), None),
+                        label: language::CodeLabel::plain(m.string, None),
                         new_text: action_name.to_string(),
                         documentation: None,
                         source: project::CompletionSource::Custom,

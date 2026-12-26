@@ -13,11 +13,12 @@ path = "src/mermaid_render.rs"
 doctest = false
 
 [features]
-test-support = []
+test-support = ["dep:gpui_platform"]
 
 [dependencies]
 anyhow.workspace = true
 gpui.workspace = true
+gpui_platform = { workspace = true, features = ["text-system"], optional = true }
 i18n.workspace = true
 merman = { workspace = true, features = [
     "diagram-architecture",
@@ -57,11 +58,10 @@ tracing.workspace = true
 ztracing.workspace = true
 
 [dev-dependencies]
-assets.workspace = true
 i18n_catalog = { workspace = true, features = ["test-support"] }
 merman = { workspace = true, features = ["compat-json"] }
 mermaid_render = { workspace = true, features = ["test-support"] }
-usvg.workspace = true
+usvg = { workspace = true, features = ["text", "fontdb"] }
 
 [package.metadata.cargo-shear]
 ignored = ["tracing"]

@@ -56,6 +56,7 @@ log.workspace = true
 lsp.workspace = true
 managed_resources.workspace = true
 net.workspace = true
+parking_lot.workspace = true
 paths.workspace = true
 project.workspace = true
 proto.workspace = true
@@ -84,10 +85,9 @@ uuid = { workspace = true, features = ["v4"] }
 zeroize.workspace = true
 
 [target.'cfg(not(windows))'.dependencies]
+ctor.workspace = true
 libc.workspace = true
-
-[target.'cfg(windows)'.dependencies]
-gpui = { workspace = true, features = ["windows-manifest"] }
+nix = { workspace = true, features = ["signal", "socket", "user"] }
 
 [target.'cfg(target_env = "musl")'.dependencies]
 libmimalloc-sys = { version = "0.1", features = ["extended"] }
@@ -103,6 +103,7 @@ agent_servers.workspace = true
 call_graph_panel.workspace = true
 client = { workspace = true, features = ["test-support"] }
 clock = { workspace = true, features = ["test-support"] }
+ctor.workspace = true
 db = { workspace = true, features = ["test-support"] }
 editor = { workspace = true, features = ["test-support"] }
 fs = { workspace = true, features = ["test-support"] }

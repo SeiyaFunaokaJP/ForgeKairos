@@ -43,24 +43,26 @@ fn channel_name(names: &ChannelNames, channel: &str) -> &'static str {
     }
 }
 
-/// The `$name = "value"` assignments of one channel's block in
-/// `BuildInstaller` in `script/bundle-windows.ps1`.
+/// The `$name = "value"` assignments for one channel in
+/// `script/bundle-windows.ps1`: its block of the `switch ($channel)` at the top
+/// level, and the `$app...` ones before it that every channel shares.
 fn installer_variables(channel: &str) -> BTreeMap<String, String> {
     let (_, script) = repository_file("script/bundle-windows.ps1");
-    let build_installer = script
-        .split_once("function BuildInstaller {")
-        .expect("bundle-windows.ps1 defines BuildInstaller")
-        .1;
-    let block = build_installer
-        .split_once(&format!("        \"{channel}\" {{\n"))
-        .unwrap_or_else(|| panic!("BuildInstaller has a {channel} block"))
+    let (before, channels) = script
+        .split_once("\nswitch ($channel) {\n")
+        .expect("bundle-windows.ps1 switches on the channel at the top level");
+    let block = channels
+        .split_once(&format!("    \"{channel}\" {{\n"))
+        .unwrap_or_else(|| panic!("bundle-windows.ps1 has a {channel} block"))
         .1;
     let block = block
-        .split_once("\n        }")
+        .split_once("\n    }")
         .expect("the channel block is closed")
         .0;
-    block
+    before
         .lines()
+        .filter(|line| line.starts_with("$app"))
+        .chain(block.lines())
         .filter_map(|line| {
             let (name, value) = line.trim().strip_prefix('$')?.split_once(" = ")?;
             Some((name.to_string(), value.trim_matches('"').to_string()))
@@ -71,24 +73,36 @@ fn installer_variables(channel: &str) -> BTreeMap<String, String> {
 fn installer_variable(channel: &str, name: &str) -> String {
     installer_variables(channel)
         .remove(name)
-        .unwrap_or_else(|| panic!("the {channel} block of BuildInstaller sets ${name}"))
+        .unwrap_or_else(|| panic!("bundle-windows.ps1 sets ${name} for {channel}"))
 }
 
-fn manifest_file_name(channel: &str) -> &'static str {
-    match channel {
-        "dev" => "AppxManifest-Dev.xml",
-        "nightly" => "AppxManifest-Nightly.xml",
-        "preview" => "AppxManifest-Preview.xml",
-        _ => "AppxManifest.xml",
-    }
-}
-
+/// The context menu package's manifest as `MakeAppx` in
+/// `script/bundle-windows.ps1` fills it in for one channel.
 fn manifest(channel: &str) -> String {
-    repository_file(&format!(
-        "crates/explorer_command_injector/{}",
-        manifest_file_name(channel)
-    ))
-    .1
+    let (_, mut manifest) = repository_file("crates/zed/resources/windows/AppxManifest.xml.in");
+    let (_, script) = repository_file("script/bundle-windows.ps1");
+    let values = script
+        .split_once("$values = @{\n")
+        .expect("MakeAppx lists the manifest's values")
+        .1
+        .split_once('}')
+        .expect("the values are closed")
+        .0;
+    for line in values.lines().filter(|line| !line.trim().is_empty()) {
+        let (placeholder, variable) = line
+            .trim()
+            .split_once(" = $")
+            .unwrap_or_else(|| panic!("{line:?} names a variable"));
+        manifest = manifest.replace(
+            &format!("@{placeholder}@"),
+            &installer_variable(channel, variable),
+        );
+    }
+    assert!(
+        !manifest.contains('@'),
+        "{channel}: a placeholder is not filled in:\n{manifest}"
+    );
+    manifest
 }
 
 /// Every value of `attribute="..."` in `text`.
@@ -127,47 +141,39 @@ fn publisher_id(publisher: &str) -> String {
         .collect()
 }
 
-/// The arms of a `cfg_select!` on the channel features in
-/// `explorer_command_injector.rs`, keyed by channel (`_` is the dev build).
-fn injector_arms(constant: &str) -> BTreeMap<&'static str, String> {
-    let (_, source) =
-        repository_file("crates/explorer_command_injector/src/explorer_command_injector.rs");
-    let block = source
-        .split_once(&format!("const {constant}: "))
-        .unwrap_or_else(|| panic!("the injector defines {constant}"))
-        .1;
-    let block = block.split_once("};").expect("cfg_select! is closed").0;
-    let mut arms = BTreeMap::new();
-    for line in block.lines() {
-        let line = line.trim();
-        let channel = if line.starts_with("_ =>") {
-            "dev"
-        } else if let Some(rest) = line.strip_prefix("feature = \"") {
-            let feature = rest.split_once('"').expect("a quoted feature").0;
-            CHANNELS
-                .into_iter()
-                .find(|channel| *channel == feature)
-                .unwrap_or_else(|| panic!("unknown feature {feature}"))
-        } else {
-            continue;
-        };
-        let value = line
-            .split_once("=> {")
-            .expect("an arm")
-            .1
-            .trim()
-            .trim_end_matches(',')
-            .trim_end_matches('}')
-            .trim();
-        arms.insert(channel, value.to_string());
-    }
-    assert_eq!(arms.len(), 4, "one {constant} per channel: {arms:?}");
-    arms
+/// What `constant` is set to for one channel in the `cfg_select!` on the channel
+/// features in `explorer_command.rs` (`_` is the dev build).
+fn explorer_command_constant(channel: &str, constant: &str) -> String {
+    let (_, source) = repository_file("crates/explorer_command/src/explorer_command.rs");
+    let arms = source
+        .split_once("\ncfg_select! {\n")
+        .and_then(|(_, rest)| rest.split_once("\n}\n"))
+        .expect("explorer_command.rs selects its constants by channel")
+        .0;
+    let pattern = match channel {
+        "dev" => "    _ => {\n".to_string(),
+        channel => format!("    feature = \"{channel}\" => {{\n"),
+    };
+    let arm = arms
+        .split_once(&pattern)
+        .and_then(|(_, rest)| rest.split_once("\n    }"))
+        .unwrap_or_else(|| panic!("explorer_command.rs has an arm for {channel}"))
+        .0;
+    arm.lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix(&format!("const {constant}: "))?
+                .split_once(" = ")
+        })
+        .unwrap_or_else(|| panic!("the {channel} arm defines {constant}"))
+        .1
+        .trim_end_matches(';')
+        .to_string()
 }
 
-fn injector_clsid(channel: &str) -> String {
-    let arm = &injector_arms("MODULE_ID")[channel];
-    let hex: String = arm
+fn explorer_command_clsid(channel: &str) -> String {
+    let value = explorer_command_constant(channel, "CLASS_ID");
+    let hex: String = value
         .split_once("0x")
         .expect("a hexadecimal GUID")
         .1
@@ -175,7 +181,7 @@ fn injector_clsid(channel: &str) -> String {
         .take_while(|character| *character != ')')
         .filter(|character| *character != '_')
         .collect();
-    assert_eq!(hex.len(), 32, "{arm}");
+    assert_eq!(hex.len(), 32, "{value}");
     format!(
         "{}-{}-{}-{}-{}",
         &hex[0..8],
@@ -187,10 +193,22 @@ fn injector_clsid(channel: &str) -> String {
     .to_ascii_lowercase()
 }
 
-fn injector_registry_path(channel: &str) -> String {
-    let arm = &injector_arms("REG_PATH")[channel];
-    arm.trim_start_matches("r#\"")
-        .trim_end_matches("\"#")
+fn explorer_command_registry_path(channel: &str) -> String {
+    explorer_command_constant(channel, "CONTEXT_MENU_KEY")
+        .trim_start_matches("r\"")
+        .trim_end_matches('"')
+        .to_string()
+}
+
+/// The publisher ID `auto_update_helper` puts in the full name of the package it
+/// removes.
+fn removed_publisher_id() -> String {
+    let (_, source) = repository_file("crates/auto_update_helper/src/appx.rs");
+    source
+        .split_once("const PUBLISHER_ID: &str = \"")
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .expect("appx.rs defines PUBLISHER_ID")
+        .0
         .to_string()
 }
 
@@ -278,10 +296,14 @@ fn the_context_menu_package_matches_the_installer_and_the_dll() {
             channel_name(&CURRENT.app_user_model_ids, channel),
             "{channel}"
         );
+        let architecture = single_attribute(identity, "ProcessorArchitecture");
         assert_eq!(
-            installer_variable(channel, "appAppxFullName"),
-            format!("{name}_{version}_neutral__{}", publisher_id(publisher)),
-            "{channel}: the installer removes the package by this full name"
+            format!("{name}_1.0.0.0_neutral__{}", removed_publisher_id()),
+            format!(
+                "{name}_{version}_{architecture}__{}",
+                publisher_id(publisher)
+            ),
+            "{channel}: auto_update_helper removes the package by this full name"
         );
         assert_eq!(
             single_attribute(&manifest, "Executable"),
@@ -289,7 +311,7 @@ fn the_context_menu_package_matches_the_installer_and_the_dll() {
             "{channel}"
         );
 
-        let clsid = injector_clsid(channel);
+        let clsid = explorer_command_clsid(channel);
         assert!(
             !UPSTREAM_CLSIDS.contains(&clsid.as_str()),
             "{channel}: {clsid} is upstream's, so it would collide with an official Zed's package"
@@ -306,7 +328,7 @@ fn the_context_menu_package_matches_the_installer_and_the_dll() {
         }
 
         assert_eq!(
-            injector_registry_path(channel),
+            explorer_command_registry_path(channel),
             format!(
                 "Software\\Classes\\{}ContextMenu",
                 installer_variable(channel, "regValueName")
@@ -314,10 +336,16 @@ fn the_context_menu_package_matches_the_installer_and_the_dll() {
             "{channel}: the DLL reads its title where the installer writes it"
         );
     }
-    let mut clsids: Vec<String> = CHANNELS.into_iter().map(injector_clsid).collect();
+    let mut clsids: Vec<String> = CHANNELS.into_iter().map(explorer_command_clsid).collect();
     clsids.sort();
     clsids.dedup();
     assert_eq!(clsids.len(), 4, "every channel has its own CLSID");
+
+    let (_, helper) = repository_file("crates/auto_update_helper/src/appx.rs");
+    assert!(
+        helper.contains("{name}_1.0.0.0_neutral__{PUBLISHER_ID}"),
+        "auto_update_helper builds the full name checked above"
+    );
 }
 
 #[test]
@@ -338,6 +366,8 @@ fn nothing_claims_names_an_official_zed_owns() {
     let (registered, _) = iss.split_once("\n[Code]\n").expect("zed.iss has [Code]");
     let mut files = vec![
         repository_file("script/bundle-windows.ps1"),
+        repository_file("crates/explorer_command/src/explorer_command.rs"),
+        repository_file("crates/auto_update_helper/src/appx.rs"),
         (
             PathBuf::from("zed.iss (before [Code])"),
             registered.to_string(),
@@ -345,7 +375,7 @@ fn nothing_claims_names_an_official_zed_owns() {
     ];
     files.extend(CHANNELS.into_iter().map(|channel| {
         (
-            PathBuf::from(manifest_file_name(channel)),
+            PathBuf::from(format!("AppxManifest.xml.in for {channel}")),
             manifest(channel),
         )
     }));
@@ -457,6 +487,11 @@ fn every_installer_definition_zed_iss_uses_is_passed() {
         .lines()
         .filter_map(|line| line.trim().strip_prefix('"')?.split_once('"'))
         .map(|(name, _)| name)
+        .chain(iss.lines().filter_map(|line| {
+            line.strip_prefix("#define ")?
+                .split(|character: char| !character.is_alphanumeric())
+                .next()
+        }))
         .collect();
     let used = iss
         .split("{#")

@@ -95,7 +95,7 @@ pub(crate) enum Section {
 /// A section being looked up, and when the language server's popover stops waiting for it.
 pub(crate) struct PendingTypeContents {
     future: LocalBoxFuture<'static, Option<Section>>,
-    grace_period: Task<()>,
+    grace_period: gpui::Timer,
 }
 
 pub(crate) struct TypeContentsData {

@@ -5,7 +5,7 @@ use acp_thread::{
     PermissionPattern, PermissionRequest, PermissionRequestId, ProtocolErrorInfo, RetryStatus,
     SelectedPermissionOutcome, ThreadStatus, ToolCall, ToolCallContent, ToolCallStatus,
 };
-use acp_thread::{AgentConnection, AgentSandboxNetwork, Plan, PlanContent};
+use acp_thread::{AgentConnection, AgentSandboxNetwork, ExistingSession, Plan, PlanContent};
 use action_log::{ActionLog, ActionLogTelemetry, DiffStats};
 use agent::{NativeAgentServer, NoModelConfiguredError, ThreadStore};
 use agent_client_protocol::{schema::ProtocolVersion, v1::schema as acp_v1, v2::schema as acp_v2};
@@ -83,8 +83,9 @@ use super::entry_view_state::EntryViewState;
 use crate::ModeSelector;
 use crate::ModelSelectorPopover;
 use crate::agent_connection_store::{
-    AgentConnectedState, AgentConnectionEntryEvent, AgentConnectionStore, ConnectionPlace,
-    OutsideSandboxConnectionId, SessionOptionsRead, UnrestrictedNetworkConnectionId,
+    AgentConnectedState, AgentConnectionEntry, AgentConnectionEntryEvent, AgentConnectionStore,
+    ConnectionPlace, OutsideSandboxConnectionId, SessionOptionsRead,
+    UnrestrictedNetworkConnectionId,
 };
 use crate::agent_diff::AgentDiff;
 use crate::completion_provider::{AgentContextSelection, AvailableSkill};
@@ -1768,7 +1769,7 @@ pub struct ConnectedServerState {
     pub(crate) threads: HashMap<acp_v2::SessionId, Entity<ThreadView>>,
     connection: Rc<dyn AgentConnection>,
     conversation: Entity<Conversation>,
-    _connection_entry_subscription: Subscription,
+    _connection_entry_subscription: Option<Subscription>,
     _request_elicitation_subscription: Option<Subscription>,
 }
 
@@ -1895,7 +1896,7 @@ impl ConversationView {
         agent: Rc<dyn AgentServer>,
         connection_store: Entity<AgentConnectionStore>,
         connection_key: Agent,
-        resume_session_id: Option<acp_v2::SessionId>,
+        existing_session: Option<ExistingSession>,
         thread_id: Option<ThreadId>,
         work_dirs: Option<PathList>,
         title: Option<SharedString>,
@@ -1961,10 +1962,14 @@ impl ConversationView {
         .detach();
 
         let thread_id = thread_id.unwrap_or_else(ThreadId::new);
+        let root_session_id = existing_session.as_ref().map(|session| match session {
+            ExistingSession::ById(id) => id.clone(),
+            ExistingSession::Active(thread) => thread.read(cx).session_id().clone(),
+        });
         // ADR-F99: a new thread of an agent the sandbox holds as a whole waits
         // for its first message, so that what it starts with can be picked
         // first. Content that is to be sent right away is that message.
-        let new_thread_launch = (resume_session_id.is_none()
+        let new_thread_launch = (existing_session.is_none()
             && agent.starts_on_first_message()
             && !project.read(cx).is_via_collab())
         .then(|| Self::launch_choice_for_new_thread(&agent, &project, cx));
@@ -2030,7 +2035,7 @@ impl ConversationView {
                         &agent,
                         &project,
                         thread_id,
-                        resume_session_id.is_some(),
+                        existing_session.is_some(),
                         false,
                         cx,
                     ),
@@ -2039,7 +2044,7 @@ impl ConversationView {
                 let resumed_in_sandbox_despite_choice = Self::resumes_in_sandbox_despite_choice(
                     &agent,
                     thread_id,
-                    resume_session_id.is_some(),
+                    existing_session.is_some(),
                     outside_sandbox,
                     cx,
                 );
@@ -2051,7 +2056,7 @@ impl ConversationView {
                         &agent,
                         &project,
                         thread_id,
-                        resume_session_id.is_some(),
+                        existing_session.is_some(),
                         false,
                         cx,
                     ),
@@ -2111,7 +2116,7 @@ impl ConversationView {
                 unrestricted_network,
                 resumed_in_sandbox_despite_choice || kept_in_sandbox,
                 thread_id,
-                resume_session_id.clone(),
+                existing_session,
                 work_dirs,
                 title,
                 project.clone(),
@@ -2150,7 +2155,7 @@ impl ConversationView {
             project: project.clone(),
             thread_store,
             thread_id,
-            root_session_id: resume_session_id,
+            root_session_id,
             server_state,
             recovery: None,
             saved_submissions: Vec::new(),
@@ -2434,7 +2439,7 @@ impl ConversationView {
             // replays what it has, so empty there means nothing was sent.
             Some(thread_view)
                 if session == ResetSession::Resume
-                    && !thread_view.read(cx).resumed_without_history
+                    && !thread_view.read(cx).history_unavailable
                     && thread_view.read(cx).thread.read(cx).is_draft_thread() =>
             {
                 let draft_blocks = thread_view
@@ -2555,7 +2560,7 @@ impl ConversationView {
             self.unrestricted_network,
             self.resumed_in_sandbox_despite_choice || self.kept_in_sandbox,
             self.thread_id,
-            resume_session_id,
+            resume_session_id.map(ExistingSession::ById),
             work_dirs,
             title,
             self.project.clone(),
@@ -2570,14 +2575,6 @@ impl ConversationView {
             cx,
         );
         self.set_server_state(state, cx);
-
-        if let Some(view) = self.root_thread_view() {
-            view.update(cx, |this, cx| {
-                this.message_editor.update(cx, |editor, cx| {
-                    editor.set_session_capabilities(this.session_capabilities.clone(), cx);
-                });
-            });
-        }
     }
 
     fn initial_state(
@@ -2588,7 +2585,7 @@ impl ConversationView {
         unrestricted_network: Option<UnrestrictedNetworkConnectionId>,
         in_sandbox_despite_choice: bool,
         thread_id: ThreadId,
-        resume_session_id: Option<acp_v2::SessionId>,
+        existing_session: Option<ExistingSession>,
         work_dirs: Option<PathList>,
         title: Option<SharedString>,
         project: Entity<Project>,
@@ -2615,7 +2612,7 @@ impl ConversationView {
         // for it in the sandbox would start the agent only to fail, so the
         // thread is offered back outside instead — unless the user chose that
         // every start of this agent is outside, which this one then is.
-        if resume_session_id.is_some()
+        if existing_session.is_some()
             && outside_sandbox.is_none()
             && thread_started_outside_sandbox(thread_id, cx)
             && !agent_servers::runs_outside_sandbox_by_user_choice(agent.agent_id().0.as_ref(), cx)
@@ -2625,8 +2622,8 @@ impl ConversationView {
                 work_dirs,
             };
         }
-        let session_work_dirs = work_dirs.unwrap_or_else(|| project.read(cx).default_path_list(cx));
-        let started_work_dirs = session_work_dirs.clone();
+        let work_dirs = work_dirs.unwrap_or_else(|| project.read(cx).default_path_list(cx));
+        let started_work_dirs = work_dirs.clone();
 
         let view = cx.weak_entity();
         let place = match (outside_sandbox, unrestricted_network) {
@@ -2635,34 +2632,62 @@ impl ConversationView {
             (None, None) if in_sandbox_despite_choice => ConnectionPlace::InSandbox,
             (None, None) => ConnectionPlace::AsTheSettingsSay,
         };
-        let connection_entry = connection_store.update(cx, |store, cx| {
-            // ADR-F49 (new decision): the store keeps this connection for as
-            // long as this view uses it, and drops it once nothing has for a
-            // while.
-            store.hold_connection_at(view, &connection_key, place, cx);
-            match place {
-                ConnectionPlace::OutsideSandbox(id) => store
-                    .outside_sandbox_connection(id)
-                    .unwrap_or_else(|| store.request_connection(connection_key, agent.clone(), cx)),
-                ConnectionPlace::InSandbox => {
-                    store.request_connection_in_sandbox(connection_key, agent.clone(), cx)
-                }
-                // The connection that went is restarted by the view's next
-                // start ([`Self::unrestricted_network_for_start`]); until then
-                // the agent keeps its own hosts, in the sandbox as that
-                // connection was.
-                ConnectionPlace::UnrestrictedNetwork(id) => store
-                    .unrestricted_network_connection(id)
-                    .unwrap_or_else(|| {
-                        store.request_connection_in_sandbox(connection_key, agent.clone(), cx)
-                    }),
-                ConnectionPlace::AsTheSettingsSay => {
-                    store.request_connection(connection_key, agent.clone(), cx)
-                }
+        let (connection_entry, connect_result) = if let Some(ExistingSession::Active(thread)) =
+            &existing_session
+        {
+            // The store may have replaced the connection while the fork was in flight.
+            let connection = thread.read(cx).connection().clone();
+            let entry = connection_store
+                .read(cx)
+                .entry(&connection_key)
+                .filter(|entry| {
+                    matches!(entry.read(cx), AgentConnectionEntry::Connected(state)
+                            if Rc::ptr_eq(&state.connection, &connection))
+                })
+                .cloned();
+            if entry.is_some() {
+                connection_store.update(cx, |store, cx| {
+                    store.hold_connection_at(view, &connection_key, place, cx);
+                });
             }
-        });
+            (
+                entry,
+                Task::ready(Ok(AgentConnectedState { connection })).shared(),
+            )
+        } else {
+            let entry = connection_store.update(cx, |store, cx| {
+                // ADR-F49 (new decision): the store keeps this connection for as
+                // long as this view uses it, and drops it once nothing has for a
+                // while.
+                store.hold_connection_at(view, &connection_key, place, cx);
+                match place {
+                    ConnectionPlace::OutsideSandbox(id) => {
+                        store.outside_sandbox_connection(id).unwrap_or_else(|| {
+                            store.request_connection(connection_key, agent.clone(), cx)
+                        })
+                    }
+                    ConnectionPlace::InSandbox => {
+                        store.request_connection_in_sandbox(connection_key, agent.clone(), cx)
+                    }
+                    // The connection that went is restarted by the view's next
+                    // start ([`Self::unrestricted_network_for_start`]); until then
+                    // the agent keeps its own hosts, in the sandbox as that
+                    // connection was.
+                    ConnectionPlace::UnrestrictedNetwork(id) => store
+                        .unrestricted_network_connection(id)
+                        .unwrap_or_else(|| {
+                            store.request_connection_in_sandbox(connection_key, agent.clone(), cx)
+                        }),
+                    ConnectionPlace::AsTheSettingsSay => {
+                        store.request_connection(connection_key, agent.clone(), cx)
+                    }
+                }
+            });
+            let result = entry.read(cx).wait_for_connection();
+            (Some(entry), result)
+        };
 
-        let connection_entry_subscription =
+        let connection_entry_subscription = connection_entry.map(|connection_entry| {
             cx.subscribe(&connection_entry, |this, _entry, event, cx| match event {
                 AgentConnectionEntryEvent::NewVersionAvailable(version) => {
                     if let Some(thread) = this.root_thread_view() {
@@ -2676,9 +2701,8 @@ impl ConversationView {
                     this.loading_status = status.clone();
                     cx.notify();
                 }
-            });
-
-        let connect_result = connection_entry.read(cx).wait_for_connection();
+            })
+        });
 
         let side = crate::agent_sidebar_side(cx);
         let thread_location = "current_worktree";
@@ -2721,115 +2745,93 @@ impl ConversationView {
             );
 
             if preflight_new_session
-                && resume_session_id.is_none()
+                && existing_session.is_none()
                 && Self::preflight_auth(&this, &connection, cx).await.is_err()
             {
                 // The view or its pending startup was replaced.
                 return;
             }
 
-            let mut resumed_without_history = false;
+            let mut history_unavailable = false;
             // ADR-F102: an external agent's session gets the MCP servers its
             // thread has on.
             let acp_connection = connection.clone().downcast::<AcpConnection>();
-            let Some(recovering) = this
-                .read_with(cx, |this, _| this.recovery.is_some())
+            let Some(task) = this
+                .update_in(cx, |this, _window, cx| {
+                    let connection = connection.clone();
+                    match existing_session {
+                        None => match acp_connection {
+                            Some(acp_connection) => acp_connection.new_session_with_mcp(
+                                project,
+                                work_dirs,
+                                mcp_selection,
+                                cx,
+                            ),
+                            None => connection.new_session(project, work_dirs, cx),
+                        },
+                        Some(ExistingSession::Active(thread)) => {
+                            history_unavailable = true;
+                            Task::ready(Ok(thread))
+                        }
+                        Some(ExistingSession::ById(id)) if connection.supports_load_session() => {
+                            match acp_connection {
+                                Some(acp_connection) => acp_connection.load_session_with_mcp(
+                                    id,
+                                    project,
+                                    work_dirs,
+                                    title,
+                                    mcp_selection,
+                                    cx,
+                                ),
+                                None => connection.load_session(id, project, work_dirs, title, cx),
+                            }
+                        }
+                        Some(ExistingSession::ById(_)) if this.recovery.is_some() => {
+                            Task::ready(Err(anyhow!(i18n::t!(
+                                "Reconnecting requires full history replay. Saved input has been kept."
+                            ))))
+                        }
+                        Some(ExistingSession::ById(id)) if connection.supports_resume_session() => {
+                            history_unavailable = true;
+                            match acp_connection {
+                                Some(acp_connection) => acp_connection.resume_session_with_mcp(
+                                    id,
+                                    project,
+                                    work_dirs,
+                                    title,
+                                    mcp_selection,
+                                    cx,
+                                ),
+                                None => {
+                                    connection.resume_session(id, project, work_dirs, title, cx)
+                                }
+                            }
+                        }
+                        Some(ExistingSession::ById(_)) => {
+                            Task::ready(Err(anyhow!(LoadError::Other(
+                                i18n::t!(
+                                    "Loading or resuming sessions is not supported by this agent."
+                                )
+                                .into()
+                            ))))
+                        }
+                    }
+                })
                 .log_err()
             else {
                 return;
             };
-            let result = if let Some(session_id) = resume_session_id.clone() {
-                cx.update(|_, cx| {
-                    if connection.supports_load_session() {
-                        match acp_connection {
-                            Some(acp_connection) => acp_connection.load_session_with_mcp(
-                                session_id,
-                                project.clone(),
-                                session_work_dirs,
-                                title,
-                                mcp_selection,
-                                cx,
-                            ),
-                            None => connection.clone().load_session(
-                                session_id,
-                                project.clone(),
-                                session_work_dirs,
-                                title,
-                                cx,
-                            ),
-                        }
-                    } else if recovering {
-                        Task::ready(Err(anyhow!(i18n::t!(
-                            "Reconnecting requires full history replay. Saved input has been kept."
-                        ))))
-                    } else if connection.supports_resume_session() {
-                        resumed_without_history = true;
-                        match acp_connection {
-                            Some(acp_connection) => acp_connection.resume_session_with_mcp(
-                                session_id,
-                                project.clone(),
-                                session_work_dirs,
-                                title,
-                                mcp_selection,
-                                cx,
-                            ),
-                            None => connection.clone().resume_session(
-                                session_id,
-                                project.clone(),
-                                session_work_dirs,
-                                title,
-                                cx,
-                            ),
-                        }
-                    } else {
-                        Task::ready(Err(anyhow!(LoadError::Other(
-                            i18n::t!(
-                                "Loading or resuming sessions is not supported by this agent."
-                            )
-                            .into()
-                        ))))
-                    }
-                })
-                .log_err()
-            } else {
-                cx.update(|_, cx| match acp_connection {
-                    Some(acp_connection) => acp_connection.new_session_with_mcp(
-                        project.clone(),
-                        session_work_dirs,
-                        mcp_selection,
-                        cx,
-                    ),
-                    None => connection
-                        .clone()
-                        .new_session(project.clone(), session_work_dirs, cx),
-                })
-                .log_err()
-            };
 
-            let Some(result) = result else {
+            let result = task.await;
+            if let Err(error) = &result
+                && let Some(auth_required) = AuthRequired::from_error(error)
+            {
+                cx.update(|window, cx| {
+                    Self::handle_auth_required(this, auth_required, connection, None, window, cx)
+                })
+                .log_err();
                 return;
-            };
-
-            let result = match result.await {
-                Err(error) => {
-                    if let Some(auth_required) = AuthRequired::from_error(&error) {
-                        cx.update(|window, cx| {
-                            Self::handle_auth_required(
-                                this,
-                                auth_required,
-                                connection,
-                                None,
-                                window,
-                                cx,
-                            )
-                        })
-                        .log_err();
-                        return;
-                    }
-                    Err(error)
-                }
-                Ok(thread) => Ok(thread),
-            };
+            }
 
             this.update_in(cx, |this, window, cx| {
                 match result {
@@ -2868,7 +2870,7 @@ impl ConversationView {
                         let current = this.new_thread_view(
                             thread,
                             conversation.clone(),
-                            resumed_without_history,
+                            history_unavailable,
                             initial_content,
                             adopted_draft,
                             window,
@@ -3051,7 +3053,7 @@ impl ConversationView {
         &self,
         thread: Entity<AcpThread>,
         conversation: Entity<Conversation>,
-        resumed_without_history: bool,
+        history_unavailable: bool,
         initial_content: Option<AgentInitialContent>,
         adopted_draft: Option<AdoptedDraft>,
         window: &mut Window,
@@ -3249,7 +3251,7 @@ impl ConversationView {
                 profile_selector,
                 list_state,
                 session_capabilities,
-                resumed_without_history,
+                history_unavailable,
                 self.project.downgrade(),
                 self.code_span_resolver.clone(),
                 self.thread_store.clone(),
@@ -3322,7 +3324,7 @@ impl ConversationView {
                         threads: HashMap::default(),
                         connection,
                         conversation: cx.new(|_cx| Conversation::default()),
-                        _connection_entry_subscription: Subscription::new(|| {}),
+                        _connection_entry_subscription: None,
                         _request_elicitation_subscription: request_elicitation_subscription,
                     }),
                     cx,
@@ -11099,7 +11101,7 @@ pub(crate) mod tests {
                     cx,
                 );
             }
-            thread.update_usage(acp_v2::UsageUpdate::new(10, 100), cx);
+            thread.update_usage(acp_v2::UsageUpdate::new().used(10).size(100), cx);
         });
         cx.run_until_parked();
         assert_eq!(
@@ -11215,6 +11217,52 @@ pub(crate) mod tests {
     }
 
     #[gpui::test]
+    async fn test_partial_context_usage_displays_only_reported_values(cx: &mut TestAppContext) {
+        init_test(cx);
+        let (conversation, cx) =
+            setup_conversation_view(StubAgentServer::new(StubAgentConnection::new()), cx).await;
+        add_to_workspace(conversation.clone(), cx);
+        cx.simulate_accessibility_activation();
+        let thread = active_thread(&conversation, cx).read_with(cx, |view, _| view.thread.clone());
+        for (patch, expected_label) in [
+            (
+                json!({"cost": {"amount": 0.42, "currency": "USD"}}),
+                Some("0.42 USD"),
+            ),
+            (json!({"used": 0}), Some("0 tokens used · 0.42 USD")),
+            (
+                json!({"used": null, "size": 10000}),
+                Some("10k token window · 0.42 USD"),
+            ),
+            (json!({"cost": null}), Some("10k token window")),
+            (
+                json!({"size": u64::MAX}),
+                Some("18446744073710M token window"),
+            ),
+            (json!({"size": null}), None),
+        ] {
+            thread.update(cx, |thread, cx| {
+                thread.update_usage(serde_json::from_value(patch).expect("usage patch"), cx);
+            });
+            cx.run_until_parked();
+            let tree =
+                cx.update(|window, _| window.debug_a11y_tree_json().expect("rendered thread"));
+            if let Some(label) = expected_label {
+                assert!(
+                    tree.contains(&format!("\"{label}\"")),
+                    "missing usage label {label}"
+                );
+            } else {
+                assert!(
+                    !tree.contains("token window")
+                        && !tree.contains("tokens used")
+                        && !tree.contains("0.42 USD")
+                );
+            }
+        }
+    }
+
+    #[gpui::test]
     async fn test_legacy_usage_updates_preserve_additive_presentation(cx: &mut TestAppContext) {
         init_test(cx);
         let connection = StubAgentConnection::new();
@@ -11239,7 +11287,7 @@ pub(crate) mod tests {
                     cx,
                 );
             }
-            thread.update_usage(acp_v2::UsageUpdate::new(10, 100), cx);
+            thread.update_usage(acp_v2::UsageUpdate::new().used(10).size(100), cx);
         });
         cx.run_until_parked();
         assert_eq!(
@@ -13645,7 +13693,7 @@ pub(crate) mod tests {
                     Rc::new(StubAgentServer::new(ResumeOnlyAgentConnection)),
                     connection_store,
                     Agent::Custom { id: "Test".into() },
-                    Some(acp_v2::SessionId::new("resume-session")),
+                    Some(ExistingSession::ById("resume-session".into())),
                     None,
                     None,
                     None,
@@ -13664,7 +13712,7 @@ pub(crate) mod tests {
 
         conversation_view.read_with(cx, |view, cx| {
             let state = view.active_thread().unwrap();
-            assert!(state.read(cx).resumed_without_history);
+            assert!(state.read(cx).history_unavailable);
             assert_eq!(state.read(cx).list_state.item_count(), 0);
         });
     }
@@ -13810,7 +13858,7 @@ pub(crate) mod tests {
                     )),
                     connection_store,
                     Agent::Custom { id: "Test".into() },
-                    Some(acp_v2::SessionId::new("restored-session")),
+                    Some(ExistingSession::ById("restored-session".into())),
                     None,
                     None,
                     None,
@@ -13995,7 +14043,7 @@ pub(crate) mod tests {
                         Rc::new(StubAgentServer::new(connection)),
                         connection_store,
                         Agent::Custom { id: "Test".into() },
-                        Some(session_id),
+                        Some(ExistingSession::ById(session_id)),
                         Some(thread_id),
                         None,
                         Some("Old cached title".into()),
@@ -14082,7 +14130,7 @@ pub(crate) mod tests {
                     Rc::new(StubAgentServer::new(connection)),
                     connection_store,
                     Agent::Custom { id: "Test".into() },
-                    Some(acp_v2::SessionId::new("session-1")),
+                    Some(ExistingSession::ById("session-1".into())),
                     None,
                     Some(PathList::new(&[PathBuf::from("/project/subdir")])),
                     None,
@@ -14514,7 +14562,7 @@ pub(crate) mod tests {
                     Rc::new(server),
                     connection_store,
                     Agent::Custom { id: "Flaky".into() },
-                    Some(resume_session_id.clone()),
+                    Some(ExistingSession::ById(resume_session_id.clone())),
                     None,
                     None,
                     None,
@@ -17439,7 +17487,7 @@ pub(crate) mod tests {
                     Agent::Custom {
                         id: OUTSIDE_CAPABLE_AGENT.into(),
                     },
-                    resume,
+                    resume.map(ExistingSession::ById),
                     thread_id,
                     None,
                     None,
@@ -18505,7 +18553,7 @@ pub(crate) mod tests {
                     Agent::Custom {
                         id: OUTSIDE_CAPABLE_AGENT.into(),
                     },
-                    Some(acp_v2::SessionId::new("session-outside")),
+                    Some(ExistingSession::ById("session-outside".into())),
                     Some(thread_id),
                     None,
                     None,

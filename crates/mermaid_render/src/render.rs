@@ -185,8 +185,8 @@ fn to_merman_config(theme: &MermaidTheme) -> Result<merman::SourcePresentationCo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::svg_renderer;
     use crate::tests::parse_svg;
-    use assets::Assets;
     use quick_xml::{Reader, events::Event};
 
     #[test]
@@ -792,10 +792,6 @@ mod tests {
                 .measure_text_width(&self.text, &font)
                 .expect("measuring failed")
         }
-    }
-
-    fn svg_renderer() -> SvgRenderer {
-        SvgRenderer::new(Arc::new(Assets))
     }
 
     fn viewport_labels(svg: &str) -> Vec<ViewportLabel> {

@@ -194,6 +194,7 @@ pub enum InboundSessionUpdate {
     Notice(acp_v2::Notice),
     Compaction(acp_v2::CompactionUpdate),
     CompactionSummary(acp_v2::CompactionSummaryChunk),
+    Cursor(acp_v2::CursorUpdate),
     /// Creates or patches a subagent session, so the connection applies it rather than
     /// the parent thread.
     Subagent(acp_v2::SubagentUpdate),
@@ -287,6 +288,7 @@ impl TryFrom<acp_v2::UpdateSessionNotification> for InboundSessionNotification {
             acp_v2::SessionUpdate::CompactionSummaryChunk(chunk) => {
                 InboundSessionUpdate::CompactionSummary(chunk)
             }
+            acp_v2::SessionUpdate::CursorUpdate(update) => InboundSessionUpdate::Cursor(update),
             acp_v2::SessionUpdate::SubagentUpdate(update) => InboundSessionUpdate::Subagent(update),
             update => {
                 notification.update = update;
@@ -388,6 +390,10 @@ impl InboundSessionNotification {
             }
             InboundSessionUpdate::CompactionSummary(chunk) => {
                 thread.append_context_compaction_summary(chunk, cx);
+                Ok(())
+            }
+            InboundSessionUpdate::Cursor(update) => {
+                thread.apply_cursor_update(update);
                 Ok(())
             }
             InboundSessionUpdate::Subagent(_) => {

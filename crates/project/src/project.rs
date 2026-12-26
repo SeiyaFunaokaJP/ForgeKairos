@@ -18,6 +18,8 @@ pub mod prettier_store;
 pub mod project_launch_approvals;
 pub mod project_search;
 pub mod project_settings;
+mod registry_archive;
+mod registry_npm;
 /// ADR-F28: running the transfer screen's commands on the remote SSH host.
 pub mod remote_exec;
 pub mod remote_launch_approvals;
@@ -601,10 +603,6 @@ pub enum CompletionIntent {
 }
 
 impl CompletionIntent {
-    pub fn is_complete(&self) -> bool {
-        self == &Self::Complete
-    }
-
     pub fn is_compose(&self) -> bool {
         self == &Self::Compose
     }

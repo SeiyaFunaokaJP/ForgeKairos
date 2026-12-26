@@ -8,7 +8,7 @@ use std::{
     cell::{Cell, RefCell},
     path::PathBuf,
     rc::Rc,
-    sync::{Arc, atomic::AtomicBool},
+    sync::Arc,
     time::Duration,
 };
 
@@ -1391,13 +1391,14 @@ impl PickerDelegate for MacroPickerDelegate {
         let executor = cx.background_executor().clone();
 
         cx.spawn_in(window, async move |picker, cx| {
+            let max_results = candidates.len();
             let matches = fuzzy::match_strings(
-                &candidates,
+                Arc::new(candidates),
                 &query,
                 false,
                 true,
-                candidates.len(),
-                &AtomicBool::new(false),
+                max_results,
+                Default::default(),
                 executor,
             )
             .await;
@@ -14760,7 +14761,7 @@ mod tests {
             on_remote_host: true,
         };
         let executor = cx.executor();
-        let answered = Arc::new(AtomicBool::new(false));
+        let answered = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let message = cx.background_executor.spawn({
             let executor = executor.clone();
             let answered = answered.clone();

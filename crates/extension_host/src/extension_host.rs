@@ -480,7 +480,7 @@ impl ExtensionStore {
                 load_initial_extensions.await;
 
                 let mut index_changed = false;
-                let mut debounce_timer = cx.background_spawn(futures::future::pending()).fuse();
+                let mut debounce_timer = futures::future::Fuse::terminated();
 
                 loop {
                     select_biased! {

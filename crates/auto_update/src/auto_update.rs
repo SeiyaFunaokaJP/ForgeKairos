@@ -2104,7 +2104,11 @@ mod tests {
             .filter_map(|line| line.trim().strip_prefix("$appSetupName = "))
             .map(|value| value.trim_matches('"'))
             .collect();
-        assert_eq!(setup_names.len(), 4, "one setup name per release channel");
+        assert_eq!(
+            setup_names.len(),
+            1,
+            "every release channel builds the same setup name"
+        );
         for arch in ["x86_64", "aarch64"] {
             for setup_name in &setup_names {
                 assert_eq!(

@@ -2264,6 +2264,11 @@ async fn current_guard_files(
 }
 
 async fn hash_file(fs: &dyn Fs, path: &Path) -> Option<String> {
+    // Opening a FIFO waits for a writer, which would hold up everything that
+    // waits for the hashes.
+    if !fs.is_file(path).await {
+        return None;
+    }
     let bytes = fs.load_bytes(path).await.ok()?;
     Some(format!("{:x}", Sha256::digest(&bytes)))
 }

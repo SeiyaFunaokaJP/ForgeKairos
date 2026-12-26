@@ -46,7 +46,23 @@ const LEGAL_COPYRIGHT: &str = "Copyright 2026 ForgeKairos contributors. Based on
 const ICON_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../zed/resources/windows");
 const MANIFEST_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/resources/manifest.xml");
 
-pub fn compile(manifest: bool) -> Result<(), Box<dyn std::error::Error>> {
+pub enum Target {
+    Zed,
+    Cli,
+    AutoUpdateHelper,
+}
+
+fn resource_path(path: &std::path::Path) -> String {
+    println!("cargo:rerun-if-changed={}", path.display());
+    path.to_string_lossy().replace('\\', "\\\\")
+}
+
+fn update_dialog() -> String {
+    include_str!("../resources/update_dialog.rc")
+        .replace("@ProductName@", branding::CURRENT.product_name)
+}
+
+pub fn compile(target: Target) -> Result<(), Box<dyn std::error::Error>> {
     let channel = option_env!("RELEASE_CHANNEL").unwrap_or("dev");
     let display_names = branding::CURRENT.display_names;
     let (icon_filename, product_name) = match channel {
@@ -55,14 +71,14 @@ pub fn compile(manifest: bool) -> Result<(), Box<dyn std::error::Error>> {
         "nightly" => ("app-icon-nightly.ico", display_names.nightly),
         _ => ("app-icon-dev.ico", display_names.dev),
     };
-    let icon = std::path::PathBuf::from(ICON_DIR).join(icon_filename);
-    let icon_escaped = icon.to_string_lossy().replace('\\', "\\\\");
-
-    let manifest_line = if manifest {
-        let escaped = MANIFEST_PATH.replace('\\', "\\\\");
-        format!("1 24 \"{escaped}\"")
-    } else {
-        String::new()
+    let icon = resource_path(&std::path::Path::new(ICON_DIR).join(icon_filename));
+    let extra_resource = match target {
+        Target::Zed | Target::Cli => String::new(),
+        Target::AutoUpdateHelper => format!(
+            "1 24 \"{}\"\n{}",
+            resource_path(MANIFEST_PATH.as_ref()),
+            update_dialog()
+        ),
     };
 
     let pkg_version = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
@@ -86,8 +102,8 @@ pub fn compile(manifest: bool) -> Result<(), Box<dyn std::error::Error>> {
     // referenced files, so specify UTF-8 decoding.
     let rc_content = format!(
         r#"#pragma code_page(65001)
-1 ICON "{icon_escaped}"
-{manifest_line}
+1 ICON "{icon}"
+{extra_resource}
 
 1 VERSIONINFO
 FILEVERSION {file_version}
@@ -139,6 +155,16 @@ END
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_update_dialog_names_this_fork() {
+        let dialog = update_dialog();
+        let product_name = branding::CURRENT.product_name;
+        assert!(dialog.contains(&format!("CAPTION \"{product_name}\"")));
+        assert!(dialog.contains(&format!("\"Updating {product_name}...\"")));
+        assert!(!dialog.contains("Zed"));
+        assert!(!dialog.contains('@'));
+    }
 
     #[test]
     fn the_details_name_this_fork_as_the_publisher_and_credit_zed() {

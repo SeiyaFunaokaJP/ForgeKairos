@@ -155,7 +155,7 @@ mod tests {
                     &["Inter", "Noto Color Emoji", "Segoe UI Emoji"][..],
                 ),
                 ("\"Segoe UI\"", &["Segoe UI"]),
-                ("Zed Plex Sans, sans-serif", &["Zed Plex Sans"]),
+                ("IBM Plex Sans, sans-serif", &["IBM Plex Sans"]),
                 ("Inter, \"Noto Sans JP\"", &["Inter", "Noto Sans JP"]),
                 // 300 bytes once its quotes are escaped.
                 (

@@ -6,18 +6,14 @@ mod agent_registry_ui;
 mod agent_updates;
 mod ai_choice_install;
 mod ai_choices;
-mod buffer_codegen;
 mod completion_provider;
 mod config_options;
-mod context;
 mod context_server_configuration;
 pub(crate) mod conversation_view;
 mod diagnostics;
 pub mod draft_prompt_store;
 mod entry_view_state;
 mod external_source_prompt;
-mod inline_assistant;
-mod inline_prompt_editor;
 mod managed_claude_binary;
 mod mention_set;
 mod message_editor;
@@ -29,8 +25,6 @@ mod panel_thread_history;
 mod profile_selector;
 mod sandboxed_claude_code;
 mod system_notifications;
-mod terminal_codegen;
-mod terminal_inline_assistant;
 pub mod terminal_thread_metadata_store;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
@@ -55,8 +49,8 @@ use editor::{Editor, scroll::Autoscroll};
 use feature_flags::FeatureFlagAppExt as _;
 use fs::Fs;
 use gpui::{
-    Action, App, Context, Entity, ImageSource, ReadGlobal as _, Resource, SharedString, SharedUri,
-    TaskExt, Window, actions,
+    Action, App, AppContext as _, Context, Entity, ImageSource, ReadGlobal as _, Resource,
+    SharedString, SharedUri, TaskExt, Window, actions,
 };
 use language::{
     LanguageRegistry,
@@ -64,7 +58,7 @@ use language::{
 };
 use language_model::{LanguageModelId, LanguageModelProviderId, LanguageModelRegistry};
 use project::{AgentId, DisableAiSettings, Project, ProjectPath};
-use prompt_store::{self, PromptBuilder, rules_to_skills_migration};
+use prompt_store::{self, rules_to_skills_migration};
 use rope::Point;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -85,7 +79,6 @@ pub use crate::agent_panel::{
     AgentPanel, AgentPanelEvent, AgentPanelTerminalInfo, TerminalId, ThreadTitleRegenerationResult,
 };
 use crate::agent_registry_ui::AgentRegistryPage;
-pub use crate::inline_assistant::InlineAssistant;
 pub use crate::message_editor::MessageEditorEvent;
 pub use crate::thread_item::ThreadItem;
 pub use crate::thread_metadata_store::ThreadId;
@@ -341,10 +334,6 @@ actions!(
         RenameSelectedThread,
         /// Starts a chat conversation with follow-up enabled.
         ChatWithFollow,
-        /// Cycles to the next inline assist suggestion.
-        CycleNextInlineAssist,
-        /// Cycles to the previous inline assist suggestion.
-        CyclePreviousInlineAssist,
         /// Opens the active thread as a markdown file.
         OpenActiveThreadAsMarkdown,
         /// Opens the agent diff view to review changes.
@@ -695,7 +684,10 @@ pub(crate) fn humanize_token_count(count: u64) -> String {
                 format!("{}.{}M", millions, hundred_thousands)
             }
         }
-        10_000_000.. => format!("{}M", (count + 500_000) / 1_000_000),
+        10_000_000.. => {
+            let millions = count / 1_000_000 + u64::from(count % 1_000_000 >= 500_000);
+            format!("{millions}M")
+        }
     }
 }
 
@@ -719,7 +711,10 @@ pub(crate) fn open_agent_registry_page(
         workspace.activate_item(&existing, true, true, window, cx);
         existing
     } else {
-        let registry_page = AgentRegistryPage::new(workspace, window, cx);
+        let connection_store = workspace
+            .panel::<AgentPanel>(cx)
+            .map(|panel| panel.read(cx).connection_store().downgrade());
+        let registry_page = cx.new(|cx| AgentRegistryPage::new(connection_store, window, cx));
         workspace.add_item_to_active_pane(Box::new(registry_page.clone()), None, true, window, cx);
         registry_page
     }
@@ -728,7 +723,6 @@ pub(crate) fn open_agent_registry_page(
 /// Initializes the `agent` crate.
 pub fn init(
     fs: Arc<dyn Fs>,
-    prompt_builder: Arc<PromptBuilder>,
     language_registry: Arc<LanguageRegistry>,
     // Kept for API stability with callers (`main.rs` computes it from the
     // installation id); the only consumer, the one-time editor-layout
@@ -769,8 +763,6 @@ pub fn init(
     thread_metadata_store::init(cx);
     terminal_thread_metadata_store::init(cx);
 
-    inline_assistant::init(fs.clone(), prompt_builder.clone(), cx);
-    terminal_inline_assistant::init(fs.clone(), prompt_builder, cx);
     sandboxed_claude_code::init(cx);
     agent_updates::init(cx);
     cx.observe_new(|workspace: &mut Workspace, _window, _cx| {
@@ -1034,10 +1026,6 @@ fn update_active_language_model_from_settings(cx: &mut App) {
         .is_none();
 
     let default = settings.default_model.as_ref().map(to_selected_model);
-    let inline_assistant = settings
-        .inline_assistant_model
-        .as_ref()
-        .map(to_selected_model);
     let commit_message = settings
         .commit_message_model
         .as_ref()
@@ -1051,20 +1039,13 @@ fn update_active_language_model_from_settings(cx: &mut App) {
         .as_ref()
         .map(to_selected_model);
     let compaction = settings.compaction_model.as_ref().map(to_selected_model);
-    let inline_alternatives = settings
-        .inline_alternatives
-        .iter()
-        .map(to_selected_model)
-        .collect::<Vec<_>>();
 
     LanguageModelRegistry::global(cx).update(cx, |registry, cx| {
         registry.select_default_model(default.as_ref(), cx);
-        registry.select_inline_assistant_model(inline_assistant.as_ref(), cx);
         registry.select_commit_message_model(commit_message.as_ref(), cx);
         registry.select_thread_summary_model(thread_summary.as_ref(), cx);
         registry.select_permission_judge_model(permission_judge.as_ref(), cx);
         registry.select_compaction_model(compaction.as_ref(), cx);
-        registry.select_inline_alternative_models(inline_alternatives, cx);
         registry.set_should_use_fallback(should_use_fallback);
     });
 }
@@ -1152,7 +1133,6 @@ mod tests {
             assert!(registry.default_fast_model(cx).is_none());
             assert!(registry.commit_message_model(cx).is_none());
             assert!(registry.thread_summary_model(cx).is_none());
-            assert!(registry.inline_assistant_model().is_none());
             assert_eq!(
                 AgentSettings::get_global(cx)
                     .default_model
@@ -1236,15 +1216,12 @@ mod tests {
             max_content_width: Some(px(850.)),
             default_model: None,
             subagent_model: None,
-            inline_assistant_model: None,
-            inline_assistant_use_streaming_tools: false,
             commit_message_model: None,
             commit_message_include_project_rules: true,
             commit_message_instructions: None,
             thread_summary_model: None,
             permission_judge_model: None,
             compaction_model: None,
-            inline_alternatives: vec![],
             favorite_models: vec![],
             default_profile: AgentProfileId::default(),
             profiles: Default::default(),

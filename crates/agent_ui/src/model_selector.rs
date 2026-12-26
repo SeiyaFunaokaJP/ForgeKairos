@@ -485,8 +485,7 @@ pub(crate) fn refresh_rows_after_fold<D: PickerDelegate>(
 }
 
 /// Lets a query name the group as well as the entry (「ollama」 lists the
-/// Ollama models), the way the inline assistant's selector matches
-/// `provider/model`.
+/// Ollama models).
 pub(crate) fn render_group_header<T>(
     rows: &[PickerRow<T>],
     ix: usize,
@@ -596,7 +595,7 @@ pub(crate) async fn filter_agent_launch_entries(
         .map(|(ix, text)| StringMatchCandidate::new(ix, text))
         .collect::<Vec<_>>();
     let matched = fuzzy_nucleo::match_strings_async(
-        &candidates,
+        Arc::new(candidates),
         query,
         fuzzy_nucleo::StringMatchOptions {
             case: fuzzy_nucleo::Case::Ignore,

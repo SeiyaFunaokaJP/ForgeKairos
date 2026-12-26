@@ -1350,7 +1350,7 @@ fn row_to_string(row: &Row<AlacCell>) -> String {
 /// 「認証」 into 「認 証」. Everything downstream of
 /// [`last_non_empty_lines`] compares that text against something the user or a
 /// device wrote — a macro's 期待文字 or 分岐, the Telnet prompt scan, the
-/// startup marker, the lines handed to the inline assistant — so the spaces
+/// startup marker — so the spaces
 /// have to go before the comparison, not after.
 fn is_wide_char_spacer(cell: &AlacCell) -> bool {
     cell.flags

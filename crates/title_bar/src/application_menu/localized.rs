@@ -1,4 +1,4 @@
-use gpui::{Context, OwnedMenu, OwnedMenuItem};
+use gpui::{Context, Menu, MenuItem};
 use ui::PopoverMenuHandle;
 
 use super::{ApplicationMenu, MenuEntry};
@@ -86,7 +86,7 @@ impl ApplicationMenu {
                 .items
                 .iter()
                 .filter_map(|item| match item {
-                    OwnedMenuItem::Action { name, .. } => Some(name.clone()),
+                    MenuItem::Action { name, .. } => Some(name.to_string()),
                     _ => None,
                 })
                 .collect(),
@@ -94,7 +94,7 @@ impl ApplicationMenu {
     }
 }
 
-fn same_menu(shown: &OwnedMenu, current: &OwnedMenu) -> bool {
+fn same_menu(shown: &Menu, current: &Menu) -> bool {
     shown.name == current.name
         && shown.disabled == current.disabled
         && shown.items.len() == current.items.len()
@@ -105,24 +105,20 @@ fn same_menu(shown: &OwnedMenu, current: &OwnedMenu) -> bool {
             .all(|(shown, current)| same_menu_item(shown, current))
 }
 
-fn same_menu_item(shown: &OwnedMenuItem, current: &OwnedMenuItem) -> bool {
+fn same_menu_item(shown: &MenuItem, current: &MenuItem) -> bool {
     match (shown, current) {
-        (OwnedMenuItem::Separator, OwnedMenuItem::Separator) => true,
-        (OwnedMenuItem::Submenu(shown), OwnedMenuItem::Submenu(current)) => {
-            same_menu(shown, current)
-        }
-        (OwnedMenuItem::SystemMenu(shown), OwnedMenuItem::SystemMenu(current)) => {
-            shown.name == current.name
-        }
+        (MenuItem::Separator, MenuItem::Separator) => true,
+        (MenuItem::Submenu(shown), MenuItem::Submenu(current)) => same_menu(shown, current),
+        (MenuItem::SystemMenu(shown), MenuItem::SystemMenu(current)) => shown.name == current.name,
         (
-            OwnedMenuItem::Action {
+            MenuItem::Action {
                 name: shown_name,
                 action: shown_action,
                 checked: shown_checked,
                 disabled: shown_disabled,
                 ..
             },
-            OwnedMenuItem::Action {
+            MenuItem::Action {
                 name: current_name,
                 action: current_action,
                 checked: current_checked,
@@ -173,7 +169,7 @@ mod tests {
     #[cfg(not(target_os = "macos"))]
     use super::super::OpenApplicationMenu;
     use super::*;
-    use gpui::{Menu, MenuItem, TestAppContext, UpdateGlobal as _, VisualTestContext};
+    use gpui::{TestAppContext, UpdateGlobal as _, VisualTestContext};
     use i18n::test_support::LocaleOverride;
     gpui::actions!(application_menu_test, [NoOp]);
 

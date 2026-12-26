@@ -278,7 +278,7 @@ fn run_browser_tool(
         };
         let image = match output.image_png {
             Some(png) => {
-                let image = Arc::new(Image::from_bytes(ImageFormat::Png, png));
+                let image = Arc::new(Image::from_bytes(ImageFormat::PNG, png));
                 let image = cx
                     .update(|cx| LanguageModelImage::from_image(image, cx))
                     .await

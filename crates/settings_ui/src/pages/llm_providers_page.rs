@@ -1487,10 +1487,6 @@ fn rewrite_provider_references(
         ("agent.default_model", &mut agent.default_model),
         ("agent.subagent_model", &mut agent.subagent_model),
         (
-            "agent.inline_assistant_model",
-            &mut agent.inline_assistant_model,
-        ),
-        (
             "agent.commit_message_model",
             &mut agent.commit_message_model,
         ),
@@ -1514,27 +1510,18 @@ fn rewrite_provider_references(
         changed.push(path.to_string());
     }
 
-    for (path, list) in [
-        ("agent.favorite_models", Some(&mut agent.favorite_models)),
-        (
-            "agent.inline_alternatives",
-            agent.inline_alternatives.as_mut(),
-        ),
-    ] {
-        let Some(list) = list else {
-            continue;
-        };
-        if !list.iter().any(names_provider) {
-            continue;
-        }
+    if agent.favorite_models.iter().any(names_provider) {
         match replacement {
-            Some(replacement) => list
+            Some(replacement) => agent
+                .favorite_models
                 .iter_mut()
                 .filter(|selection| names_provider(selection))
                 .for_each(|selection| rename(selection, replacement)),
-            None => list.retain(|selection| !names_provider(selection)),
+            None => agent
+                .favorite_models
+                .retain(|selection| !names_provider(selection)),
         }
-        changed.push(path.to_string());
+        changed.push("agent.favorite_models".to_string());
     }
 
     if let Some(profiles) = agent.profiles.as_mut() {
@@ -4639,7 +4626,7 @@ mod provider_edit_tests {
         let mut settings: SettingsContent = serde_json::from_value(json!({
             "agent": {
                 "default_model": { "provider": "Corp", "model": "big" },
-                "inline_alternatives": [
+                "favorite_models": [
                     { "provider": "Corp", "model": "big" },
                     { "provider": "openai", "model": "gpt" }
                 ],
@@ -4652,7 +4639,7 @@ mod provider_edit_tests {
             changed,
             vec![
                 "agent.default_model".to_string(),
-                "agent.inline_alternatives".to_string(),
+                "agent.favorite_models".to_string(),
                 "agent.model_parameters".to_string()
             ]
         );
@@ -4660,8 +4647,7 @@ mod provider_edit_tests {
         assert_eq!(agent.default_model, None);
         assert_eq!(
             agent
-                .inline_alternatives
-                .unwrap_or_default()
+                .favorite_models
                 .iter()
                 .map(|selection| selection.provider.0.clone())
                 .collect::<Vec<_>>(),

@@ -2361,7 +2361,7 @@ pub const SCHEMES_THAT_RUN_CODE: &[&str] = &["javascript", "data", "vbscript"];
 /// Whether a destination is one the preview may turn into a link. A scheme that
 /// runs code rather than opening something would fire on a plain click, so an
 /// `<a>` carrying one keeps being dropped instead of becoming a link.
-fn is_openable_link_destination(destination: &str) -> bool {
+pub(crate) fn is_openable_link_destination(destination: &str) -> bool {
     if destination
         .chars()
         .all(|character| character.is_whitespace() || character.is_control())
